@@ -1,6 +1,6 @@
 # 据点自走棋 — 文档索引
 
-> 帝国循环 · 回合制自走棋 · PvE 据点 · Godot 4.6 · 2D 斜 45° 棋盘 + Sprite2D 单位
+> 帝国循环 · 回合制自走棋 · PvE 据点 · Godot 4.6 · **竖屏俯视平面战场**（皇室战争式；过渡沙盘仍为斜 45°）
 
 玩法方向以 [GAME_VISION.md](./GAME_VISION.md) 为准。已经写进代码的规则以 Features 里标明「已实现」的为准，并与代码对照。**未实现条目不得当作可玩功能。**
 
@@ -14,7 +14,7 @@
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **原型已落地** · 经营→部署→自动战（最小） |
 | [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **原型部分落地** · 2 据点 + 简单波次 |
 | [Features/TURN_CLOCK.md](./Features/TURN_CLOCK.md) | **回合钟**（过渡沙盘 · 已实现） |
-| [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | **方格棋盘** · **2D 斜 45°** · Sprite2D 单位 |
+| [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | **过渡沙盘**方格盘 · 2D 斜 45°（非 PvE 方向） |
 | [Features/LAKE_FOREST.md](./Features/LAKE_FOREST.md) | **湖泊 / 树林** · 成簇开局 · 湖清燃 · 林挡攻 |
 | [Features/UNITS.md](./Features/UNITS.md) | **战术单位** · 移动距离 / 对手移力池 · 触发被动 |
 | [Features/ATTACK_KNOCKBACK.md](./Features/ATTACK_KNOCKBACK.md) | **近战击退** · 邻格/射程1 · 受阻×1.2 · 碰撞+1 · 远程不推 |
@@ -78,7 +78,7 @@
 |------|------|------|
 | 愿景转向文档 | 已合入 | |
 | 主菜单/沙盘占位文案 | 已合入 | |
-| **最小 PvE 原型** | 当前切片 | `pve_prototype.tscn`：金/买兵/部署/自动战/据点 |
+| **最小 PvE 原型** | 当前切片 | 平面俯视战场 + 金/买兵/下半场部署/自动战/据点 |
 | 过渡：回合钟 / 方格盘 / 卡牌战 | 仍可玩 | 备份 `backup/pre-pve-autochess-20261207` |
 | 经营（多资源/建筑/时代） | 未实现 | |
 | 部署完整 UI / 建筑部署 | 未实现 | |

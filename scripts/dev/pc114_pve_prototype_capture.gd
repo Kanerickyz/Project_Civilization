@@ -23,8 +23,9 @@ func _initialize() -> void:
 		scene.call("_on_deploy_pressed")
 		var match_obj = scene.get("_match")
 		if match_obj != null:
-			match_obj.try_deploy_at(Vector2i(1, 2))
-			match_obj.try_deploy_at(Vector2i(1, 4))
+			# 6×10 俯视盘：下方己方半场（y>=5）。
+			match_obj.try_deploy_at(Vector2i(1, 7))
+			match_obj.try_deploy_at(Vector2i(4, 7))
 			scene.call("_refresh_all")
 	await create_timer(0.8, true, false, true).timeout
 	var img: Image = root.get_viewport().get_texture().get_image()

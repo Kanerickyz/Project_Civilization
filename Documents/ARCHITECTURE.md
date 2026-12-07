@@ -8,11 +8,12 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 
 - **入口**：`scenes/main/main_menu.tscn` → `sandbox.tscn`
 - **回合**：`TurnClock`（`scripts/core/turn_clock.gd`），UI 只调用 `end_turn()`，不自写计数
-- **地图**：2D 斜 45° 投影方格盘、Camera2D 拖拽/滚轮；开局成簇湖/林（见 Features/GRID_BOARD、LAKE_FOREST）
+- **地图（过渡沙盘）**：2D 斜 45° 投影方格盘、Camera2D 拖拽/滚轮；开局成簇湖/林（见 Features/GRID_BOARD、LAKE_FOREST）
+- **地图（PvE 原型）**：皇室战争式竖屏俯视正交方格（`scripts/pve/pve_flat_board_view.gd`）；己方半场在下、据点在上
 - **卡牌行动**：玩家三库与底栏手牌（见 Features/CARD_ACTIONS）
 - **开战前部署**：沙盘先进部署，确认后再抽手牌开战（见 Features/DEPLOYMENT；新方向备战席/人口未做）
 - **设置**：`GameSettings` autoload 持久化音量/全屏（主菜单尚无设置 UI）
-- **PvE 原型**：`scenes/main/pve_prototype.tscn` + `scripts/pve/`（单资源经营、半场部署、短自动战、2 据点波次）
+- **PvE 原型**：`scenes/main/pve_prototype.tscn` + `scripts/pve/`（平面战场、单资源经营、下半场部署、短自动战、2 据点波次）
 - **未接入**：多资源/时代、建筑、波次表 `.tres`、完整自动战表现
 
 ## 目录

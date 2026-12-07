@@ -1,6 +1,8 @@
-# 方格棋盘 · 2D 斜 45° 正交 · Sprite2D 单位
+# 方格棋盘 · 2D 斜 45° 正交 · Sprite2D 单位（过渡沙盘）
 
-> **已实现**（占位骨架 + 地块类型）。数值见 `resources/map/board_config.tres`。
+> **已实现**（过渡战术沙盘）。数值见 `resources/map/board_config.tres`。
+>
+> **产品方向**的 PvE 原型已改为皇室战争式**竖屏俯视平面战场**（见 [PVE_AUTOCHESS_LOOP.md](./PVE_AUTOCHESS_LOOP.md)）。本文仅描述过渡沙盘，勿把斜 45° 写成新方向完成态。
 
 ## 玩家能做什么
 

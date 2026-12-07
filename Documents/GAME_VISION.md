@@ -40,7 +40,8 @@
 | 玩家能看到的 | 实际规则 | 备注 |
 |--------------|----------|------|
 | 主菜单文案指向据点 PvE 方向 | 场景切换 | 占位说明，非完整循环 |
-| 2D 斜 45° 方格盘 + Sprite2D 单位 | 见 [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | 过渡 |
+| 过渡沙盘：2D 斜 45° 方格盘 | 见 [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | 过渡；非 PvE 方向 |
+| PvE 原型：竖屏俯视平面战场 | `pve_prototype` + `pve_flat_board_view` | 己下敌上；无伪 3D |
 | 开战前拖己方到左半盘 | 见 [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | 过渡；尚未有备战席/人口/建筑部署 |
 | 「结束行动」与回合钟 | 见 [Features/TURN_CLOCK.md](./Features/TURN_CLOCK.md) | 过渡；新循环的自动战回合钟未定 |
 | 卡牌移/攻与胜负 | 见 Features/UNITS、COMBAT、CARD_ACTIONS | 过渡 |

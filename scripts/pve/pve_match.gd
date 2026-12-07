@@ -17,7 +17,10 @@ const SOLDIER_COST := 5
 const POP_CAP := 4
 const MAX_ROUNDS := 5
 const BATTLE_TICKS := 10
-const OUTPOST_CELLS: Array[Vector2i] = [Vector2i(6, 2), Vector2i(6, 5)]
+## 竖屏俯视：上方敌方据点（y 小），下方己方半场。
+const OUTPOST_CELLS: Array[Vector2i] = [Vector2i(1, 1), Vector2i(4, 1)]
+const PVE_WIDTH := 6
+const PVE_HEIGHT := 10
 
 enum Phase { ECONOMY, DEPLOY, BATTLE, RESULT }
 enum ResultKind { NONE, WIN_OUTPOSTS, WIN_SURVIVE, LOSE }
@@ -36,12 +39,14 @@ var _grunt_def: TacticalUnitDef
 var _battle_tick: int = 0
 
 
-func setup(width: int, height: int) -> void:
+func setup(width: int = PVE_WIDTH, height: int = PVE_HEIGHT) -> void:
 	_soldier_def = load(SOLDIER_PATH) as TacticalUnitDef
 	_outpost_def = load(OUTPOST_PATH) as TacticalUnitDef
 	_grunt_def = load(ENEMY_GRUNT_PATH) as TacticalUnitDef
+	var w := width if width > 0 else PVE_WIDTH
+	var h := height if height > 0 else PVE_HEIGHT
 	board = TacticalBoardScript.new()
-	board.setup(width, height)
+	board.setup(w, h)
 	_place_outposts()
 	gold = START_GOLD
 	round_index = 1
@@ -105,8 +110,32 @@ func begin_deploy() -> bool:
 		log_line = "至少买 1 名斧兵再部署"
 		return false
 	phase = Phase.DEPLOY
-	log_line = "部署：点左半空格放下备战席单位"
+	log_line = "部署：点下方己方半场放下备战席单位"
 	return true
+
+
+## 己方半场：屏幕下方（y >= height/2），皇室战争式上下分场。
+func is_player_deploy_cell(cell: Vector2i) -> bool:
+	if board == null:
+		return false
+	if not GridMathScript.in_bounds(cell, board.grid_width, board.grid_height):
+		return false
+	if cell.y < int(board.grid_height / 2):
+		return false
+	return board.is_passable(cell)
+
+
+func player_deploy_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if board == null:
+		return out
+	var mid := int(board.grid_height / 2)
+	for gy in range(mid, board.grid_height):
+		for gx in range(board.grid_width):
+			var cell := Vector2i(gx, gy)
+			if board.is_passable(cell):
+				out.append(cell)
+	return out
 
 
 func try_deploy_at(cell: Vector2i) -> bool:
@@ -115,8 +144,8 @@ func try_deploy_at(cell: Vector2i) -> bool:
 	if bench.is_empty():
 		log_line = "备战席已空 · 可开始自动战"
 		return false
-	if not board.is_player_deploy_cell(cell):
-		log_line = "只能部署在己方半场"
+	if not is_player_deploy_cell(cell):
+		log_line = "只能部署在下方己方半场"
 		return false
 	if not board.is_passable(cell) or board.unit_at(cell) != null:
 		log_line = "该格不可部署"

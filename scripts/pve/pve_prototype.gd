@@ -1,16 +1,14 @@
 extends Control
 ## 最小可玩 PvE 据点原型 UI：经营 → 部署 → 自动战。
+## 表现：皇室战争式竖屏俯视平面战场（非斜 45°）。
 
 const MAIN_MENU_SCENE_PATH := "res://scenes/main/main_menu.tscn"
-const BOARD_CONFIG_PATH := "res://resources/map/board_config.tres"
 const UiThemeScript := preload("res://scripts/ui/ui_theme.gd")
-const GridBoardViewScript := preload("res://scripts/map/grid_board_view.gd")
-const BoardConfigScript := preload("res://scripts/map/board_config.gd")
 const PveMatchScript := preload("res://scripts/pve/pve_match.gd")
+const PveFlatBoardViewScript := preload("res://scripts/pve/pve_flat_board_view.gd")
 
 var _match: PveMatch
-var _board_config: BoardConfig
-var _board_view: GridBoardView
+var _board_view: PveFlatBoardView
 var _title: Label
 var _hint: Label
 var _log: Label
@@ -26,37 +24,28 @@ var _bottom_bar: MarginContainer
 
 func _ready() -> void:
 	UiThemeScript.apply(self)
-	_board_config = _load_board_config()
 	_match = PveMatchScript.new()
-	_match.setup(_board_config.grid_width, _board_config.grid_height)
+	_match.setup()
 	_match.board.changed.connect(_refresh_board_view)
 	_build()
 	_enter_economy_ui()
 	_refresh_all()
 
 
-func _load_board_config() -> BoardConfig:
-	var cfg := load(BOARD_CONFIG_PATH) as BoardConfig
-	if cfg != null:
-		return cfg
-	return BoardConfigScript.new()
-
-
 func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
-	bg.color = Color("121820")
+	bg.color = Color("0e141c")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	_board_view = GridBoardViewScript.new()
+	_board_view = PveFlatBoardViewScript.new()
 	_board_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_board_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_board_view)
-	_board_view.setup(_board_config)
-	_board_view.set_terrain_cells(_match.board.terrain_cells())
+	_board_view.setup(_match.board.grid_width, _match.board.grid_height)
 	_board_view.cell_clicked.connect(_on_cell_clicked)
 
 	var top := MarginContainer.new()
@@ -148,8 +137,8 @@ func _enter_economy_ui() -> void:
 func _apply_deploy_overlay(enabled: bool) -> void:
 	if _board_view == null or _match == null:
 		return
-	var cells: Array = _match.board.player_deploy_cells() if enabled else []
-	_board_view.set_deploy_mode(enabled, cells)
+	var cells: Array = _match.player_deploy_cells() if enabled else []
+	_board_view.set_deploy_cells(cells)
 
 
 func _refresh_all() -> void:
@@ -176,15 +165,7 @@ func _refresh_all() -> void:
 func _refresh_board_view() -> void:
 	if _board_view == null or _match == null:
 		return
-	var move_cells: Array = []
-	if _match.phase == PveMatch.Phase.DEPLOY:
-		move_cells = _match.board.player_deploy_cells()
-	_board_view.sync_tactical_units(
-		_match.board.living_units(),
-		Vector2i(-1, -1),
-		move_cells,
-		[]
-	)
+	_board_view.sync_units(_match.board.living_units())
 
 
 func _on_cell_clicked(cell: Vector2i) -> void:
@@ -200,10 +181,8 @@ func _on_buy_pressed() -> void:
 
 
 func _on_deploy_pressed() -> void:
-	if _match.begin_deploy():
-		_refresh_all()
-	else:
-		_refresh_all()
+	_match.begin_deploy()
+	_refresh_all()
 
 
 func _on_battle_pressed() -> void:
