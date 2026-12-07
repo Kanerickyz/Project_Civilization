@@ -25,7 +25,7 @@ L0–L5 描述当前切片质量，不取代 [INDEX.md](./INDEX.md) 里的里程
 
 `pipeline-engineer` 是唯一可改 `.github/workflows/`、验证脚本和验证文档的角色。当前入口是 `tools/run_light_verify.sh` 与 `tools/run_verify_runners.sh`。没有 GitHub Actions。不要新建空流水线冒充通过。不删断言，GUI 证据不写进 CI。
 
-当前产品方向是 PvE 据点自走棋；仓库仍带过渡战术沙盘。不单设关卡师或叙事角色，直到愿景把它们列进当前切片。
+当前产品方向是 PvE 据点自走棋（绿场最小可玩已落地）。不单设关卡师或叙事角色，直到愿景把它们列进当前切片。
 
 ## 设计文档与 Sub-agent 养成规范
 

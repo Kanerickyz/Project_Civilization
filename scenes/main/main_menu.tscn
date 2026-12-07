@@ -1,8 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
-[ext_resource type="Texture2D" path="res://assets/autochess/ui/main_menu/menu_background.jpg" id="2_bg"]
-[ext_resource type="Texture2D" path="res://assets/autochess/ui/main_menu/menu_logo.png" id="3_logo"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -13,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" type="TextureRect" parent="."]
+[node name="Background" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -21,19 +19,16 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("2_bg")
-expand_mode = 1
-stretch_mode = 6
+color = Color(0.08, 0.12, 0.16, 1)
 
-[node name="Dim" type="ColorRect" parent="."]
+[node name="Accent" type="ColorRect" parent="."]
 layout_mode = 1
-anchors_preset = 15
+anchors_preset = 10
 anchor_right = 1.0
-anchor_bottom = 1.0
+offset_bottom = 160.0
 grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
-color = Color(0.05, 0.05, 0.08, 0.35)
+color = Color(0.14, 0.22, 0.28, 1)
 
 [node name="Center" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -42,41 +37,43 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -200.0
-offset_right = 180.0
+offset_left = -170.0
+offset_top = -180.0
+offset_right = 170.0
 offset_bottom = 180.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 16
-
-[node name="Logo" type="TextureRect" parent="Center"]
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("3_logo")
-expand_mode = 1
-stretch_mode = 5
+theme_override_constants/separation = 14
 
 [node name="Title" type="Label" parent="Center"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 30
 text = "据点自走棋"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center"]
 layout_mode = 2
-text = "经营部署 · 自动战 · PvE 据点（愿景转向中）"
+theme_override_font_sizes/font_size = 14
+text = "经营 → 部署 → 自动战 · PvE 据点"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Blurb" type="Label" parent="Center"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "金木经营 · 金矿/箭塔 · 矛兵部署 · 双前哨波次"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="StartButton" type="Button" parent="Center"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "进入过渡沙盘"
+text = "开始对局"
 
 [node name="ExitButton" type="Button" parent="Center"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "退出"
 
@@ -91,4 +88,4 @@ offset_top = -36.0
 offset_right = 220.0
 offset_bottom = -12.0
 grow_vertical = 0
-text = "v0.1.9"
+text = "v0.1.76"
