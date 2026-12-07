@@ -1,6 +1,6 @@
 class_name MatchController
 extends Node
-## 经营 → 部署 → 自动战 状态机。
+## 经营 → 部署 → 自动战 状态机（可接入远征节点目标）。
 
 
 signal state_changed
@@ -21,7 +21,11 @@ var raider_def: EntityDef = ContentCatalog.raider()
 
 
 func _ready() -> void:
-	start_new_match()
+	var config := RunSession.take_pending_battle_config()
+	if not config.is_empty():
+		start_from_run_config(config)
+	else:
+		start_new_match()
 
 
 func _process(delta: float) -> void:
@@ -47,6 +51,30 @@ func start_new_match() -> void:
 	state.round_index = 1
 	state.gold = 80
 	state.wood = 40
+	state.age = MatchState.Age.DARK
+	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
+	state.outpost_count = 2
+	state.from_run = false
+	state.run_node_title = ""
+	state.run_is_final = false
+	_place_fixed_structures()
+	state_changed.emit()
+
+
+func start_from_run_config(config: Dictionary) -> void:
+	_running_battle = false
+	_ui_emit_accum = 0.0
+	state = MatchState.new()
+	state.phase = MatchState.Phase.ECONOMY
+	state.round_index = 1
+	state.gold = int(config.get("gold", 80))
+	state.wood = int(config.get("wood", 40))
+	state.age = int(config.get("age", MatchState.Age.DARK))
+	state.battle_goal = int(config.get("goal", MatchState.BattleGoal.OUTPOSTS)) as MatchState.BattleGoal
+	state.outpost_count = int(config.get("outpost_count", 2))
+	state.from_run = true
+	state.run_node_title = str(config.get("title", "战斗节点"))
+	state.run_is_final = bool(config.get("is_final", false))
 	_place_fixed_structures()
 	state_changed.emit()
 
@@ -65,6 +93,8 @@ func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 
 func select_build(kind: EntityDef.Kind) -> void:
 	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return
+	if not state.can_build_kind(kind):
 		return
 	selected_kind = kind
 	state_changed.emit()
@@ -86,6 +116,17 @@ func try_place_at(cell: Vector2i) -> bool:
 		return false
 	if state.phase == MatchState.Phase.ECONOMY:
 		state.phase = MatchState.Phase.DEPLOY
+	state_changed.emit()
+	return true
+
+
+func try_age_up() -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	if not state.try_age_up():
+		return false
+	if not state.can_build_kind(selected_kind):
+		selected_kind = EntityDef.Kind.SPEARMAN
 	state_changed.emit()
 	return true
 
@@ -127,7 +168,15 @@ func continue_after_battle() -> void:
 
 
 func restart_match() -> void:
+	if state.from_run:
+		RunSession.begin_run()
+		get_tree().change_scene_to_file(RunSession.RUN_MAP_SCENE)
+		return
 	start_new_match()
+
+
+func return_to_run_map() -> void:
+	get_tree().change_scene_to_file(RunSession.RUN_MAP_SCENE)
 
 
 func phase_label() -> String:
@@ -143,14 +192,39 @@ func phase_label() -> String:
 	return "?"
 
 
+func goal_hint() -> String:
+	match state.battle_goal:
+		MatchState.BattleGoal.CLEAR_WAVES:
+			return "目标：清空全部波次掠夺者"
+		_:
+			return "目标：拆除全部据点（%d）" % state.outpost_count
+
+
 func _place_fixed_structures() -> void:
+	var keep_gold := state.gold
+	var keep_wood := state.wood
+	var keep_age := state.age
+	var keep_goal := state.battle_goal
+	var keep_outposts := state.outpost_count
+	var keep_from_run := state.from_run
+	var keep_title := state.run_node_title
+	var keep_final := state.run_is_final
 	state.reset_board()
+	state.gold = keep_gold
+	state.wood = keep_wood
+	state.age = keep_age
+	state.battle_goal = keep_goal
+	state.outpost_count = keep_outposts
+	state.from_run = keep_from_run
+	state.run_node_title = keep_title
+	state.run_is_final = keep_final
 	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
-	state.spawn(outpost_def, MatchState.Faction.ENEMY, Vector2i(1, 7))
-	state.spawn(outpost_def, MatchState.Faction.ENEMY, Vector2i(3, 7))
+	if state.battle_goal == MatchState.BattleGoal.OUTPOSTS:
+		var slots: Array[Vector2i] = [Vector2i(1, 7), Vector2i(3, 7)]
+		var n := clampi(state.outpost_count, 1, slots.size())
+		for i in n:
+			state.spawn(outpost_def, MatchState.Faction.ENEMY, slots[i])
 	state.population = 0
-	state.gold = 80
-	state.wood = 40
 
 
 func _finish_battle(result: String) -> void:
@@ -158,8 +232,20 @@ func _finish_battle(result: String) -> void:
 	state.snap_mobile_units_to_grid()
 	state.phase = MatchState.Phase.RESULT
 	if result.is_empty():
-		state.result_text = "本回合结束：据点仍在，进入经营"
+		if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
+			state.result_text = "本回合结束：波次未清完，进入经营"
+		else:
+			state.result_text = "本回合结束：据点仍在，进入经营"
 	else:
 		state.result_text = result
+		if state.from_run:
+			var won := result.begins_with("胜利")
+			RunSession.complete_pending_battle(
+				won,
+				state.gold,
+				state.wood,
+				state.age,
+				result if not won else ""
+			)
 		match_finished.emit(result)
 	state_changed.emit()

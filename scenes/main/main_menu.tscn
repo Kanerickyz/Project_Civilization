@@ -54,14 +54,14 @@ horizontal_alignment = 1
 [node name="Subtitle" type="Label" parent="Center"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "经营 → 部署 → 自动战 · PvE 据点"
+text = "肉鸽节点图 · 帝国循环 · PvE"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="Blurb" type="Label" parent="Center"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "金木经营 · 金矿/箭塔 · 矛兵部署 · 双前哨波次"
+text = "随机节点 · 时代/建筑 · 败则整局重开"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -69,7 +69,7 @@ autowrap_mode = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "开始对局"
+text = "开始远征"
 
 [node name="ExitButton" type="Button" parent="Center"]
 unique_name_in_owner = true
@@ -88,4 +88,4 @@ offset_top = -36.0
 offset_right = 220.0
 offset_bottom = -12.0
 grow_vertical = 0
-text = "v0.1.77"
+text = "v0.1.78"

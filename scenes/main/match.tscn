@@ -124,6 +124,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "箭塔"
 
+[node name="AgeUp" type="Button" parent="RootVBox/BuildRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "升时代"
+
 [node name="ActionRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
@@ -159,6 +165,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 visible = false
 text = "再来一局"
+
+[node name="ReturnMap" type="Button" parent="RootVBox/FooterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+visible = false
+text = "回节点图"
 
 [node name="BackMenu" type="Button" parent="RootVBox/FooterRow"]
 unique_name_in_owner = true

@@ -1,0 +1,116 @@
+class_name RunState
+extends RefCounted
+## 一局远征进度：资源、时代、节点完成与终局结果。
+
+
+enum Age { DARK = 1, FEUDAL = 2 }
+enum Outcome { ONGOING = 0, WON = 1, LOST = 2 }
+
+const CIVILIZATION_NAME := "法兰克"
+const START_GOLD := 80
+const START_WOOD := 40
+const AGE_UP_GOLD := 50
+const AGE_UP_WOOD := 30
+const SUPPLY_GOLD := 40
+const SUPPLY_WOOD := 20
+
+
+var seed_value: int = 0
+var gold: int = START_GOLD
+var wood: int = START_WOOD
+var age: int = Age.DARK
+var graph: RunGraph
+var standing_at: int = 0
+var completed: Dictionary = {} # int id -> true
+var outcome: int = Outcome.ONGOING
+var status_text: String = ""
+
+
+func setup(p_seed: int) -> void:
+	seed_value = p_seed
+	gold = START_GOLD
+	wood = START_WOOD
+	age = Age.DARK
+	graph = RunGraph.generate(p_seed)
+	standing_at = graph.start_id
+	completed.clear()
+	completed[graph.start_id] = true
+	outcome = Outcome.ONGOING
+	status_text = ""
+
+
+func age_label() -> String:
+	return "封建时代" if age >= Age.FEUDAL else "黑暗时代"
+
+
+func can_build_kind(kind: EntityDef.Kind) -> bool:
+	if kind == EntityDef.Kind.ARROW_TOWER:
+		return age >= Age.FEUDAL
+	return (
+		kind == EntityDef.Kind.SPEARMAN
+		or kind == EntityDef.Kind.GOLD_MINE
+	)
+
+
+func can_age_up() -> bool:
+	return age < Age.FEUDAL and gold >= AGE_UP_GOLD and wood >= AGE_UP_WOOD
+
+
+func try_age_up() -> bool:
+	if not can_age_up():
+		return false
+	gold -= AGE_UP_GOLD
+	wood -= AGE_UP_WOOD
+	age = Age.FEUDAL
+	return true
+
+
+func apply_supply() -> void:
+	gold += SUPPLY_GOLD
+	wood += SUPPLY_WOOD
+
+
+func is_completed(id: int) -> bool:
+	return bool(completed.get(id, false))
+
+
+func is_reachable(id: int) -> bool:
+	if outcome != Outcome.ONGOING:
+		return false
+	if is_completed(id):
+		return false
+	for done_id in completed.keys():
+		var node := graph.get_node(int(done_id))
+		if node == null:
+			continue
+		if id in node.edges:
+			return true
+	return false
+
+
+func reachable_ids() -> Array[int]:
+	var result: Array[int] = []
+	for node in graph.nodes:
+		if is_reachable(node.id):
+			result.append(node.id)
+	return result
+
+
+func mark_completed(id: int) -> void:
+	completed[id] = true
+	standing_at = id
+	var node := graph.get_node(id)
+	if node != null and node.type == RunGraph.NodeType.FINAL:
+		outcome = Outcome.WON
+		status_text = "远征胜利：要塞已攻破"
+
+
+func fail_run(reason: String) -> void:
+	outcome = Outcome.LOST
+	status_text = reason if not reason.is_empty() else "远征失败"
+
+
+func sync_resources_from_match(match_gold: int, match_wood: int, match_age: int) -> void:
+	gold = match_gold
+	wood = match_wood
+	age = match_age
