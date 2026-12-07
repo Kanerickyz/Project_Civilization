@@ -13,7 +13,7 @@ const MINE_PATH := "res://resources/units/pve_mine.tres"
 const TOWER_PATH := "res://resources/units/pve_tower.tres"
 const ENEMY_GRUNT_PATH := "res://resources/units/skeleton_soldier.tres"
 
-const START_GOLD := 12
+const START_GOLD := 15
 const START_WOOD := 4
 const BASE_GOLD_INCOME := 3
 const BASE_WOOD_INCOME := 1
