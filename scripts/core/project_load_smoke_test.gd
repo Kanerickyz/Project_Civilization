@@ -5,6 +5,7 @@ extends RefCounted
 
 const SCENES: PackedStringArray = [
 	"res://scenes/main/main_menu.tscn",
+	"res://scenes/main/pve_prototype.tscn",
 	"res://scenes/main/sandbox.tscn",
 ]
 

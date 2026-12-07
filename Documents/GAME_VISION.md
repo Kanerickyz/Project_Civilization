@@ -45,19 +45,22 @@
 | 「结束行动」与回合钟 | 见 [Features/TURN_CLOCK.md](./Features/TURN_CLOCK.md) | 过渡；新循环的自动战回合钟未定 |
 | 卡牌移/攻与胜负 | 见 Features/UNITS、COMBAT、CARD_ACTIONS | 过渡 |
 
-**未实现（新方向）**：资源与时代、建筑生产、备战席与人口上限、据点实体与波次表、自动战结算、拔据点/主城胜负。见 [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md)、[Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md)。
+**新方向原型（最小可玩）**：主菜单「进入 PvE 原型」→ 单资源买兵 → 半场部署 → 短自动战；2 据点波次出兵，可拆点或撑回合取胜。见 [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md)、[Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md)。
+
+**仍未实现**：多资源与时代、建筑生产、完整备战席 UI、波次表资源化、主城分化。
 
 ## 里程碑（文档对齐，勿把未做写成已完成）
 
 | 里程碑 | 状态 | 说明 |
 |--------|------|------|
-| 愿景与规则文档转向 | **本切片** | GAME_VISION / INDEX / AGENTS / 相关 Features |
-| 主菜单与沙盘占位文案 | **本切片** | 标明据点 PvE 方向；不假装循环已通 |
-| 过渡战术沙盘可加载 | 当前 | 旧对战逻辑仍可跑，便于对照还原 |
-| 经营（资源/建筑/时代） | 未实现 | 不写进已完成 Features |
-| 部署（半场+备战席+人口+锁定） | 未实现 | 现有左半盘拖位仅过渡 |
-| 据点 + 波次出兵 | 未实现 | |
-| 自动战与拔点胜负 | 未实现 | |
+| 愿景与规则文档转向 | 已合入 | GAME_VISION / INDEX / AGENTS / 相关 Features |
+| 主菜单与沙盘占位文案 | 已合入 | |
+| 过渡战术沙盘可加载 | 当前 | 旧对战逻辑仍可跑 |
+| **最小 PvE 原型循环** | **当前切片** | 单资源+据点波次+自动战 |
+| 经营（多资源/建筑/时代） | 未实现 | |
+| 部署完整形态（备战席栏/锁定表现） | 未实现 | 原型为点格放下 |
+| 据点种类分化 + 波次表资源 | 未实现 | 原型 2 据点固定刷兵 |
+| 自动战完整表现 | 未实现 | 原型短拍移攻 |
 
 ## 术语
 

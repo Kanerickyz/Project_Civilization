@@ -43,9 +43,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -180.0
-offset_top = -200.0
+offset_top = -240.0
 offset_right = 180.0
-offset_bottom = 180.0
+offset_bottom = 220.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 16
@@ -66,11 +66,16 @@ horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center"]
 layout_mode = 2
-text = "经营部署 · 自动战 · PvE 据点（愿景转向中）"
+text = "经营部署 · 自动战 · PvE 据点原型"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="StartButton" type="Button" parent="Center"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "进入 PvE 原型"
+
+[node name="SandboxButton" type="Button" parent="Center"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "进入过渡沙盘"

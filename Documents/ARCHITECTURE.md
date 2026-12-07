@@ -12,7 +12,8 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 - **卡牌行动**：玩家三库与底栏手牌（见 Features/CARD_ACTIONS）
 - **开战前部署**：沙盘先进部署，确认后再抽手牌开战（见 Features/DEPLOYMENT；新方向备战席/人口未做）
 - **设置**：`GameSettings` autoload 持久化音量/全屏（主菜单尚无设置 UI）
-- **未接入**：经营、据点实体、波次表、自动战主循环
+- **PvE 原型**：`scenes/main/pve_prototype.tscn` + `scripts/pve/`（单资源经营、半场部署、短自动战、2 据点波次）
+- **未接入**：多资源/时代、建筑、波次表 `.tres`、完整自动战表现
 
 ## 目录
 

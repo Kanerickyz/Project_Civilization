@@ -11,8 +11,8 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 当前工程状态、目录、系统划分 |
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、L0–L5、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
-| [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **方向 · 未实现** · 经营→部署→自动战 |
-| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **方向 · 未实现** · 据点与波次出兵 |
+| [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **原型已落地** · 经营→部署→自动战（最小） |
+| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **原型部分落地** · 2 据点 + 简单波次 |
 | [Features/TURN_CLOCK.md](./Features/TURN_CLOCK.md) | **回合钟**（过渡沙盘 · 已实现） |
 | [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | **方格棋盘** · **2D 斜 45°** · Sprite2D 单位 |
 | [Features/LAKE_FOREST.md](./Features/LAKE_FOREST.md) | **湖泊 / 树林** · 成簇开局 · 湖清燃 · 林挡攻 |
@@ -76,13 +76,14 @@
 
 | 模块 | 状态 | 说明 |
 |------|------|------|
-| 愿景转向文档 | 当前切片 | PvE 据点自走棋方向写入愿景与规则 |
-| 主菜单/沙盘占位文案 | 当前切片 | 标明方向；不宣称循环已通 |
-| 过渡：回合钟 / 方格盘 / 卡牌战 | 仍可玩 | 备份分支可完整还原旧战术战棋主轴 |
-| 经营（资源/建筑/时代） | 未实现 | |
-| 新部署（备战席/人口/建筑） | 未实现 | |
-| 据点 + 波次出兵 | 未实现 | |
-| 自动战与拔点胜负 | 未实现 | |
+| 愿景转向文档 | 已合入 | |
+| 主菜单/沙盘占位文案 | 已合入 | |
+| **最小 PvE 原型** | 当前切片 | `pve_prototype.tscn`：金/买兵/部署/自动战/据点 |
+| 过渡：回合钟 / 方格盘 / 卡牌战 | 仍可玩 | 备份 `backup/pre-pve-autochess-20261207` |
+| 经营（多资源/建筑/时代） | 未实现 | |
+| 部署完整 UI / 建筑部署 | 未实现 | |
+| 据点分化 + 波次表资源 | 未实现 | |
+| 自动战完整表现 | 未实现 | |
 
 ## 还原旧主轴
 
