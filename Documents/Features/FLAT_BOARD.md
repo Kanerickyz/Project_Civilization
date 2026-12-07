@@ -6,16 +6,18 @@
 
 | 项 | 值 |
 |----|-----|
-| 尺寸 | 5 列 × 8 行 |
+| 尺寸 | 5 列 × 8 行（部署参考格） |
 | 朝向 | 己方在下（低 y），敌方在上（高 y） |
-| 绘制 | `FlatBoardView` 色块 + 短标签/血量 |
-| 交互 | 点击格放置（经营/部署） |
+| 部署 | 点击半场空格放置 |
+| 自动战 | 单位按**连续世界坐标**移动（格/秒），不 hop 格；格线弱化作参考 |
+| 绘制 | `FlatBoardView` 色块 + AoE4 图标/血量 |
 
 ## 实现
 
 - `scripts/map/flat_board_view.gd`
-- 逻辑状态：`scripts/game/match_state.gd`
+- 逻辑状态：`scripts/game/match_state.gd`（`pos` + `cell`）
+- 自动战：`scripts/game/auto_combat.gd`
 
 ## 不做
 
-- 斜 45° 投影、SubViewport 3D/伪 3D 地形包
+- 斜 45° 投影、完整导航网格、地形碰撞

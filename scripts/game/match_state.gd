@@ -12,27 +12,42 @@ const PLAYER_MAX_ROW := 3
 const POPULATION_CAP := 8
 const BASE_GOLD_INCOME := 20
 const BASE_WOOD_INCOME := 10
-const BATTLE_TICK_LIMIT := 48
+## 自动战最长秒数（连续移动）。
+const BATTLE_TIME_LIMIT := 22.0
+const UNIT_RADIUS := 0.28
+
 
 var phase: Phase = Phase.ECONOMY
 var round_index: int = 1
 var gold: int = 80
 var wood: int = 40
 var population: int = 0
-var battle_tick: int = 0
+var battle_time: float = 0.0
+var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
 var result_text: String = ""
 var next_entity_id: int = 1
 var entities: Array[BoardEntity] = []
-var occupancy: Dictionary = {} # Vector2i -> entity id
+var occupancy: Dictionary = {} # Vector2i -> entity id（部署/建筑占用）
+var spawned_wave_mask: int = 0
+
+
+static func cell_center(cell: Vector2i) -> Vector2:
+	return Vector2(float(cell.x) + 0.5, float(cell.y) + 0.5)
+
+
+static func pos_to_cell(pos: Vector2) -> Vector2i:
+	return Vector2i(int(floor(pos.x)), int(floor(pos.y)))
 
 
 func reset_board() -> void:
 	entities.clear()
 	occupancy.clear()
 	population = 0
+	battle_time = 0.0
 	battle_tick = 0
 	result_text = ""
 	next_entity_id = 1
+	spawned_wave_mask = 0
 
 
 func in_bounds(cell: Vector2i) -> bool:
@@ -41,6 +56,13 @@ func in_bounds(cell: Vector2i) -> bool:
 
 func is_player_half(cell: Vector2i) -> bool:
 	return in_bounds(cell) and cell.y <= PLAYER_MAX_ROW
+
+
+func clamp_world_pos(pos: Vector2) -> Vector2:
+	return Vector2(
+		clampf(pos.x, UNIT_RADIUS, float(COLS) - UNIT_RADIUS),
+		clampf(pos.y, UNIT_RADIUS, float(ROWS) - UNIT_RADIUS)
+	)
 
 
 func get_entity(id: int) -> BoardEntity:
@@ -85,6 +107,20 @@ func spawn(def: EntityDef, faction: int, cell: Vector2i) -> BoardEntity:
 	return entity
 
 
+func spawn_at_pos(def: EntityDef, faction: int, world_pos: Vector2) -> BoardEntity:
+	var entity := BoardEntity.new()
+	entity.setup(next_entity_id, def, faction, pos_to_cell(clamp_world_pos(world_pos)))
+	entity.pos = clamp_world_pos(world_pos)
+	entity.sync_cell_from_pos()
+	next_entity_id += 1
+	entities.append(entity)
+	# 移动单位战斗中不锁格；建筑仍占格
+	if def.is_building or def.move_speed <= 0:
+		if in_bounds(entity.cell) and not occupancy.has(entity.cell):
+			occupancy[entity.cell] = entity.id
+	return entity
+
+
 func remove_dead_from_occupancy() -> void:
 	var stale: Array[Vector2i] = []
 	for cell in occupancy.keys():
@@ -102,8 +138,53 @@ func move_entity(entity: BoardEntity, to_cell: Vector2i) -> bool:
 		return false
 	occupancy.erase(entity.cell)
 	entity.cell = to_cell
+	entity.pos = cell_center(to_cell)
 	occupancy[to_cell] = entity.id
 	return true
+
+
+## 连续移动：更新世界坐标；移动单位释放格占用。
+func move_entity_world(entity: BoardEntity, to_pos: Vector2) -> void:
+	if entity == null or not entity.alive:
+		return
+	if occupancy.has(entity.cell) and int(occupancy[entity.cell]) == entity.id:
+		if entity.def.move_speed > 0 and not entity.def.is_building:
+			occupancy.erase(entity.cell)
+	entity.pos = clamp_world_pos(to_pos)
+	entity.sync_cell_from_pos()
+
+
+func snap_mobile_units_to_grid() -> void:
+	## 战后把存活机动单位吸附到空格，便于下回合部署。
+	for entity in living_entities():
+		if entity.def.is_building or entity.def.move_speed <= 0:
+			entity.pos = cell_center(entity.cell)
+			if not occupancy.has(entity.cell):
+				occupancy[entity.cell] = entity.id
+			continue
+		if occupancy.has(entity.cell) and int(occupancy[entity.cell]) == entity.id:
+			occupancy.erase(entity.cell)
+		var target := _nearest_empty_cell(entity.pos)
+		if target.x < 0:
+			continue
+		entity.cell = target
+		entity.pos = cell_center(target)
+		occupancy[target] = entity.id
+
+
+func _nearest_empty_cell(from_pos: Vector2) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in ROWS:
+		for x in COLS:
+			var cell := Vector2i(x, y)
+			if occupancy.has(cell):
+				continue
+			var d := cell_center(cell).distance_squared_to(from_pos)
+			if d < best_d:
+				best_d = d
+				best = cell
+	return best
 
 
 func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) -> int:

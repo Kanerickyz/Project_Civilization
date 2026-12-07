@@ -72,8 +72,8 @@ func _refresh() -> void:
 		selected.display_name, selected.gold_cost, selected.wood_cost
 	]
 	if st.phase == MatchState.Phase.BATTLE:
-		_hint_label.text = "自动战进行中 · tick %d/%d · 据点按波次出兵" % [
-			st.battle_tick, MatchState.BATTLE_TICK_LIMIT
+		_hint_label.text = "自动战 · 连续移动 %.1fs / %.0fs · 据点波次出兵" % [
+			st.battle_time, MatchState.BATTLE_TIME_LIMIT
 		]
 	_result_label.text = st.result_text
 	_btn_spear.disabled = st.phase != MatchState.Phase.ECONOMY and st.phase != MatchState.Phase.DEPLOY

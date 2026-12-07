@@ -1,20 +1,22 @@
 class_name AutoCombat
 extends RefCounted
-## 平面格自动战：每 tick 移近目标或攻击，并按波次刷敌。
+## 自动战：连续世界坐标移动（类帝国时代），按攻击距离交战，据点波次刷敌。
 
 
-const WAVE_TICKS: PackedInt32Array = [2, 8, 16, 28]
+## 波次触发时间（秒）
+const WAVE_TIMES: PackedFloat32Array = [0.8, 3.0, 6.0, 10.0]
 const WAVE_COUNTS: PackedInt32Array = [1, 1, 2, 2]
+const ATTACK_INTERVAL := 0.55
+const SEPARATION := 0.42
 
 
-static func manhattan(a: Vector2i, b: Vector2i) -> int:
-	return absi(a.x - b.x) + absi(a.y - b.y)
-
-
-static func step_battle(state: MatchState, raider_def: EntityDef) -> void:
-	state.battle_tick += 1
+static func process_battle(state: MatchState, delta: float, raider_def: EntityDef) -> void:
+	state.battle_time += delta
+	state.battle_tick = int(floor(state.battle_time / 0.35))
 	_spawn_waves(state, raider_def)
-	_resolve_attacks_and_moves(state)
+	_tick_cooldowns(state, delta)
+	_resolve_attacks(state)
+	_resolve_moves(state, delta)
 	state.remove_dead_from_occupancy()
 
 
@@ -25,46 +27,36 @@ static func evaluate_result(state: MatchState) -> String:
 		return "胜利：两座据点已拆除"
 	if halls <= 0:
 		return "失败：主城被毁"
-	if state.battle_tick >= MatchState.BATTLE_TICK_LIMIT:
+	if state.battle_time >= MatchState.BATTLE_TIME_LIMIT:
 		return ""
 	return ""
 
 
 static func _spawn_waves(state: MatchState, raider_def: EntityDef) -> void:
-	var wave_index := -1
-	for i in WAVE_TICKS.size():
-		if state.battle_tick == WAVE_TICKS[i]:
-			wave_index = i
-			break
-	if wave_index < 0:
-		return
-	var count := int(WAVE_COUNTS[wave_index])
-	for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
-		if outpost.def.kind != EntityDef.Kind.OUTPOST:
+	for i in WAVE_TIMES.size():
+		var bit := 1 << i
+		if (state.spawned_wave_mask & bit) != 0:
 			continue
-		for _i in count:
-			var spawn_cell := _find_spawn_near(state, outpost.cell)
-			if spawn_cell.x < 0:
-				break
-			state.spawn(raider_def, MatchState.Faction.ENEMY, spawn_cell)
+		if state.battle_time + 0.0001 < WAVE_TIMES[i]:
+			continue
+		state.spawned_wave_mask |= bit
+		var count := int(WAVE_COUNTS[i])
+		for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
+			if outpost.def.kind != EntityDef.Kind.OUTPOST:
+				continue
+			for j in count:
+				var offset := Vector2((j - 0.5) * 0.35, -0.55 - float(j) * 0.15)
+				var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
+				state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
 
 
-static func _find_spawn_near(state: MatchState, origin: Vector2i) -> Vector2i:
-	var candidates: Array[Vector2i] = [
-		origin + Vector2i(0, -1),
-		origin + Vector2i(-1, 0),
-		origin + Vector2i(1, 0),
-		origin + Vector2i(0, 1),
-		origin + Vector2i(-1, -1),
-		origin + Vector2i(1, -1),
-	]
-	for cell in candidates:
-		if state.in_bounds(cell) and not state.occupancy.has(cell):
-			return cell
-	return Vector2i(-1, -1)
+static func _tick_cooldowns(state: MatchState, delta: float) -> void:
+	for entity in state.living_entities():
+		if entity.attack_cooldown > 0.0:
+			entity.attack_cooldown = maxf(0.0, entity.attack_cooldown - delta)
 
 
-static func _resolve_attacks_and_moves(state: MatchState) -> void:
+static func _resolve_attacks(state: MatchState) -> void:
 	var actors := state.living_entities()
 	actors.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool: return a.id < b.id)
 	for actor in actors:
@@ -74,43 +66,77 @@ static func _resolve_attacks_and_moves(state: MatchState) -> void:
 			continue
 		if actor.def.kind == EntityDef.Kind.GOLD_MINE:
 			continue
+		if actor.def.attack <= 0:
+			continue
+		if actor.attack_cooldown > 0.0:
+			continue
 		var target := _nearest_enemy(state, actor)
 		if target == null:
 			continue
-		var dist := manhattan(actor.cell, target.cell)
-		if dist <= actor.def.attack_range:
+		var reach := float(actor.def.attack_range)
+		if actor.pos.distance_to(target.pos) <= reach + 0.05:
 			target.take_damage(actor.def.attack)
+			actor.attack_cooldown = ATTACK_INTERVAL
+
+
+static func _resolve_moves(state: MatchState, delta: float) -> void:
+	var actors := state.living_entities()
+	actors.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool: return a.id < b.id)
+	for actor in actors:
+		if not actor.alive:
 			continue
 		if actor.def.is_building or actor.def.move_speed <= 0:
 			continue
-		var step := _step_toward(state, actor.cell, target.cell)
-		if step.x >= 0:
-			state.move_entity(actor, step)
+		if actor.def.kind == EntityDef.Kind.TOWN_HALL or actor.def.kind == EntityDef.Kind.OUTPOST:
+			continue
+		if actor.def.kind == EntityDef.Kind.GOLD_MINE:
+			continue
+		var target := _nearest_enemy(state, actor)
+		if target == null:
+			continue
+		var reach := float(actor.def.attack_range)
+		var to_target := target.pos - actor.pos
+		var dist := to_target.length()
+		if dist <= reach * 0.92:
+			continue
+		if dist < 0.001:
+			continue
+		var dir := to_target / dist
+		var step := float(actor.def.move_speed) * delta
+		# 不要冲进目标体内，停在攻击圈边缘外一点
+		var desired := minf(step, dist - reach * 0.85)
+		if desired <= 0.0:
+			continue
+		var next := actor.pos + dir * desired
+		next = _apply_separation(state, actor, next)
+		state.move_entity_world(actor, next)
+
+
+static func _apply_separation(state: MatchState, actor: BoardEntity, proposed: Vector2) -> Vector2:
+	var push := Vector2.ZERO
+	for other in state.living_entities():
+		if other.id == actor.id or not other.alive:
+			continue
+		if other.def.is_building:
+			# 绕开建筑中心
+			var d := proposed.distance_to(other.pos)
+			if d < SEPARATION + 0.15 and d > 0.001:
+				push += (proposed - other.pos).normalized() * ((SEPARATION + 0.15) - d)
+			continue
+		var d2 := proposed.distance_to(other.pos)
+		if d2 < SEPARATION and d2 > 0.001:
+			push += (proposed - other.pos).normalized() * (SEPARATION - d2)
+	return proposed + push * 0.65
 
 
 static func _nearest_enemy(state: MatchState, actor: BoardEntity) -> BoardEntity:
 	var best: BoardEntity = null
-	var best_dist := 9999
+	var best_dist := 1e9
 	for other in state.living_entities():
 		if other.faction == actor.faction:
 			continue
-		var dist := manhattan(actor.cell, other.cell)
-		if dist < best_dist or (dist == best_dist and other.id < (best.id if best else 1 << 30)):
+		var dist := actor.pos.distance_squared_to(other.pos)
+		if dist < best_dist or (is_equal_approx(dist, best_dist) and other.id < (best.id if best else 1 << 30)):
 			best = other
 			best_dist = dist
 	return best
-
-
-static func _step_toward(state: MatchState, from_cell: Vector2i, to_cell: Vector2i) -> Vector2i:
-	var deltas: Array[Vector2i] = [
-		Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)
-	]
-	deltas.sort_custom(
-		func(a: Vector2i, b: Vector2i) -> bool:
-			return manhattan(from_cell + a, to_cell) < manhattan(from_cell + b, to_cell)
-	)
-	for delta in deltas:
-		var next := from_cell + delta
-		if state.in_bounds(next) and not state.occupancy.has(next):
-			return next
-	return Vector2i(-1, -1)

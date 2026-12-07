@@ -7,12 +7,10 @@ signal state_changed
 signal battle_tick_advanced
 signal match_finished(result_text: String)
 
-const BATTLE_TICK_SEC := 0.35
-
 var state: MatchState = MatchState.new()
 var selected_kind: EntityDef.Kind = EntityDef.Kind.SPEARMAN
-var _battle_accum: float = 0.0
 var _running_battle: bool = false
+var _ui_emit_accum: float = 0.0
 
 var town_hall_def: EntityDef = ContentCatalog.town_hall()
 var outpost_def: EntityDef = ContentCatalog.outpost()
@@ -29,15 +27,21 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _running_battle:
 		return
-	_battle_accum += delta
-	while _battle_accum >= BATTLE_TICK_SEC and _running_battle:
-		_battle_accum -= BATTLE_TICK_SEC
-		_advance_battle_tick()
+	AutoCombat.process_battle(state, delta, raider_def)
+	_ui_emit_accum += delta
+	if _ui_emit_accum >= 1.0 / 30.0:
+		_ui_emit_accum = 0.0
+		battle_tick_advanced.emit()
+		state_changed.emit()
+	var result := AutoCombat.evaluate_result(state)
+	if result.is_empty() and state.battle_time < MatchState.BATTLE_TIME_LIMIT:
+		return
+	_finish_battle(result)
 
 
 func start_new_match() -> void:
 	_running_battle = false
-	_battle_accum = 0.0
+	_ui_emit_accum = 0.0
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
@@ -97,8 +101,10 @@ func start_battle() -> void:
 	if state.phase != MatchState.Phase.DEPLOY and state.phase != MatchState.Phase.ECONOMY:
 		return
 	state.phase = MatchState.Phase.BATTLE
+	state.battle_time = 0.0
 	state.battle_tick = 0
-	_battle_accum = 0.0
+	state.spawned_wave_mask = 0
+	_ui_emit_accum = 0.0
 	_running_battle = true
 	state_changed.emit()
 
@@ -110,10 +116,11 @@ func continue_after_battle() -> void:
 		return
 	if not state.result_text.is_empty() and state.result_text.begins_with("失败"):
 		return
-	# 平局/时限：进入下一回合经营
 	state.round_index += 1
 	state.result_text = ""
+	state.battle_time = 0.0
 	state.battle_tick = 0
+	state.spawned_wave_mask = 0
 	state.apply_economy_income()
 	state.phase = MatchState.Phase.ECONOMY
 	state_changed.emit()
@@ -141,20 +148,14 @@ func _place_fixed_structures() -> void:
 	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
 	state.spawn(outpost_def, MatchState.Faction.ENEMY, Vector2i(1, 7))
 	state.spawn(outpost_def, MatchState.Faction.ENEMY, Vector2i(3, 7))
-	# reset_board cleared population; town hall does not count
 	state.population = 0
 	state.gold = 80
 	state.wood = 40
 
 
-func _advance_battle_tick() -> void:
-	AutoCombat.step_battle(state, raider_def)
-	battle_tick_advanced.emit()
-	var result := AutoCombat.evaluate_result(state)
-	if result.is_empty() and state.battle_tick < MatchState.BATTLE_TICK_LIMIT:
-		state_changed.emit()
-		return
+func _finish_battle(result: String) -> void:
 	_running_battle = false
+	state.snap_mobile_units_to_grid()
 	state.phase = MatchState.Phase.RESULT
 	if result.is_empty():
 		state.result_text = "本回合结束：据点仍在，进入经营"
