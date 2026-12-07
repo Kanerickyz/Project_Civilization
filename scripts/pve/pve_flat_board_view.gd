@@ -80,7 +80,7 @@ func _layout_field() -> void:
 		return
 	var pad_x := 12.0
 	var pad_top := 96.0
-	var pad_bottom := 78.0
+	var pad_bottom := 118.0
 	var avail_w := maxf(1.0, size.x - pad_x * 2.0)
 	var avail_h := maxf(1.0, size.y - pad_top - pad_bottom)
 	_cell_px = minf(avail_w / float(grid_width), avail_h / float(grid_height))

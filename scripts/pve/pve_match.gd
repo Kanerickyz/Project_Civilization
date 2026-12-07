@@ -1,6 +1,6 @@
 class_name PveMatch
 extends RefCounted
-## 最小 PvE 据点原型：经营 → 部署 → 自动战。单资源、少单位。
+## 最小 PvE 据点原型：经营（金+木、建筑）→ 部署 → 自动战。
 
 const TacticalBoardScript := preload("res://scripts/units/tactical_board.gd")
 const TacticalUnitInstanceScript := preload("res://scripts/units/tactical_unit_instance.gd")
@@ -9,12 +9,23 @@ const GridMathScript := preload("res://scripts/units/grid_math.gd")
 
 const OUTPOST_PATH := "res://resources/units/outpost.tres"
 const SOLDIER_PATH := "res://resources/units/pve_soldier.tres"
+const MINE_PATH := "res://resources/units/pve_mine.tres"
+const TOWER_PATH := "res://resources/units/pve_tower.tres"
 const ENEMY_GRUNT_PATH := "res://resources/units/skeleton_soldier.tres"
 
-const START_GOLD := 10
-const INCOME_PER_ROUND := 5
-const SOLDIER_COST := 5
+const START_GOLD := 12
+const START_WOOD := 4
+const BASE_GOLD_INCOME := 3
+const BASE_WOOD_INCOME := 1
+const MINE_GOLD_BONUS := 3
+const SOLDIER_GOLD := 5
+const SOLDIER_WOOD := 0
+const MINE_GOLD := 4
+const MINE_WOOD := 2
+const TOWER_GOLD := 5
+const TOWER_WOOD := 1
 const POP_CAP := 4
+const BUILDING_CAP := 3
 const MAX_ROUNDS := 5
 const BATTLE_TICKS := 10
 ## 竖屏俯视：上方敌方据点（y 小），下方己方半场。
@@ -30,10 +41,13 @@ var phase: Phase = Phase.ECONOMY
 var result: ResultKind = ResultKind.NONE
 var round_index: int = 1
 var gold: int = START_GOLD
+var wood: int = START_WOOD
 var log_line: String = ""
-## 备战席：已购买未上板的单位定义路径。
+## 备战席：已购买未上板的定义路径（单位或建筑）。
 var bench: Array[String] = []
 var _soldier_def: TacticalUnitDef
+var _mine_def: TacticalUnitDef
+var _tower_def: TacticalUnitDef
 var _outpost_def: TacticalUnitDef
 var _grunt_def: TacticalUnitDef
 var _battle_tick: int = 0
@@ -41,6 +55,8 @@ var _battle_tick: int = 0
 
 func setup(width: int = PVE_WIDTH, height: int = PVE_HEIGHT) -> void:
 	_soldier_def = load(SOLDIER_PATH) as TacticalUnitDef
+	_mine_def = load(MINE_PATH) as TacticalUnitDef
+	_tower_def = load(TOWER_PATH) as TacticalUnitDef
 	_outpost_def = load(OUTPOST_PATH) as TacticalUnitDef
 	_grunt_def = load(ENEMY_GRUNT_PATH) as TacticalUnitDef
 	var w := width if width > 0 else PVE_WIDTH
@@ -49,11 +65,12 @@ func setup(width: int = PVE_WIDTH, height: int = PVE_HEIGHT) -> void:
 	board.setup(w, h)
 	_place_outposts()
 	gold = START_GOLD
+	wood = START_WOOD
 	round_index = 1
 	phase = Phase.ECONOMY
 	result = ResultKind.NONE
 	bench.clear()
-	log_line = "经营：买斧兵上备战席，再进入部署"
+	log_line = "经营：买斧兵/金矿/箭塔，再进入部署"
 	_emit_board()
 
 
@@ -81,40 +98,121 @@ func living_enemy_grunts() -> Array[TacticalUnitInstance]:
 	return out
 
 
+## 可作战的己方（斧兵+箭塔）；纯金矿不算。
+func living_combat_players() -> Array[TacticalUnitInstance]:
+	var out: Array[TacticalUnitInstance] = []
+	for u in living_players():
+		if _is_mine(u):
+			continue
+		out.append(u)
+	return out
+
+
 func population_used() -> int:
-	return living_players().size() + bench.size()
+	var n := 0
+	for u in living_players():
+		if _is_soldier(u):
+			n += 1
+	for path in bench:
+		if path == SOLDIER_PATH:
+			n += 1
+	return n
+
+
+func buildings_used() -> int:
+	var n := 0
+	for u in living_players():
+		if _is_building(u):
+			n += 1
+	for path in bench:
+		if path == MINE_PATH or path == TOWER_PATH:
+			n += 1
+	return n
+
+
+func gold_income_preview() -> int:
+	var g := BASE_GOLD_INCOME
+	for u in living_players():
+		if _is_mine(u):
+			g += MINE_GOLD_BONUS
+	for path in bench:
+		if path == MINE_PATH:
+			g += MINE_GOLD_BONUS
+	return g
+
+
+func wood_income_preview() -> int:
+	return BASE_WOOD_INCOME
 
 
 func can_buy_soldier() -> bool:
 	if phase != Phase.ECONOMY:
 		return false
-	if gold < SOLDIER_COST:
+	if gold < SOLDIER_GOLD or wood < SOLDIER_WOOD:
 		return false
 	return population_used() < POP_CAP
 
 
+func can_buy_mine() -> bool:
+	if phase != Phase.ECONOMY:
+		return false
+	if gold < MINE_GOLD or wood < MINE_WOOD:
+		return false
+	return buildings_used() < BUILDING_CAP
+
+
+func can_buy_tower() -> bool:
+	if phase != Phase.ECONOMY:
+		return false
+	if gold < TOWER_GOLD or wood < TOWER_WOOD:
+		return false
+	return buildings_used() < BUILDING_CAP
+
+
 func buy_soldier() -> bool:
 	if not can_buy_soldier():
-		log_line = "无法购买（金币或人口不足）"
+		log_line = "无法买斧兵（金/木或人口不足）"
 		return false
-	gold -= SOLDIER_COST
+	gold -= SOLDIER_GOLD
+	wood -= SOLDIER_WOOD
 	bench.append(SOLDIER_PATH)
-	log_line = "购买斧兵 · 备战席 %d · 金 %d" % [bench.size(), gold]
+	log_line = "购买斧兵 · 备战 %d · 金 %d 木 %d" % [bench.size(), gold, wood]
+	return true
+
+
+func buy_mine() -> bool:
+	if not can_buy_mine():
+		log_line = "无法买金矿（资源或建筑位不足）"
+		return false
+	gold -= MINE_GOLD
+	wood -= MINE_WOOD
+	bench.append(MINE_PATH)
+	log_line = "购买金矿（下回合起 +%d 金）· 金 %d 木 %d" % [MINE_GOLD_BONUS, gold, wood]
+	return true
+
+
+func buy_tower() -> bool:
+	if not can_buy_tower():
+		log_line = "无法买箭塔（资源或建筑位不足）"
+		return false
+	gold -= TOWER_GOLD
+	wood -= TOWER_WOOD
+	bench.append(TOWER_PATH)
+	log_line = "购买箭塔 · 备战 %d · 金 %d 木 %d" % [bench.size(), gold, wood]
 	return true
 
 
 func begin_deploy() -> bool:
 	if phase != Phase.ECONOMY:
 		return false
-	if bench.is_empty() and living_players().is_empty():
-		log_line = "至少买 1 名斧兵再部署"
+	if bench.is_empty() and living_combat_players().is_empty():
+		log_line = "至少买 1 名斧兵或箭塔再部署"
 		return false
 	phase = Phase.DEPLOY
-	log_line = "部署：点下方己方半场放下备战席单位"
+	log_line = "部署：点下方半场放下备战席（单位/建筑）"
 	return true
 
 
-## 己方半场：屏幕下方（y >= height/2），皇室战争式上下分场。
 func is_player_deploy_cell(cell: Vector2i) -> bool:
 	if board == null:
 		return false
@@ -133,7 +231,7 @@ func player_deploy_cells() -> Array[Vector2i]:
 	for gy in range(mid, board.grid_height):
 		for gx in range(board.grid_width):
 			var cell := Vector2i(gx, gy)
-			if board.is_passable(cell):
+			if board.is_passable(cell) and board.unit_at(cell) == null:
 				out.append(cell)
 	return out
 
@@ -157,7 +255,7 @@ func try_deploy_at(cell: Vector2i) -> bool:
 	board.add_unit(
 		TacticalUnitInstanceScript.new(def, TacticalFactionScript.Id.PLAYER, cell)
 	)
-	log_line = "部署 %s 于 (%d,%d) · 备战席剩 %d" % [def.display_name, cell.x, cell.y, bench.size()]
+	log_line = "部署 %s 于 (%d,%d) · 备战剩 %d" % [def.display_name, cell.x, cell.y, bench.size()]
 	return true
 
 
@@ -165,10 +263,10 @@ func begin_battle() -> bool:
 	if phase != Phase.DEPLOY:
 		return false
 	if not bench.is_empty():
-		log_line = "请先把备战席单位全部放下"
+		log_line = "请先把备战席全部放下"
 		return false
-	if living_players().is_empty():
-		log_line = "场上无己方单位"
+	if living_combat_players().is_empty():
+		log_line = "场上需要斧兵或箭塔才能开战"
 		return false
 	phase = Phase.BATTLE
 	_battle_tick = 0
@@ -177,7 +275,6 @@ func begin_battle() -> bool:
 	return true
 
 
-## 推进一拍自动战；返回是否仍在战斗中。
 func advance_battle_tick() -> bool:
 	if phase != Phase.BATTLE:
 		return false
@@ -213,7 +310,7 @@ func status_text() -> String:
 				ResultKind.WIN_SURVIVE:
 					return "胜利 · 撑过 %d 回合" % MAX_ROUNDS
 				ResultKind.LOSE:
-					return "失败 · 部队覆灭"
+					return "失败 · 作战单位覆灭"
 				_:
 					return "结束"
 		_:
@@ -221,8 +318,15 @@ func status_text() -> String:
 
 
 func economy_hint() -> String:
-	return "金 %d（+ %d/回合）· 人口 %d/%d · 买斧兵 %d 金" % [
-		gold, INCOME_PER_ROUND, population_used(), POP_CAP, SOLDIER_COST
+	return "金 %d（+%d）木 %d（+%d）· 人口 %d/%d · 建筑 %d/%d" % [
+		gold,
+		gold_income_preview(),
+		wood,
+		wood_income_preview(),
+		population_used(),
+		POP_CAP,
+		buildings_used(),
+		BUILDING_CAP,
 	]
 
 
@@ -239,6 +343,22 @@ func _place_outposts() -> void:
 
 func _is_outpost(u: TacticalUnitInstance) -> bool:
 	return u != null and u.def != null and u.def.id == "outpost"
+
+
+func _is_mine(u: TacticalUnitInstance) -> bool:
+	return u != null and u.def != null and u.def.id == "pve_mine"
+
+
+func _is_tower(u: TacticalUnitInstance) -> bool:
+	return u != null and u.def != null and u.def.id == "pve_tower"
+
+
+func _is_soldier(u: TacticalUnitInstance) -> bool:
+	return u != null and u.def != null and u.def.id == "pve_soldier"
+
+
+func _is_building(u: TacticalUnitInstance) -> bool:
+	return _is_mine(u) or _is_tower(u)
 
 
 func _spawn_wave_for_round() -> void:
@@ -283,7 +403,7 @@ func _auto_act_side(side: TacticalFaction.Id) -> void:
 	for u in board.living_units():
 		if u.faction != side:
 			continue
-		if _is_outpost(u):
+		if _is_outpost(u) or _is_mine(u):
 			continue
 		actors.append(u)
 	for u in actors:
@@ -296,6 +416,9 @@ func _auto_act_side(side: TacticalFaction.Id) -> void:
 		var atk_range := u.def.attack_range if u.def != null else 1
 		if dist <= atk_range and dist > 0:
 			board.apply_damage(target, u.effective_attack(), u)
+			continue
+		# 箭塔等静止建筑：射程外不移动。
+		if u.def != null and u.def.move_range <= 0:
 			continue
 		_step_toward(u, target.cell)
 
@@ -315,14 +438,12 @@ func _nearest_enemy(u: TacticalUnitInstance) -> TacticalUnitInstance:
 
 func _step_toward(u: TacticalUnitInstance, goal: Vector2i) -> void:
 	var path: Array[Vector2i] = board.shortest_path(u.cell, goal, 8, u)
-	# 终点常被占用：朝目标邻格走一步。
 	if path.size() < 2:
 		var step := _greedy_step(u, goal)
 		if step.x >= 0:
 			u.cell = step
 			board.changed.emit()
 		return
-	# path[0]=self, path[1]=next；若 next 是目标格且被占则停在相邻。
 	var nxt: Vector2i = path[1]
 	if board.unit_at(nxt) != null:
 		return
@@ -355,16 +476,15 @@ func _check_end_after_tick() -> bool:
 		result = ResultKind.WIN_OUTPOSTS
 		log_line = "胜利：所有据点被拆除"
 		return true
-	if living_players().is_empty():
+	if living_combat_players().is_empty():
 		phase = Phase.RESULT
 		result = ResultKind.LOSE
-		log_line = "失败：己方单位全灭"
+		log_line = "失败：作战单位全灭"
 		return true
 	return false
 
 
 func _finish_battle_round() -> void:
-	# 清掉残余敌兵（下一回合重新波次）；据点保留。
 	var kept: Array[TacticalUnitInstance] = []
 	for u in board.units:
 		if not u.is_alive():
@@ -387,9 +507,22 @@ func _finish_battle_round() -> void:
 		log_line = "胜利：撑过 %d 回合" % MAX_ROUNDS
 		return
 	round_index += 1
-	gold += INCOME_PER_ROUND
+	var g_gain := _collect_gold_income()
+	var w_gain := BASE_WOOD_INCOME
+	gold += g_gain
+	wood += w_gain
 	phase = Phase.ECONOMY
-	log_line = "回合 %d：收入 +%d · 金 %d · 继续经营" % [round_index, INCOME_PER_ROUND, gold]
+	log_line = "回合 %d：收入 金+%d 木+%d · 金 %d 木 %d" % [
+		round_index, g_gain, w_gain, gold, wood
+	]
+
+
+func _collect_gold_income() -> int:
+	var g := BASE_GOLD_INCOME
+	for u in living_players():
+		if _is_mine(u):
+			g += MINE_GOLD_BONUS
+	return g
 
 
 func _emit_board() -> void:

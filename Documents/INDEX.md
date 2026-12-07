@@ -12,6 +12,7 @@
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、L0–L5、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **原型已落地** · 经营→部署→自动战（最小） |
+| [Features/PVE_BUILDINGS_RESOURCES.md](./Features/PVE_BUILDINGS_RESOURCES.md) | **原型已落地** · 金+木、金矿、箭塔 |
 | [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **原型部分落地** · 2 据点 + 简单波次 |
 | [Features/TURN_CLOCK.md](./Features/TURN_CLOCK.md) | **回合钟**（过渡沙盘 · 已实现） |
 | [Features/GRID_BOARD.md](./Features/GRID_BOARD.md) | **过渡沙盘**方格盘 · 2D 斜 45°（非 PvE 方向） |
@@ -78,9 +79,9 @@
 |------|------|------|
 | 愿景转向文档 | 已合入 | |
 | 主菜单/沙盘占位文案 | 已合入 | |
-| **最小 PvE 原型** | 当前切片 | 平面俯视战场 + 金/买兵/下半场部署/自动战/据点 |
+| **最小 PvE 原型** | 当前 | 平面俯视 + 金木/建筑/部署/自动战/据点 |
 | 过渡：回合钟 / 方格盘 / 卡牌战 | 仍可玩 | 备份 `backup/pre-pve-autochess-20261207` |
-| 经营（多资源/建筑/时代） | 未实现 | |
+| 时代 / 更多建筑与资源 | 未实现 | |
 | 部署完整 UI / 建筑部署 | 未实现 | |
 | 据点分化 + 波次表资源 | 未实现 | |
 | 自动战完整表现 | 未实现 | |
