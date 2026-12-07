@@ -24,6 +24,10 @@
 | 主城 | 玩家 | `(2,0)`；被毁则败 |
 | 前哨 ×2 | 敌方 | 见 [PVE_OUTPOSTS.md](./PVE_OUTPOSTS.md) |
 
+## 图标
+
+棋盘与建造按钮使用 AoE4 World 公开 CDN 图标（本地镜像 `assets/icons/aoe4/`，来源表见同目录 `SOURCES.md`）。金/木 HUD 使用公开的 gather 科技图标（CDN 无独立资源币图）。
+
 ## 未做
 
 - 时代、更多兵种、村民采集动画、`.tres` 数值表

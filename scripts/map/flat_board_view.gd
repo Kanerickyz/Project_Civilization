@@ -10,6 +10,7 @@ const CELL_GAP := 2.0
 var state: MatchState
 var _cell_size: float = 56.0
 var _origin: Vector2 = Vector2.ZERO
+var _icon_cache: Dictionary = {} # String path -> Texture2D
 
 
 func set_match_state(p_state: MatchState) -> void:
@@ -66,37 +67,60 @@ func _draw() -> void:
 
 
 func _draw_entity(entity: BoardEntity) -> void:
-	var rect := _cell_rect(entity.cell).grow(-4.0)
-	var body := Color(0.35, 0.62, 0.95, 1.0)
+	var rect := _cell_rect(entity.cell).grow(-3.0)
+	var rim := Color(0.25, 0.48, 0.85, 0.95)
 	if entity.faction == MatchState.Faction.ENEMY:
-		body = Color(0.90, 0.38, 0.34, 1.0)
-	if entity.def.is_building:
-		body = body.darkened(0.15)
-	draw_rect(rect, body)
-	var label := entity.def.short_label
+		rim = Color(0.85, 0.28, 0.26, 0.95)
+	draw_rect(rect, Color(0.08, 0.09, 0.11, 0.72))
+	draw_rect(rect, rim, false, 2.0)
+
+	var icon := _texture_for(entity.def)
 	var font: Font = _board_font()
-	var fs := int(maxi(10, int(_cell_size * 0.28)))
-	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	draw_string(
-		font,
-		rect.position + Vector2((rect.size.x - text_size.x) * 0.5, rect.size.y * 0.42),
-		label,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		fs,
-		Color(1, 1, 1, 0.95)
-	)
+	var fs := int(maxi(10, int(_cell_size * 0.22)))
+	if icon != null:
+		var icon_size := minf(rect.size.x, rect.size.y) * 0.62
+		var icon_rect := Rect2(
+			rect.position + Vector2((rect.size.x - icon_size) * 0.5, 2.0),
+			Vector2(icon_size, icon_size)
+		)
+		draw_texture_rect(icon, icon_rect, false)
+	else:
+		var label := entity.def.short_label
+		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(
+			font,
+			rect.position + Vector2((rect.size.x - text_size.x) * 0.5, rect.size.y * 0.42),
+			label,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			fs,
+			Color(1, 1, 1, 0.95)
+		)
+
 	var hp_text := "%d" % entity.hp
-	var hp_size := font.get_string_size(hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2)
+	var hp_size := font.get_string_size(hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	draw_string(
 		font,
-		rect.position + Vector2((rect.size.x - hp_size.x) * 0.5, rect.size.y * 0.78),
+		rect.position + Vector2((rect.size.x - hp_size.x) * 0.5, rect.size.y - 4.0),
 		hp_text,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
-		fs - 2,
+		fs,
 		Color(1, 0.95, 0.75, 0.95)
 	)
+
+
+func _texture_for(def: EntityDef) -> Texture2D:
+	var path := def.icon_path
+	if path.is_empty():
+		path = IconCatalog.path_for_kind(def.kind)
+	if path.is_empty():
+		return null
+	if _icon_cache.has(path):
+		return _icon_cache[path] as Texture2D
+	var tex := IconCatalog.texture(path)
+	_icon_cache[path] = tex
+	return tex
 
 
 func _gui_input(event: InputEvent) -> void:

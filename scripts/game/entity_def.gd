@@ -25,3 +25,4 @@ enum Kind {
 @export var is_building: bool = false
 @export var is_structure_target: bool = false
 @export var short_label: String = "?"
+@export var icon_path: String = ""

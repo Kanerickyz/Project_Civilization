@@ -4,7 +4,11 @@ extends Control
 
 @onready var _board: FlatBoardView = %FlatBoardView
 @onready var _phase_label: Label = %PhaseLabel
-@onready var _resource_label: Label = %ResourceLabel
+@onready var _gold_icon: TextureRect = %GoldIcon
+@onready var _gold_label: Label = %GoldLabel
+@onready var _wood_icon: TextureRect = %WoodIcon
+@onready var _wood_label: Label = %WoodLabel
+@onready var _pop_label: Label = %PopLabel
 @onready var _hint_label: Label = %HintLabel
 @onready var _result_label: Label = %ResultLabel
 @onready var _btn_spear: Button = %BuySpearman
@@ -24,6 +28,7 @@ func _ready() -> void:
 	_match = MatchController.new()
 	_match.name = "MatchController"
 	add_child(_match)
+	_apply_icons()
 	_board.cell_pressed.connect(_on_cell_pressed)
 	_match.state_changed.connect(_refresh)
 	_match.battle_tick_advanced.connect(_refresh)
@@ -38,13 +43,30 @@ func _ready() -> void:
 	_refresh()
 
 
+func _apply_icons() -> void:
+	_gold_icon.texture = IconCatalog.texture(IconCatalog.GOLD)
+	_wood_icon.texture = IconCatalog.texture(IconCatalog.WOOD)
+	_set_button_icon(_btn_spear, EntityDef.Kind.SPEARMAN)
+	_set_button_icon(_btn_mine, EntityDef.Kind.GOLD_MINE)
+	_set_button_icon(_btn_tower, EntityDef.Kind.ARROW_TOWER)
+
+
+func _set_button_icon(button: Button, kind: EntityDef.Kind) -> void:
+	var tex := IconCatalog.texture_for_kind(kind)
+	if tex == null:
+		return
+	button.icon = tex
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 28)
+
+
 func _refresh() -> void:
 	_board.set_match_state(_match.state)
 	var st := _match.state
 	_phase_label.text = "第 %d 回合 · %s" % [st.round_index, _match.phase_label()]
-	_resource_label.text = "金 %d · 木 %d · 人口 %d/%d" % [
-		st.gold, st.wood, st.population, MatchState.POPULATION_CAP
-	]
+	_gold_label.text = str(st.gold)
+	_wood_label.text = str(st.wood)
+	_pop_label.text = "人口 %d/%d" % [st.population, MatchState.POPULATION_CAP]
 	var selected := _match.def_for_kind(_match.selected_kind)
 	_hint_label.text = "选中：%s（金%d 木%d）· 点己方半场空格放置" % [
 		selected.display_name, selected.gold_cost, selected.wood_cost

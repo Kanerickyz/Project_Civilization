@@ -42,12 +42,42 @@ theme_override_font_sizes/font_size = 18
 text = "第 1 回合 · 经营"
 horizontal_alignment = 1
 
-[node name="ResourceLabel" type="Label" parent="RootVBox"]
+[node name="ResourceRow" type="HBoxContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="GoldIcon" type="TextureRect" parent="RootVBox/ResourceRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GoldLabel" type="Label" parent="RootVBox/ResourceRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "金 80 · 木 40 · 人口 0/8"
-horizontal_alignment = 1
+text = "80"
+
+[node name="WoodIcon" type="TextureRect" parent="RootVBox/ResourceRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WoodLabel" type="Label" parent="RootVBox/ResourceRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "40"
+
+[node name="PopLabel" type="Label" parent="RootVBox/ResourceRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "人口 0/8"
 
 [node name="HintLabel" type="Label" parent="RootVBox"]
 unique_name_in_owner = true

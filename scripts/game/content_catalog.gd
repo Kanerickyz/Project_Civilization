@@ -15,7 +15,7 @@ static func town_hall() -> EntityDef:
 	def.population_cost = 0
 	def.is_building = true
 	def.is_structure_target = true
-	return def
+	return _with_icon(def)
 
 
 static func outpost() -> EntityDef:
@@ -30,7 +30,7 @@ static func outpost() -> EntityDef:
 	def.population_cost = 0
 	def.is_building = true
 	def.is_structure_target = true
-	return def
+	return _with_icon(def)
 
 
 static func gold_mine() -> EntityDef:
@@ -47,7 +47,7 @@ static func gold_mine() -> EntityDef:
 	def.population_cost = 1
 	def.gold_income = 15
 	def.is_building = true
-	return def
+	return _with_icon(def)
 
 
 static func arrow_tower() -> EntityDef:
@@ -63,7 +63,7 @@ static func arrow_tower() -> EntityDef:
 	def.wood_cost = 25
 	def.population_cost = 1
 	def.is_building = true
-	return def
+	return _with_icon(def)
 
 
 static func spearman() -> EntityDef:
@@ -78,7 +78,7 @@ static func spearman() -> EntityDef:
 	def.gold_cost = 25
 	def.wood_cost = 0
 	def.population_cost = 1
-	return def
+	return _with_icon(def)
 
 
 static func raider() -> EntityDef:
@@ -91,4 +91,9 @@ static func raider() -> EntityDef:
 	def.attack_range = 1
 	def.move_speed = 1
 	def.population_cost = 0
+	return _with_icon(def)
+
+
+static func _with_icon(def: EntityDef) -> EntityDef:
+	def.icon_path = IconCatalog.path_for_kind(def.kind)
 	return def
