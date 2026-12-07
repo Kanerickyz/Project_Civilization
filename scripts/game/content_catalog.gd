@@ -10,8 +10,8 @@ static func town_hall() -> EntityDef:
 	def.short_label = "城"
 	def.max_hp = 40
 	def.attack = 0
-	def.attack_range = 0
-	def.move_speed = 0
+	def.attack_range = 0.0
+	def.move_speed = 0.0
 	def.population_cost = 0
 	def.is_building = true
 	def.is_structure_target = true
@@ -25,8 +25,8 @@ static func outpost() -> EntityDef:
 	def.short_label = "哨"
 	def.max_hp = 28
 	def.attack = 0
-	def.attack_range = 0
-	def.move_speed = 0
+	def.attack_range = 0.0
+	def.move_speed = 0.0
 	def.population_cost = 0
 	def.is_building = true
 	def.is_structure_target = true
@@ -40,8 +40,8 @@ static func gold_mine() -> EntityDef:
 	def.short_label = "矿"
 	def.max_hp = 16
 	def.attack = 0
-	def.attack_range = 0
-	def.move_speed = 0
+	def.attack_range = 0.0
+	def.move_speed = 0.0
 	def.gold_cost = 40
 	def.wood_cost = 15
 	def.population_cost = 1
@@ -57,8 +57,8 @@ static func arrow_tower() -> EntityDef:
 	def.short_label = "塔"
 	def.max_hp = 22
 	def.attack = 3
-	def.attack_range = 3
-	def.move_speed = 0
+	def.attack_range = 3.0
+	def.move_speed = 0.0
 	def.gold_cost = 35
 	def.wood_cost = 25
 	def.population_cost = 1
@@ -73,8 +73,8 @@ static func spearman() -> EntityDef:
 	def.short_label = "矛"
 	def.max_hp = 14
 	def.attack = 4
-	def.attack_range = 1
-	def.move_speed = 1
+	def.attack_range = 0.95
+	def.move_speed = 1.75
 	def.gold_cost = 25
 	def.wood_cost = 0
 	def.population_cost = 1
@@ -88,8 +88,8 @@ static func raider() -> EntityDef:
 	def.short_label = "掠"
 	def.max_hp = 9
 	def.attack = 2
-	def.attack_range = 1
-	def.move_speed = 1
+	def.attack_range = 0.9
+	def.move_speed = 2.15
 	def.population_cost = 0
 	return _with_icon(def)
 

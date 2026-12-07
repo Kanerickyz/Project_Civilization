@@ -16,8 +16,10 @@ enum Kind {
 @export var display_name: String = ""
 @export var max_hp: int = 10
 @export var attack: int = 1
-@export var attack_range: int = 1
-@export var move_speed: int = 1
+## 攻击距离（格为单位，连续空间）。
+@export var attack_range: float = 1.0
+## 移动速度（格/秒）；建筑为 0。
+@export var move_speed: float = 0.0
 @export var gold_cost: int = 0
 @export var wood_cost: int = 0
 @export var population_cost: int = 1
