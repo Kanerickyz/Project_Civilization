@@ -1,20 +1,21 @@
-# 战术战棋：项目级工作规则
+# 据点自走棋：项目级工作规则
 
 ## 开始工作
 - 用中文沟通；先读 [Documents/INDEX.md](Documents/INDEX.md)、相关设计文档和目标模块；检查 `git status`，保留用户修改。
 - 设计意图来自 [Documents/GAME_VISION.md](Documents/GAME_VISION.md) 与 `Documents/Features/`。现有行为来自代码、场景与资源。发现冲突要说明，不把建议写成已完成。
 - 写文档时遵守 [Documents/DEVELOPMENT_WORKFLOW.md](Documents/DEVELOPMENT_WORKFLOW.md)「养成规范」：**当前不做的默认不写进规格**。
-- Godot 4.6、GDScript。默认入口 `scenes/main/main_menu.tscn`。沙盘占位是 `scenes/main/sandbox.tscn`。
+- Godot 4.6、GDScript。默认入口 `scenes/main/main_menu.tscn`。沙盘占位是 `scenes/main/sandbox.tscn`（当前为过渡战术沙盘）。
 - Cloud Agent 环境应提供 PATH 上的 `godot`（4.6.3）；可用 `GODOT_BIN` 覆盖。安装：`bash tools/install_godot.sh`。Headless 验证：`bash tools/run_light_verify.sh`，完全验收再跑 `bash tools/run_verify_runners.sh`。GUI 验收用桌面 DISPLAY（常见为 `:1`）；无声卡时引擎会回退 dummy 音频驱动，属预期。
 - 用户当前请求优先于项目默认规则；只解决当前范围，不顺带重写游戏系统。
 - **提出需求时先问验收方式**（见 [Documents/DEVELOPMENT_WORKFLOW.md](Documents/DEVELOPMENT_WORKFLOW.md)「验收方式」）：**轻量** = `bash tools/run_light_verify.sh` 加载通过即可，效果由用户验；**完全** = 现行 runner + 按 L 级 QA/GUI。未指定先问再做。
 
 ## 游戏约束
-- 这是**回合制、格子上的战术战棋**（非 4X、非自走棋）：小地图、短局。不要引入商店养队、准备入座观战、胜后招募、三合一或战斗事件总线，除非先改愿景。
-- 已落地的规则只有回合钟：开局第 1 回合、玩家行动；结束行动后轮到对手；对手也结束后，回合数 +1，回到玩家。见 [Documents/Features/TURN_CLOCK.md](Documents/Features/TURN_CLOCK.md)。
-- 主菜单和沙盘上的格子、双方标记是**占位**。单位还不能移动，没有城市、科技、外交或胜负结算。
-- 第一刀同时只做玩家对一个对手。宗教、文化胜利、世界议会和长科技树不进入当前切片。
-- 以后的数值放 `resources/` 下的 `.tres`，避免在脚本里堆正式点数。当前没有数值资源。
+- 这是**帝国时代 4 核心循环的回合制自走棋化，且为 PvE**：玩家经营 → 部署 → 自动战；敌方是地图上若干据点（前哨/兵营/主城），无村民镜像运营，按波次表出兵；目标拔据点/主城。见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。
+- 部署方向：己方半场摆单位与建筑；备战席；人口限制；开战锁定；据点不部署。完整循环**尚未实现**；勿把愿景写成已可玩。
+- **不是**：大地图 4X、长科技树、宗教/文化胜利、世界议会；也不是对称镜像自走棋运营。
+- 仓库内现有方格盘、卡牌交锋、左半盘部署是**过渡沙盘**，仍可加载试玩，但不代表新循环已通。旧战术战棋完整状态见备份分支 `backup/pre-pve-autochess-20261207`。
+- 已落地且仍可对照的过渡规则含回合钟等，见 [Documents/Features/TURN_CLOCK.md](Documents/Features/TURN_CLOCK.md) 与 INDEX 里程碑。
+- 以后的数值放 `resources/` 下的 `.tres`，避免在脚本里堆正式点数。经营/波次等新数值资源尚未建立。
 - 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。
 
 ## 实现与验证

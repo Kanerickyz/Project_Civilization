@@ -18,7 +18,7 @@ description: Runs a design brainstorm with studio roles (usually game-designer).
 - **不改代码、不改 `resources/`、不改场景**；未经用户明确授权也不落盘设计规格正文。
 - 遵守 [Documents/DEVELOPMENT_WORKFLOW.md](../../Documents/DEVELOPMENT_WORKFLOW.md)「养成规范」：当前不做的默认不写进规格。
 - 玩法以 [Documents/GAME_VISION.md](../../Documents/GAME_VISION.md) 定稿方向为准。已实现行为以 Features 和代码为准。发现冲突要标出。
-- 不要把自走棋的商店、招募或观战战斗当作本项目的默认方案。
+- 默认方案以 GAME_VISION 为准（经营→部署→自动战 + PvE 据点）；不要把对称镜像运营或未立项系统塞进规格。
 
 ## 过程
 
