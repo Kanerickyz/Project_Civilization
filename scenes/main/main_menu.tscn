@@ -61,18 +61,19 @@ stretch_mode = 5
 [node name="Title" type="Label" parent="Center"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
-text = "战术战棋"
+text = "据点自走棋"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center"]
 layout_mode = 2
-text = "小地图 · 快回合"
+text = "经营部署 · 自动战 · PvE 据点（愿景转向中）"
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="StartButton" type="Button" parent="Center"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "进入沙盘"
+text = "进入过渡沙盘"
 
 [node name="ExitButton" type="Button" parent="Center"]
 unique_name_in_owner = true

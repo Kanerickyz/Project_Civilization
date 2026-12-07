@@ -73,8 +73,8 @@ description: Implements an already-agreed design in code, resources, or scenes b
 
 ## 硬约束
 
-- 玩法以 GAME_VISION 为准；回合交替只用 `TurnClock`。
-- 不要从自走棋仓库抄商店、牌库、招募或战斗总线。
+- 玩法以 GAME_VISION 为准（PvE 据点自走棋）；过渡沙盘回合交替可复用 `TurnClock`。
+- 未立项前不要接入假装已完成的据点波次/自动战主环；不要把提案当实现范围。
 - 数值优先改 `resources/` 下 `.tres`；改共享 Resource 前判断 `duplicate()`。
 - 不提交 `.godot/`、`.artifacts/`、日志与缓存；保留 `.uid` 与导入侧车。
 - 子代理不创建额外子代理、不提交/推送/发布；主代理集成后按用户/云流程提交。

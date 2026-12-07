@@ -1,10 +1,12 @@
-# 敌人配置池 · 开局阵容
+# 敌人配置池 · 开局阵容（过渡沙盘）
 
-> **已实现**（轻量切片）。配置资源在 `resources/enemies/`；抽取与落子在 `tactical_sandbox_roster.gd`；状态机在 `tactical_enemy_ai.gd`。
+> **已实现**（过渡战术沙盘 · 轻量切片）。配置资源在 `resources/enemies/`；抽取与落子在 `tactical_sandbox_roster.gd`；状态机在 `tactical_enemy_ai.gd`。
+>
+> **不是**新方向的据点波次系统。据点见 [PVE_OUTPOSTS.md](./PVE_OUTPOSTS.md)（未实现）。
 
 ## 范围
 
-- 对战沙盘开局从**敌人配置池**随机抽**一套**敌方阵容，生成在右半盘（部署阶段已在场）。
+- 过渡沙盘开局从**敌人配置池**随机抽**一套**敌方阵容，生成在右半盘（部署阶段已在场）。
 - Headless / demo 棋盘固定用配置 A，保证 runner 断言稳定。
 
 ## 配置池

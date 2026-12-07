@@ -1,6 +1,8 @@
-# 战术战棋
+# 据点自走棋（Project_Civilization）
 
-小地图战术战棋框架：3D 斜俯视方格盘 + 2D 占位单位。Godot 4.6。
+帝国时代 4 核心循环 → 回合制自走棋化 → **PvE 据点**。Godot 4.6。
+
+方向见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。仓库内仍保留可加载的**过渡战术沙盘**；完整旧主轴备份分支：`backup/pre-pve-autochess-20261207`。
 
 ## 运行
 

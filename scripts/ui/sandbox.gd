@@ -82,7 +82,7 @@ func _enter_deployment_phase() -> void:
 	_pending_kind = PendingKind.NONE
 	_focus_unit = null
 	_selected_unit = null
-	_last_log = "部署：拖己方到左半盘 · 点「开始战斗」开战"
+	_last_log = "过渡沙盘 · 据点 PvE 未实现 · 拖己方到左半盘 · 「开始战斗」"
 	_apply_deploy_mode_to_board()
 	_sync_deploy_action_buttons()
 
@@ -128,7 +128,7 @@ func _sync_deploy_action_buttons() -> void:
 
 
 func _show_deploy_banner() -> void:
-	_turn_banner.text = "部署阶段 · 左半盘站位"
+	_turn_banner.text = "过渡部署 · 据点 PvE 循环未实现"
 	_turn_banner_panel.modulate.a = 1.0
 	_turn_banner_panel.scale = Vector2(0.94, 0.94)
 	var tw := create_tween()
@@ -478,9 +478,9 @@ func _clear_pending_target(keep_move_focus: bool = true) -> void:
 
 func _refresh_all() -> void:
 	if _in_deployment:
-		_turn_label.text = "对战 · 部署阶段"
+		_turn_label.text = "过渡沙盘 · 部署阶段"
 	else:
-		_turn_label.text = "对战 · %s" % _clock.status_text()
+		_turn_label.text = "过渡沙盘 · %s" % _clock.status_text()
 	_hint_label.text = _compose_hint()
 	_refresh_unit_panel()
 	_refresh_action_buttons()
@@ -546,7 +546,7 @@ func _compose_hint() -> String:
 	if _in_deployment:
 		if _last_log != "":
 			return _last_log
-		return "部署：拖己方到左半盘 · 「开始战斗」"
+		return "过渡部署：左半盘站位 · 「开始战斗」（据点波次未做）"
 	if _pending_kind == PendingKind.MOVE and _focus_unit != null:
 		return "移动中：%s · 点绿格（本卡一次 · 步数 ≤%d）" % [
 			_focus_unit.def.display_name,

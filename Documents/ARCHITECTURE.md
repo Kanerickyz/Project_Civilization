@@ -2,14 +2,17 @@
 
 Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横屏仍可拉伸）。
 
-## 当前系统
+愿景已转向 **PvE 据点自走棋**（见 GAME_VISION）；下列描述的是仓库**当前代码**（过渡战术沙盘），不是新循环完成态。
+
+## 当前系统（过渡）
 
 - **入口**：`scenes/main/main_menu.tscn` → `sandbox.tscn`
 - **回合**：`TurnClock`（`scripts/core/turn_clock.gd`），UI 只调用 `end_turn()`，不自写计数
 - **地图**：2D 斜 45° 投影方格盘、Camera2D 拖拽/滚轮；开局成簇湖/林（见 Features/GRID_BOARD、LAKE_FOREST）
 - **卡牌行动**：玩家三库与底栏手牌（见 Features/CARD_ACTIONS）
-- **开战前部署**：沙盘先进部署，确认后再抽手牌开战（见 Features/DEPLOYMENT）
+- **开战前部署**：沙盘先进部署，确认后再抽手牌开战（见 Features/DEPLOYMENT；新方向备战席/人口未做）
 - **设置**：`GameSettings` autoload 持久化音量/全屏（主菜单尚无设置 UI）
+- **未接入**：经营、据点实体、波次表、自动战主循环
 
 ## 目录
 
