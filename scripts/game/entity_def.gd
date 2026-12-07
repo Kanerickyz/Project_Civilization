@@ -1,0 +1,27 @@
+class_name EntityDef
+extends Resource
+## 单位 / 建筑 / 据点的静态数值定义。
+
+
+enum Kind {
+	TOWN_HALL,
+	OUTPOST,
+	GOLD_MINE,
+	ARROW_TOWER,
+	SPEARMAN,
+	RAIDER,
+}
+
+@export var kind: Kind = Kind.SPEARMAN
+@export var display_name: String = ""
+@export var max_hp: int = 10
+@export var attack: int = 1
+@export var attack_range: int = 1
+@export var move_speed: int = 1
+@export var gold_cost: int = 0
+@export var wood_cost: int = 0
+@export var population_cost: int = 1
+@export var gold_income: int = 0
+@export var is_building: bool = false
+@export var is_structure_target: bool = false
+@export var short_label: String = "?"

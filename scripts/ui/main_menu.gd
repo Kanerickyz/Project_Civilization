@@ -1,7 +1,6 @@
 extends Control
 
-const SANDBOX_SCENE_PATH := "res://scenes/main/sandbox.tscn"
-const UiThemeScript := preload("res://scripts/ui/ui_theme.gd")
+const MATCH_SCENE_PATH := "res://scenes/main/match.tscn"
 
 @onready var _start_button: Button = %StartButton
 @onready var _exit_button: Button = %ExitButton
@@ -9,7 +8,7 @@ const UiThemeScript := preload("res://scripts/ui/ui_theme.gd")
 
 
 func _ready() -> void:
-	UiThemeScript.apply(self)
+	UiTheme.apply(self)
 	_start_button.pressed.connect(_on_start_pressed)
 	_exit_button.pressed.connect(_on_exit_pressed)
 	_refresh_version_label()
@@ -26,7 +25,7 @@ func _refresh_version_label() -> void:
 
 
 func _on_start_pressed() -> void:
-	get_tree().change_scene_to_file(SANDBOX_SCENE_PATH)
+	get_tree().change_scene_to_file(MATCH_SCENE_PATH)
 
 
 func _on_exit_pressed() -> void:

@@ -6,4 +6,4 @@ alwaysApply: true
 阅读并遵守根 AGENTS.md，它是项目规则的统一来源。
 项目介绍见 Documents/INDEX.md，开发规范见 CONTRIBUTING.md，交接流程见 Documents/DEVELOPMENT_WORKFLOW.md。
 用户提出需求时先问验收方式：轻量（`tools/run_light_verify.sh`，效果用户自验）或完全（现行 runner + QA/GUI）；细则见 DEVELOPMENT_WORKFLOW「验收方式」。
-方向以 GAME_VISION 为准（帝国循环 → 回合制自走棋 → PvE 据点）；已落地规则见 Features 中标明「已实现」的条目。写设计文档时：当前不做的默认不写进规格。勿把过渡沙盘写成新循环已通。
+方向以 GAME_VISION 为准（帝国循环 → 回合制自走棋 → PvE 据点 · 俯视平面格）；已落地规则见 Features 中标明「已实现」的条目。写设计文档时：当前不做的默认不写进规格。旧战术沙盘已拆除，勿当现行玩法。

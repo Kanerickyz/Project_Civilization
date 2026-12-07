@@ -1,6 +1,6 @@
 ---
 name: gui-acceptance
-description: Collects L4 presentable GUI evidence for the menu, sandbox map, and turn readout. Use for visual, camera, UI, or audio changes, or when claiming L4/L5.
+description: Collects L4 presentable GUI evidence for the menu, match board, and phase readout. Use for visual, camera, UI, or audio changes, or when claiming L4/L5.
 ---
 
 # gui-acceptance
