@@ -5,6 +5,8 @@ extends RefCounted
 
 enum Faction { PLAYER = 0, ENEMY = 1 }
 enum Phase { ECONOMY, DEPLOY, BATTLE, RESULT }
+enum BattleGoal { OUTPOSTS = 0, CLEAR_WAVES = 1 }
+enum Age { DARK = 1, FEUDAL = 2 }
 
 const COLS := 5
 const ROWS := 8
@@ -15,6 +17,8 @@ const BASE_WOOD_INCOME := 10
 ## 自动战最长秒数（连续移动）。
 const BATTLE_TIME_LIMIT := 22.0
 const UNIT_RADIUS := 0.28
+const AGE_UP_GOLD := 50
+const AGE_UP_WOOD := 30
 
 
 var phase: Phase = Phase.ECONOMY
@@ -22,6 +26,9 @@ var round_index: int = 1
 var gold: int = 80
 var wood: int = 40
 var population: int = 0
+var age: int = Age.DARK
+var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
+var outpost_count: int = 2
 var battle_time: float = 0.0
 var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
 var result_text: String = ""
@@ -29,6 +36,9 @@ var next_entity_id: int = 1
 var entities: Array[BoardEntity] = []
 var occupancy: Dictionary = {} # Vector2i -> entity id（部署/建筑占用）
 var spawned_wave_mask: int = 0
+var from_run: bool = false
+var run_node_title: String = ""
+var run_is_final: bool = false
 
 
 static func cell_center(cell: Vector2i) -> Vector2:
@@ -213,7 +223,35 @@ func can_afford(def: EntityDef) -> bool:
 	return gold >= def.gold_cost and wood >= def.wood_cost
 
 
+func can_build_kind(kind: EntityDef.Kind) -> bool:
+	if kind == EntityDef.Kind.ARROW_TOWER:
+		return age >= Age.FEUDAL
+	return (
+		kind == EntityDef.Kind.SPEARMAN
+		or kind == EntityDef.Kind.GOLD_MINE
+	)
+
+
+func age_label() -> String:
+	return "封建时代" if age >= Age.FEUDAL else "黑暗时代"
+
+
+func can_age_up() -> bool:
+	return age < Age.FEUDAL and gold >= AGE_UP_GOLD and wood >= AGE_UP_WOOD
+
+
+func try_age_up() -> bool:
+	if not can_age_up():
+		return false
+	gold -= AGE_UP_GOLD
+	wood -= AGE_UP_WOOD
+	age = Age.FEUDAL
+	return true
+
+
 func try_spend(def: EntityDef) -> bool:
+	if not can_build_kind(def.kind):
+		return false
 	if not can_afford(def):
 		return false
 	if population + def.population_cost > POPULATION_CAP:
@@ -226,3 +264,13 @@ func try_spend(def: EntityDef) -> bool:
 func refund_spend(def: EntityDef) -> void:
 	gold += def.gold_cost
 	wood += def.wood_cost
+
+
+func count_living_raiders() -> int:
+	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
+
+
+func all_waves_spawned() -> bool:
+	## 与 AutoCombat.WAVE_TIMES 长度对齐（4 波）。
+	const WAVE_BITS := (1 << 4) - 1
+	return (spawned_wave_mask & WAVE_BITS) == WAVE_BITS

@@ -1,6 +1,6 @@
 class_name AutoCombat
 extends RefCounted
-## 自动战：连续世界坐标移动（类帝国时代），按攻击距离交战，据点波次刷敌。
+## 自动战：连续世界坐标移动（类帝国时代），按攻击距离交战，据点/地图波次刷敌。
 
 
 ## 波次触发时间（秒）
@@ -21,12 +21,17 @@ static func process_battle(state: MatchState, delta: float, raider_def: EntityDe
 
 
 static func evaluate_result(state: MatchState) -> String:
-	var outposts := state.count_kind(EntityDef.Kind.OUTPOST, MatchState.Faction.ENEMY, true)
 	var halls := state.count_kind(EntityDef.Kind.TOWN_HALL, MatchState.Faction.PLAYER, true)
-	if outposts <= 0:
-		return "胜利：两座据点已拆除"
 	if halls <= 0:
 		return "失败：主城被毁"
+	match state.battle_goal:
+		MatchState.BattleGoal.CLEAR_WAVES:
+			if state.all_waves_spawned() and state.count_living_raiders() <= 0:
+				return "胜利：波次已清空"
+		_:
+			var outposts := state.count_kind(EntityDef.Kind.OUTPOST, MatchState.Faction.ENEMY, true)
+			if outposts <= 0:
+				return "胜利：据点已拆除"
 	if state.battle_time >= MatchState.BATTLE_TIME_LIMIT:
 		return ""
 	return ""
@@ -41,13 +46,27 @@ static func _spawn_waves(state: MatchState, raider_def: EntityDef) -> void:
 			continue
 		state.spawned_wave_mask |= bit
 		var count := int(WAVE_COUNTS[i])
+		if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
+			_spawn_map_raiders(state, raider_def, count)
+			continue
+		var spawned_any := false
 		for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
 			if outpost.def.kind != EntityDef.Kind.OUTPOST:
 				continue
+			spawned_any = true
 			for j in count:
 				var offset := Vector2((j - 0.5) * 0.35, -0.55 - float(j) * 0.15)
 				var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
 				state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
+		if not spawned_any:
+			_spawn_map_raiders(state, raider_def, count)
+
+
+static func _spawn_map_raiders(state: MatchState, raider_def: EntityDef, count: int) -> void:
+	for j in count:
+		var x := 1.2 + float(j) * 1.1
+		var spawn_pos := state.clamp_world_pos(Vector2(x, float(MatchState.ROWS) - 0.7))
+		state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
 
 
 static func _tick_cooldowns(state: MatchState, delta: float) -> void:
@@ -103,7 +122,6 @@ static func _resolve_moves(state: MatchState, delta: float) -> void:
 			continue
 		var dir := to_target / dist
 		var step := float(actor.def.move_speed) * delta
-		# 不要冲进目标体内，停在攻击圈边缘外一点
 		var desired := minf(step, dist - reach * 0.85)
 		if desired <= 0.0:
 			continue
@@ -118,7 +136,6 @@ static func _apply_separation(state: MatchState, actor: BoardEntity, proposed: V
 		if other.id == actor.id or not other.alive:
 			continue
 		if other.def.is_building:
-			# 绕开建筑中心
 			var d := proposed.distance_to(other.pos)
 			if d < SEPARATION + 0.15 and d > 0.001:
 				push += (proposed - other.pos).normalized() * ((SEPARATION + 0.15) - d)
