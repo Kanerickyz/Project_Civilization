@@ -16,7 +16,7 @@
 - **不是**：大地图 4X、长科技树、宗教/文化胜利、世界议会；也不是对称镜像自走棋运营。
 - 旧战术战棋 / 过渡沙盘已从工作树拆除。完整历史见备份分支 `backup/pre-greenfield-pve-20261207` 与 `backup/pre-pve-autochess-20261207`。
 - 正式数值优先放 `resources/` 下的 `.tres`；当前最小数值在 `scripts/game/content_catalog.gd`，后续切片再资源化。
-- 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。
+- 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。UI/UX 与视觉原则见 [Documents/Features/SUPERCELL_UIUX.md](Documents/Features/SUPERCELL_UIUX.md)。
 
 ## 实现与验证
 - 规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。保留 `.uid` 和导入侧车，不提交 `.godot/`、`.artifacts/`、导出凭据、日志与缓存。
