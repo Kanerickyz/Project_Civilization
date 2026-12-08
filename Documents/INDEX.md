@@ -17,7 +17,7 @@
 | [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与有限敌军 |
 | [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | **已实现（最小）** · 己方下半场放置 |
 | [Features/FLAT_BOARD.md](./Features/FLAT_BOARD.md) | **已实现** · 俯视平面格 |
-| [Features/ECONOMY_BUILDINGS.md](./Features/ECONOMY_BUILDINGS.md) | **已实现（最小）** · 金木、金矿、箭塔、矛弓甲骑车、时代 |
+| [Features/ECONOMY_BUILDINGS.md](./Features/ECONOMY_BUILDINGS.md) | **已实现（最小）** · 金木、AOE4 建筑名册、矛弓甲骑车、时代 |
 
 ## 仓库里有什么
 

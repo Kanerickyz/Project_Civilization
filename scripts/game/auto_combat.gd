@@ -84,9 +84,7 @@ static func _resolve_attacks(state: MatchState) -> void:
 	for actor in actors:
 		if not actor.alive:
 			continue
-		## 前哨/金矿不攻击；主城按驻防远程参战（与箭塔同管线）。
-		if actor.def.kind == EntityDef.Kind.OUTPOST or actor.def.kind == EntityDef.Kind.GOLD_MINE:
-			continue
+		## 无攻建筑（采矿营/房屋/墙等）跳过；主城/箭塔/城堡等按 attack 参战。
 		if actor.def.attack <= 0:
 			continue
 		if actor.attack_cooldown > 0.0:
@@ -110,10 +108,6 @@ static func _resolve_moves(state: MatchState, delta: float) -> void:
 		if not actor.alive:
 			continue
 		if actor.def.is_building or actor.def.move_speed <= 0:
-			continue
-		if actor.def.kind == EntityDef.Kind.TOWN_HALL or actor.def.kind == EntityDef.Kind.OUTPOST:
-			continue
-		if actor.def.kind == EntityDef.Kind.GOLD_MINE:
 			continue
 		var target := _nearest_enemy(state, actor)
 		if target == null:

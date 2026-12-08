@@ -141,24 +141,28 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "冲车"
 
-[node name="BuildRow" type="HBoxContainer" parent="RootVBox"]
+[node name="BuildScroll" type="ScrollContainer" parent="RootVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 128)
+layout_mode = 2
+size_flags_vertical = 0
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="BuildGrid" type="GridContainer" parent="RootVBox/BuildScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 4
+
+[node name="AgeRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 alignment = 1
 
-[node name="BuyGoldMine" type="Button" parent="RootVBox/BuildRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "金矿"
-
-[node name="BuyTower" type="Button" parent="RootVBox/BuildRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "箭塔"
-
-[node name="AgeUp" type="Button" parent="RootVBox/BuildRow"]
+[node name="AgeUp" type="Button" parent="RootVBox/AgeRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

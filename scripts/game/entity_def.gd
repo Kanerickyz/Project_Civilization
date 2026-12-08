@@ -14,6 +14,27 @@ enum Kind {
 	MAN_AT_ARMS,
 	HORSEMAN,
 	BATTERING_RAM,
+	## —— AOE4 建筑扩展（追加在末尾，保持旧 kind 整数值）——
+	HOUSE,
+	FARM,
+	MILL,
+	LUMBER_CAMP,
+	BARRACKS,
+	ARCHERY_RANGE,
+	STABLE,
+	SIEGE_WORKSHOP,
+	BLACKSMITH,
+	MARKET,
+	MONASTERY,
+	UNIVERSITY,
+	KEEP,
+	PALISADE_WALL,
+	PALISADE_GATE,
+	STONE_WALL,
+	STONE_GATE,
+	DOCK,
+	LANDMARK_CHAMBER,
+	LANDMARK_CAVALRY_SCHOOL,
 }
 
 @export var kind: Kind = Kind.SPEARMAN
@@ -28,6 +49,9 @@ enum Kind {
 @export var wood_cost: int = 0
 @export var population_cost: int = 1
 @export var gold_income: int = 0
+@export var wood_income: int = 0
+## 房屋等：提高人口上限。
+@export var population_bonus: int = 0
 @export var is_building: bool = false
 @export var is_structure_target: bool = false
 @export var short_label: String = "?"

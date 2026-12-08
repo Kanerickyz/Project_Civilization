@@ -59,10 +59,18 @@ func age_label() -> String:
 
 
 func can_build_kind(kind: EntityDef.Kind) -> bool:
+	## 与 MatchState 一致：兵种由军事建筑绑定小队产出，不可单独造。
 	match kind:
-		EntityDef.Kind.SPEARMAN, EntityDef.Kind.ARCHER, EntityDef.Kind.GOLD_MINE:
+		EntityDef.Kind.HOUSE, EntityDef.Kind.FARM, EntityDef.Kind.MILL, \
+		EntityDef.Kind.LUMBER_CAMP, EntityDef.Kind.GOLD_MINE, EntityDef.Kind.BARRACKS, \
+		EntityDef.Kind.PALISADE_WALL, EntityDef.Kind.PALISADE_GATE, EntityDef.Kind.DOCK, \
+		EntityDef.Kind.LANDMARK_CHAMBER:
 			return true
-		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.MAN_AT_ARMS, EntityDef.Kind.HORSEMAN, EntityDef.Kind.BATTERING_RAM:
+		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHERY_RANGE, EntityDef.Kind.STABLE, \
+		EntityDef.Kind.SIEGE_WORKSHOP, EntityDef.Kind.BLACKSMITH, EntityDef.Kind.MARKET, \
+		EntityDef.Kind.MONASTERY, EntityDef.Kind.UNIVERSITY, EntityDef.Kind.KEEP, \
+		EntityDef.Kind.STONE_WALL, EntityDef.Kind.STONE_GATE, \
+		EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
 			return age >= Age.FEUDAL
 		_:
 			return false
