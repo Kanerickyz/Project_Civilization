@@ -17,6 +17,10 @@ var outpost_def: EntityDef = ContentCatalog.outpost()
 var gold_mine_def: EntityDef = ContentCatalog.gold_mine()
 var arrow_tower_def: EntityDef = ContentCatalog.arrow_tower()
 var spearman_def: EntityDef = ContentCatalog.spearman()
+var archer_def: EntityDef = ContentCatalog.archer()
+var man_at_arms_def: EntityDef = ContentCatalog.man_at_arms()
+var horseman_def: EntityDef = ContentCatalog.horseman()
+var battering_ram_def: EntityDef = ContentCatalog.battering_ram()
 var raider_def: EntityDef = ContentCatalog.raider()
 
 
@@ -87,6 +91,14 @@ func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return arrow_tower_def
 		EntityDef.Kind.SPEARMAN:
 			return spearman_def
+		EntityDef.Kind.ARCHER:
+			return archer_def
+		EntityDef.Kind.MAN_AT_ARMS:
+			return man_at_arms_def
+		EntityDef.Kind.HORSEMAN:
+			return horseman_def
+		EntityDef.Kind.BATTERING_RAM:
+			return battering_ram_def
 		_:
 			return spearman_def
 

@@ -18,6 +18,10 @@
 | 本地文件 | 映射用途 | 公开 URL |
 |----------|----------|----------|
 | `spearman.png` | 矛兵 | https://data.aoe4world.com/images/units/spearman-1.png |
+| `archer.png` | 弓箭手 | https://data.aoe4world.com/images/units/archer-2.png |
+| `man_at_arms.png` | 甲胄兵 | https://data.aoe4world.com/images/units/man-at-arms-1.png |
+| `horseman.png` | 骑手 | https://data.aoe4world.com/images/units/horseman-1.png |
+| `battering_ram.png` | 冲车 | https://data.aoe4world.com/images/units/battering-ram-1.png |
 | `gold_mine.png` | 金矿 | https://data.aoe4world.com/images/buildings/mining-camp-1.png |
 | `arrow_tower.png` | 箭塔 | https://data.aoe4world.com/images/buildings/stone-wall-tower-2.png |
 | `outpost.png` | 敌方前哨/据点 | https://data.aoe4world.com/images/buildings/outpost-1.png |

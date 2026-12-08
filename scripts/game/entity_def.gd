@@ -10,6 +10,10 @@ enum Kind {
 	ARROW_TOWER,
 	SPEARMAN,
 	RAIDER,
+	ARCHER,
+	MAN_AT_ARMS,
+	HORSEMAN,
+	BATTERING_RAM,
 }
 
 @export var kind: Kind = Kind.SPEARMAN
