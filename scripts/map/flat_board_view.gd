@@ -55,14 +55,14 @@ func _draw() -> void:
 			if in_battle:
 				fill = fill.lerp(Color(0.12, 0.14, 0.15, 1.0), 0.25)
 			draw_rect(rect, fill)
-			draw_rect(rect, Color(0.05, 0.07, 0.08, line_a), false, 1.0)
+			draw_rect(rect, Color(0.05, 0.07, 0.08, line_a), false, 2.0)
 	# midline
 	var mid_y := _cell_rect(Vector2i(0, MatchState.PLAYER_MAX_ROW)).position.y - CELL_GAP * 0.5
 	draw_line(
 		Vector2(_origin.x, mid_y),
 		Vector2(_origin.x + MatchState.COLS * (_cell_size + CELL_GAP) - CELL_GAP, mid_y),
-		Color(0.92, 0.86, 0.55, 0.55 if in_battle else 0.9),
-		2.0
+		Color(0.96, 0.78, 0.16, 0.65 if in_battle else 0.95),
+		3.0
 	)
 	for entity in state.entities:
 		if not entity.alive:
@@ -74,11 +74,13 @@ func _draw_entity(entity: BoardEntity) -> void:
 	var center := _world_to_screen(entity.pos)
 	var body_size := _cell_size * (0.72 if entity.def.is_building else 0.62)
 	var rect := Rect2(center - Vector2(body_size, body_size) * 0.5, Vector2(body_size, body_size))
-	var rim := Color(0.25, 0.48, 0.85, 0.95)
+	var rim := Color(0.28, 0.48, 0.78, 0.98)
 	if entity.faction == MatchState.Faction.ENEMY:
-		rim = Color(0.85, 0.28, 0.26, 0.95)
-	draw_rect(rect, Color(0.08, 0.09, 0.11, 0.55))
-	draw_rect(rect, rim, false, 2.0)
+		rim = Color(0.86, 0.28, 0.26, 0.98)
+	# Thick outline plate for icon readability (Supercell-style).
+	draw_rect(rect.grow(2.0), Color(0.06, 0.07, 0.09, 0.92))
+	draw_rect(rect, Color(0.10, 0.12, 0.14, 0.72))
+	draw_rect(rect, rim, false, 3.0)
 
 	var icon := _texture_for(entity.def)
 	var font: Font = _board_font()
@@ -163,7 +165,7 @@ func _board_font() -> Font:
 	return ThemeDB.fallback_font
 
 
-func _cell_at(local_pos: Vector2) -> Vector2i:
+func cell_at_local(local_pos: Vector2) -> Vector2i:
 	_recompute_layout()
 	for y in MatchState.ROWS:
 		for x in MatchState.COLS:
@@ -171,3 +173,7 @@ func _cell_at(local_pos: Vector2) -> Vector2i:
 			if _cell_rect(cell).has_point(local_pos):
 				return cell
 	return Vector2i(-1, -1)
+
+
+func _cell_at(local_pos: Vector2) -> Vector2i:
+	return cell_at_local(local_pos)

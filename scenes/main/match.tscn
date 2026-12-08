@@ -20,7 +20,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.07, 0.09, 0.11, 1)
+color = Color(0.08, 0.14, 0.2, 1)
 
 [node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -177,6 +177,7 @@ text = "进入部署"
 
 [node name="StartBattle" type="Button" parent="RootVBox/ActionRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "开战"
