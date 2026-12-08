@@ -11,6 +11,7 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 工程目录与系统划分 |
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
+| [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | **设计指导（已批准）** · Supercell/CR UIUX 与视觉原则 |
 | [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | **已实现（最小）** · 肉鸽节点图与回图 |
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **已实现（最小）** · 经营→部署→自动战 |
 | [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与有限敌军 |
