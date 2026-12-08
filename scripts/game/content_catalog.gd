@@ -71,11 +71,11 @@ static func spearman() -> EntityDef:
 	def.kind = EntityDef.Kind.SPEARMAN
 	def.display_name = "矛兵"
 	def.short_label = "矛"
-	def.max_hp = 14
-	def.attack = 4
-	def.attack_range = 0.95
-	def.move_speed = 1.75
-	def.gold_cost = 25
+	def.max_hp = 12
+	def.attack = 3
+	def.attack_range = 0.9
+	def.move_speed = 1.85
+	def.gold_cost = 12
 	def.wood_cost = 0
 	def.population_cost = 1
 	return _with_icon(def)
@@ -86,10 +86,10 @@ static func raider() -> EntityDef:
 	def.kind = EntityDef.Kind.RAIDER
 	def.display_name = "掠夺者"
 	def.short_label = "掠"
-	def.max_hp = 9
+	def.max_hp = 8
 	def.attack = 2
-	def.attack_range = 0.9
-	def.move_speed = 2.15
+	def.attack_range = 0.85
+	def.move_speed = 2.05
 	def.population_cost = 0
 	return _with_icon(def)
 

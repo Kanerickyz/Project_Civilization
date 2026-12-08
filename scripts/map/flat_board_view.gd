@@ -157,10 +157,7 @@ func _cell_rect(cell: Vector2i) -> Rect2:
 
 
 func _board_font() -> Font:
-	var font := load("res://resources/ui/ui_font.tres") as Font
-	if font != null:
-		return font
-	font = load("res://assets/fonts/DroidSansFallbackFull.ttf") as Font
+	var font := UiTheme.load_font()
 	if font != null:
 		return font
 	return ThemeDB.fallback_font

@@ -53,6 +53,7 @@ func _rebuild_graph() -> void:
 		btn.position = origin + Vector2(float(node.col) * col_w, float(node.row) * row_h)
 		btn.text = "%s\n%s" % [node.type_label(), node.title]
 		btn.clip_text = true
+		UiTheme.apply_to_node(btn)
 		btn.pressed.connect(_on_node_pressed.bind(node.id))
 		_graph_box.add_child(btn)
 		_node_buttons[node.id] = btn

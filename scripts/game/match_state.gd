@@ -11,20 +11,20 @@ enum Age { DARK = 1, FEUDAL = 2 }
 const COLS := 5
 const ROWS := 8
 const PLAYER_MAX_ROW := 3
-const POPULATION_CAP := 8
-const BASE_GOLD_INCOME := 20
-const BASE_WOOD_INCOME := 10
-## 自动战最长秒数（连续移动）。
-const BATTLE_TIME_LIMIT := 22.0
-const UNIT_RADIUS := 0.28
+const POPULATION_CAP := 16
+const BASE_GOLD_INCOME := 30
+const BASE_WOOD_INCOME := 15
+## 自动战最长秒数（连续移动 · 大军对冲）。
+const BATTLE_TIME_LIMIT := 40.0
+const UNIT_RADIUS := 0.22
 const AGE_UP_GOLD := 50
 const AGE_UP_WOOD := 30
 
 
 var phase: Phase = Phase.ECONOMY
 var round_index: int = 1
-var gold: int = 80
-var wood: int = 40
+var gold: int = 160
+var wood: int = 60
 var population: int = 0
 var age: int = Age.DARK
 var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
@@ -270,7 +270,11 @@ func count_living_raiders() -> int:
 	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
 
 
+func enemy_army_spawned() -> bool:
+	## 开战一次性敌军已部署（见 AutoCombat.ARMY_SPAWNED_BIT）。
+	return (spawned_wave_mask & AutoCombat.ARMY_SPAWNED_BIT) != 0
+
+
 func all_waves_spawned() -> bool:
-	## 与 AutoCombat.WAVE_TIMES 长度对齐（4 波）。
-	const WAVE_BITS := (1 << 4) - 1
-	return (spawned_wave_mask & WAVE_BITS) == WAVE_BITS
+	## 兼容旧名：等同 enemy_army_spawned。
+	return enemy_army_spawned()

@@ -1,23 +1,47 @@
 class_name AutoCombat
 extends RefCounted
-## 自动战：连续世界坐标移动（类帝国时代），按攻击距离交战，据点/地图波次刷敌。
+## 自动战：连续世界坐标移动（类帝国时代），开战一次部署有限敌军，大军对冲。
 
 
-## 波次触发时间（秒）
-const WAVE_TIMES: PackedFloat32Array = [0.8, 3.0, 6.0, 10.0]
-const WAVE_COUNTS: PackedInt32Array = [1, 1, 2, 2]
-const ATTACK_INTERVAL := 0.55
-const SEPARATION := 0.42
+## 开战一次刷入的敌军规模（有限兵力，战斗中不再刷新）。
+const OUTPOST_RAIDERS_PER_OUTPOST := 7
+const WAVE_ARMY_COUNT := 14
+const ATTACK_INTERVAL := 0.48
+const SEPARATION := 0.30
+## spawned_wave_mask bit0：敌军已一次性部署完毕。
+const ARMY_SPAWNED_BIT := 1
 
 
-static func process_battle(state: MatchState, delta: float, raider_def: EntityDef) -> void:
+static func process_battle(state: MatchState, delta: float, _raider_def: EntityDef) -> void:
 	state.battle_time += delta
 	state.battle_tick = int(floor(state.battle_time / 0.35))
-	_spawn_waves(state, raider_def)
 	_tick_cooldowns(state, delta)
 	_resolve_attacks(state)
 	_resolve_moves(state, delta)
 	state.remove_dead_from_occupancy()
+
+
+## 开战时一次性部署节点规模敌军；战斗中不再刷兵。
+static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
+	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
+		return
+	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+	if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
+		_spawn_map_raiders(state, raider_def, WAVE_ARMY_COUNT)
+		return
+	var spawned_any := false
+	for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
+		if outpost.def.kind != EntityDef.Kind.OUTPOST:
+			continue
+		spawned_any = true
+		for j in OUTPOST_RAIDERS_PER_OUTPOST:
+			var col := j % 4
+			var row := int(j / 4)
+			var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
+			var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
+			state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
+	if not spawned_any:
+		_spawn_map_raiders(state, raider_def, WAVE_ARMY_COUNT)
 
 
 static func evaluate_result(state: MatchState) -> String:
@@ -26,8 +50,8 @@ static func evaluate_result(state: MatchState) -> String:
 		return "失败：主城被毁"
 	match state.battle_goal:
 		MatchState.BattleGoal.CLEAR_WAVES:
-			if state.all_waves_spawned() and state.count_living_raiders() <= 0:
-				return "胜利：波次已清空"
+			if state.enemy_army_spawned() and state.count_living_raiders() <= 0:
+				return "胜利：敌军已歼灭"
 		_:
 			var outposts := state.count_kind(EntityDef.Kind.OUTPOST, MatchState.Faction.ENEMY, true)
 			if outposts <= 0:
@@ -37,35 +61,14 @@ static func evaluate_result(state: MatchState) -> String:
 	return ""
 
 
-static func _spawn_waves(state: MatchState, raider_def: EntityDef) -> void:
-	for i in WAVE_TIMES.size():
-		var bit := 1 << i
-		if (state.spawned_wave_mask & bit) != 0:
-			continue
-		if state.battle_time + 0.0001 < WAVE_TIMES[i]:
-			continue
-		state.spawned_wave_mask |= bit
-		var count := int(WAVE_COUNTS[i])
-		if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-			_spawn_map_raiders(state, raider_def, count)
-			continue
-		var spawned_any := false
-		for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
-			if outpost.def.kind != EntityDef.Kind.OUTPOST:
-				continue
-			spawned_any = true
-			for j in count:
-				var offset := Vector2((j - 0.5) * 0.35, -0.55 - float(j) * 0.15)
-				var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
-				state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
-		if not spawned_any:
-			_spawn_map_raiders(state, raider_def, count)
-
-
 static func _spawn_map_raiders(state: MatchState, raider_def: EntityDef, count: int) -> void:
+	var cols := 5
 	for j in count:
-		var x := 1.2 + float(j) * 1.1
-		var spawn_pos := state.clamp_world_pos(Vector2(x, float(MatchState.ROWS) - 0.7))
+		var col := j % cols
+		var row := int(j / cols)
+		var x := 0.55 + float(col) * ((float(MatchState.COLS) - 1.1) / float(maxi(cols - 1, 1)))
+		var y := float(MatchState.ROWS) - 0.55 - float(row) * 0.45
+		var spawn_pos := state.clamp_world_pos(Vector2(x, y))
 		state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
 
 
@@ -137,13 +140,13 @@ static func _apply_separation(state: MatchState, actor: BoardEntity, proposed: V
 			continue
 		if other.def.is_building:
 			var d := proposed.distance_to(other.pos)
-			if d < SEPARATION + 0.15 and d > 0.001:
-				push += (proposed - other.pos).normalized() * ((SEPARATION + 0.15) - d)
+			if d < SEPARATION + 0.12 and d > 0.001:
+				push += (proposed - other.pos).normalized() * ((SEPARATION + 0.12) - d)
 			continue
 		var d2 := proposed.distance_to(other.pos)
 		if d2 < SEPARATION and d2 > 0.001:
 			push += (proposed - other.pos).normalized() * (SEPARATION - d2)
-	return proposed + push * 0.65
+	return proposed + push * 0.55
 
 
 static func _nearest_enemy(state: MatchState, actor: BoardEntity) -> BoardEntity:

@@ -7,12 +7,12 @@ enum Age { DARK = 1, FEUDAL = 2 }
 enum Outcome { ONGOING = 0, WON = 1, LOST = 2 }
 
 const CIVILIZATION_NAME := "法兰克"
-const START_GOLD := 80
-const START_WOOD := 40
+const START_GOLD := 160
+const START_WOOD := 60
 const AGE_UP_GOLD := 50
 const AGE_UP_WOOD := 30
-const SUPPLY_GOLD := 40
-const SUPPLY_WOOD := 20
+const SUPPLY_GOLD := 50
+const SUPPLY_WOOD := 25
 
 
 var seed_value: int = 0

@@ -13,7 +13,7 @@
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
 | [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | **已实现（最小）** · 肉鸽节点图与回图 |
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **已实现（最小）** · 经营→部署→自动战 |
-| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与波次 |
+| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与有限敌军 |
 | [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | **已实现（最小）** · 己方下半场放置 |
 | [Features/FLAT_BOARD.md](./Features/FLAT_BOARD.md) | **已实现** · 俯视平面格 |
 | [Features/ECONOMY_BUILDINGS.md](./Features/ECONOMY_BUILDINGS.md) | **已实现（最小）** · 金木、金矿、箭塔、矛兵、时代 |
