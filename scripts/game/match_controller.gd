@@ -49,8 +49,8 @@ func start_new_match() -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.gold = 80
-	state.wood = 40
+	state.gold = 160
+	state.wood = 60
 	state.age = MatchState.Age.DARK
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
 	state.outpost_count = 2
@@ -67,8 +67,8 @@ func start_from_run_config(config: Dictionary) -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.gold = int(config.get("gold", 80))
-	state.wood = int(config.get("wood", 40))
+	state.gold = int(config.get("gold", 160))
+	state.wood = int(config.get("wood", 60))
 	state.age = int(config.get("age", MatchState.Age.DARK))
 	state.battle_goal = int(config.get("goal", MatchState.BattleGoal.OUTPOSTS)) as MatchState.BattleGoal
 	state.outpost_count = int(config.get("outpost_count", 2))
@@ -145,6 +145,7 @@ func start_battle() -> void:
 	state.battle_time = 0.0
 	state.battle_tick = 0
 	state.spawned_wave_mask = 0
+	AutoCombat.spawn_enemy_army(state, raider_def)
 	_ui_emit_accum = 0.0
 	_running_battle = true
 	state_changed.emit()
@@ -195,7 +196,7 @@ func phase_label() -> String:
 func goal_hint() -> String:
 	match state.battle_goal:
 		MatchState.BattleGoal.CLEAR_WAVES:
-			return "目标：清空全部波次掠夺者"
+			return "目标：歼灭敌军（有限兵力）"
 		_:
 			return "目标：拆除全部据点（%d）" % state.outpost_count
 
@@ -233,7 +234,7 @@ func _finish_battle(result: String) -> void:
 	state.phase = MatchState.Phase.RESULT
 	if result.is_empty():
 		if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-			state.result_text = "本回合结束：波次未清完，进入经营"
+			state.result_text = "本回合结束：敌军未歼灭，进入经营"
 		else:
 			state.result_text = "本回合结束：据点仍在，进入经营"
 	else:

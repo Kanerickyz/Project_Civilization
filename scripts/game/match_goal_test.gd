@@ -36,9 +36,9 @@ static func _test_wave_goal() -> bool:
 	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	if AutoCombat.evaluate_result(state) != "":
-		push_error("MatchGoalTest: wave win before waves")
+		push_error("MatchGoalTest: wave win before army spawned")
 		return false
-	state.spawned_wave_mask = (1 << 4) - 1
+	state.spawned_wave_mask = AutoCombat.ARMY_SPAWNED_BIT
 	var raider := state.spawn_at_pos(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2(2.5, 6.5))
 	if AutoCombat.evaluate_result(state) != "":
 		push_error("MatchGoalTest: wave win while raiders live")

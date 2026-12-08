@@ -10,7 +10,7 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 - **远征**：`RunSession` autoload + `RunState` / `RunGraph`（随机节点图、时代、回图）
 - **循环**：`MatchController`（经营 → 部署 → 自动战 → 结算；目标由节点配置）
 - **棋盘**：`FlatBoardView` 纯 2D 俯视格（己下敌上）
-- **自动战**：`AutoCombat` 连续移动/攻击 + 据点或地图波次
+- **自动战**：`AutoCombat` 连续移动/攻击 + 开战一次有限敌军
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
