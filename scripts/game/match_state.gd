@@ -271,6 +271,56 @@ func count_living_raiders() -> int:
 	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
 
 
+## 导出存活己方单位/建筑，供远征跨节点携带（格点钳到己方半场）。
+func export_player_army_snapshot() -> Array:
+	var living := living_of_faction(Faction.PLAYER)
+	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
+		var a_hall := 1 if a.def.kind == EntityDef.Kind.TOWN_HALL else 0
+		var b_hall := 1 if b.def.kind == EntityDef.Kind.TOWN_HALL else 0
+		if a_hall != b_hall:
+			return a_hall > b_hall
+		var a_b := 1 if a.def.is_building else 0
+		var b_b := 1 if b.def.is_building else 0
+		if a_b != b_b:
+			return a_b > b_b
+		return a.id < b.id
+	)
+	var entries: Array = []
+	var reserved: Dictionary = {} # Vector2i -> true
+	for entity in living:
+		var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
+		if entity.def.kind != EntityDef.Kind.TOWN_HALL:
+			if not is_player_half(cell) or reserved.has(cell):
+				cell = _nearest_free_player_cell(entity.pos, reserved)
+		elif reserved.has(cell):
+			cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
+		if cell.x < 0:
+			continue
+		reserved[cell] = true
+		entries.append({
+			"kind": int(entity.def.kind),
+			"cell_x": cell.x,
+			"cell_y": cell.y,
+			"hp": entity.hp,
+		})
+	return entries
+
+
+func _nearest_free_player_cell(from_pos: Vector2, reserved: Dictionary) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in range(PLAYER_MAX_ROW + 1):
+		for x in COLS:
+			var cell := Vector2i(x, y)
+			if reserved.has(cell):
+				continue
+			var d := cell_center(cell).distance_squared_to(from_pos)
+			if d < best_d:
+				best_d = d
+				best = cell
+	return best
+
+
 func enemy_army_spawned() -> bool:
 	## 开战一次性敌军已部署（见 AutoCombat.ARMY_SPAWNED_BIT）。
 	return (spawned_wave_mask & AutoCombat.ARMY_SPAWNED_BIT) != 0

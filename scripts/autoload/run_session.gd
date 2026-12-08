@@ -63,19 +63,29 @@ func take_pending_battle_config() -> Dictionary:
 		"wood": active.wood,
 		"age": active.age,
 		"is_final": node.type == RunGraph.NodeType.FINAL,
+		"army_snapshot": active.army_snapshot.duplicate(true),
 	}
 
 
-func complete_pending_battle(won: bool, match_gold: int, match_wood: int, match_age: int, fail_reason: String = "") -> void:
+func complete_pending_battle(
+	won: bool,
+	match_gold: int,
+	match_wood: int,
+	match_age: int,
+	fail_reason: String = "",
+	army_snapshot: Array = []
+) -> void:
 	if active == null:
 		return
 	var node_id := pending_node_id
 	pending_node_id = -1
 	active.sync_resources_from_match(match_gold, match_wood, match_age)
 	if won:
+		active.set_army_snapshot(army_snapshot)
 		if node_id >= 0:
 			active.mark_completed(node_id)
 	else:
+		active.clear_army_snapshot()
 		active.fail_run(fail_reason if not fail_reason.is_empty() else "远征失败：主城被毁")
 
 

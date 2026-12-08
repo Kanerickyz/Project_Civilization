@@ -79,12 +79,20 @@ func start_from_run_config(config: Dictionary) -> void:
 	state.from_run = true
 	state.run_node_title = str(config.get("title", "战斗节点"))
 	state.run_is_final = bool(config.get("is_final", false))
-	_place_fixed_structures()
+	var snapshot: Array = config.get("army_snapshot", []) as Array
+	if snapshot.is_empty():
+		_place_fixed_structures()
+	else:
+		_place_from_army_snapshot(snapshot)
 	state_changed.emit()
 
 
 func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 	match kind:
+		EntityDef.Kind.TOWN_HALL:
+			return town_hall_def
+		EntityDef.Kind.OUTPOST:
+			return outpost_def
 		EntityDef.Kind.GOLD_MINE:
 			return gold_mine_def
 		EntityDef.Kind.ARROW_TOWER:
@@ -99,6 +107,8 @@ func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return horseman_def
 		EntityDef.Kind.BATTERING_RAM:
 			return battering_ram_def
+		EntityDef.Kind.RAIDER:
+			return raider_def
 		_:
 			return spearman_def
 
@@ -214,6 +224,46 @@ func goal_hint() -> String:
 
 
 func _place_fixed_structures() -> void:
+	_preserve_run_meta_and_reset_board()
+	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+	_place_enemy_outposts()
+	state.population = 0
+
+
+func _place_from_army_snapshot(snapshot: Array) -> void:
+	_preserve_run_meta_and_reset_board()
+	var has_hall := false
+	var pop := 0
+	for entry in snapshot:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var kind := int(entry.get("kind", -1)) as EntityDef.Kind
+		var cell := Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_y", 0)))
+		if kind == EntityDef.Kind.TOWN_HALL:
+			cell = Vector2i(2, 0)
+		elif not state.is_player_half(cell) or state.occupancy.has(cell):
+			cell = _find_free_player_cell(cell)
+		if cell.x < 0:
+			continue
+		var def := def_for_kind(kind)
+		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
+			continue
+		var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
+		if spawned == null:
+			continue
+		var hp := int(entry.get("hp", def.max_hp))
+		spawned.hp = clampi(hp, 1, def.max_hp)
+		if kind == EntityDef.Kind.TOWN_HALL:
+			has_hall = true
+		elif def.population_cost > 0:
+			pop += def.population_cost
+	if not has_hall:
+		state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+	_place_enemy_outposts()
+	state.population = pop
+
+
+func _preserve_run_meta_and_reset_board() -> void:
 	var keep_gold := state.gold
 	var keep_wood := state.wood
 	var keep_age := state.age
@@ -231,13 +281,36 @@ func _place_fixed_structures() -> void:
 	state.from_run = keep_from_run
 	state.run_node_title = keep_title
 	state.run_is_final = keep_final
-	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
-	if state.battle_goal == MatchState.BattleGoal.OUTPOSTS:
-		var slots: Array[Vector2i] = [Vector2i(1, 7), Vector2i(3, 7)]
-		var n := clampi(state.outpost_count, 1, slots.size())
-		for i in n:
-			state.spawn(outpost_def, MatchState.Faction.ENEMY, slots[i])
-	state.population = 0
+
+
+func _place_enemy_outposts() -> void:
+	if state.battle_goal != MatchState.BattleGoal.OUTPOSTS:
+		return
+	var slots: Array[Vector2i] = [Vector2i(1, 7), Vector2i(3, 7)]
+	var n := clampi(state.outpost_count, 1, slots.size())
+	for i in n:
+		var cell := slots[i]
+		if state.occupancy.has(cell):
+			continue
+		state.spawn(outpost_def, MatchState.Faction.ENEMY, cell)
+
+
+func _find_free_player_cell(preferred: Vector2i) -> Vector2i:
+	if state.is_player_half(preferred) and not state.occupancy.has(preferred):
+		return preferred
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	var from := MatchState.cell_center(preferred) if preferred.x >= 0 else Vector2(2.5, 1.5)
+	for y in range(MatchState.PLAYER_MAX_ROW + 1):
+		for x in MatchState.COLS:
+			var cell := Vector2i(x, y)
+			if state.occupancy.has(cell):
+				continue
+			var d := MatchState.cell_center(cell).distance_squared_to(from)
+			if d < best_d:
+				best_d = d
+				best = cell
+	return best
 
 
 func _finish_battle(result: String) -> void:
@@ -253,12 +326,14 @@ func _finish_battle(result: String) -> void:
 		state.result_text = result
 		if state.from_run:
 			var won := result.begins_with("胜利")
+			var army: Array = state.export_player_army_snapshot() if won else []
 			RunSession.complete_pending_battle(
 				won,
 				state.gold,
 				state.wood,
 				state.age,
-				result if not won else ""
+				result if not won else "",
+				army
 			)
 		match_finished.emit(result)
 	state_changed.emit()

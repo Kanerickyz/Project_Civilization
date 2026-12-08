@@ -6,26 +6,58 @@ extends RefCounted
 static func run_all() -> bool:
 	var ok := true
 	ok = _test_generate_reproducible() and ok
+	ok = _test_longer_chain() and ok
 	ok = _test_path_to_final() and ok
 	ok = _test_economy_and_age() and ok
 	ok = _test_fail_clears_progress() and ok
+	ok = _test_army_snapshot_clears_on_fail() and ok
 	return ok
 
 
 static func _test_generate_reproducible() -> bool:
 	var a := RunGraph.generate(42)
 	var b := RunGraph.generate(42)
-	if a.nodes.size() != 5 or b.nodes.size() != 5:
-		push_error("RunGraphTest: expected 5 nodes")
+	if a.nodes.size() < 9 or b.nodes.size() < 9:
+		push_error("RunGraphTest: expected longer graph (>=9 nodes), got %d" % a.nodes.size())
 		return false
-	if a.final_id != 4 or a.start_id != 0:
-		push_error("RunGraphTest: bad start/final")
+	if a.nodes.size() != b.nodes.size():
+		push_error("RunGraphTest: seed size mismatch")
+		return false
+	if a.start_id != 0:
+		push_error("RunGraphTest: bad start")
+		return false
+	var final_node := a.get_node(a.final_id)
+	if final_node == null or final_node.type != RunGraph.NodeType.FINAL:
+		push_error("RunGraphTest: bad final")
 		return false
 	for i in a.nodes.size():
-		if a.nodes[i].type != b.nodes[i].type:
+		if a.nodes[i].type != b.nodes[i].type or a.nodes[i].title != b.nodes[i].title:
 			push_error("RunGraphTest: seed not reproducible")
 			return false
-	print("RunGraphTest: generate_reproducible OK")
+	print("RunGraphTest: generate_reproducible OK (%d nodes)" % a.nodes.size())
+	return true
+
+
+static func _test_longer_chain() -> bool:
+	var depths: Array[int] = []
+	for seed_v in [1, 7, 42, 99, 120]:
+		var g := RunGraph.generate(seed_v)
+		depths.append(g.max_col())
+		if g.max_col() < 5:
+			push_error("RunGraphTest: expected depth col>=5, got %d seed=%d" % [g.max_col(), seed_v])
+			return false
+		var types := {}
+		for node in g.nodes:
+			types[node.type] = true
+		if not types.has(RunGraph.NodeType.ECONOMY):
+			push_error("RunGraphTest: missing economy variety seed=%d" % seed_v)
+			return false
+		if not (
+			types.has(RunGraph.NodeType.OUTPOST_BATTLE) or types.has(RunGraph.NodeType.WAVE_BATTLE)
+		):
+			push_error("RunGraphTest: missing battle variety seed=%d" % seed_v)
+			return false
+	print("RunGraphTest: longer_chain OK depths=%s" % str(depths))
 	return true
 
 
@@ -41,7 +73,7 @@ static func _test_path_to_final() -> bool:
 		return false
 	# BFS complete path
 	var guard := 0
-	while run.outcome == RunState.Outcome.ONGOING and guard < 8:
+	while run.outcome == RunState.Outcome.ONGOING and guard < 24:
 		guard += 1
 		var next_ids := run.reachable_ids()
 		if next_ids.is_empty():
@@ -100,4 +132,28 @@ static func _test_fail_clears_progress() -> bool:
 		push_error("RunGraphTest: new run should not keep progress")
 		return false
 	print("RunGraphTest: fail_clears_progress OK")
+	return true
+
+
+static func _test_army_snapshot_clears_on_fail() -> bool:
+	var run := RunState.new()
+	run.setup(11)
+	run.set_army_snapshot([
+		{"kind": int(EntityDef.Kind.TOWN_HALL), "cell_x": 2, "cell_y": 0, "hp": 40},
+		{"kind": int(EntityDef.Kind.SPEARMAN), "cell_x": 1, "cell_y": 1, "hp": 12},
+	])
+	if not run.has_army_snapshot():
+		push_error("RunGraphTest: snapshot missing after set")
+		return false
+	run.fail_run("失败：主城被毁")
+	run.clear_army_snapshot()
+	if run.has_army_snapshot():
+		push_error("RunGraphTest: snapshot should clear on fail path")
+		return false
+	var fresh := RunState.new()
+	fresh.setup(11)
+	if fresh.has_army_snapshot():
+		push_error("RunGraphTest: new run should start without army")
+		return false
+	print("RunGraphTest: army_snapshot_clears_on_fail OK")
 	return true

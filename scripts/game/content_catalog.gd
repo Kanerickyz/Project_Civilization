@@ -9,8 +9,9 @@ static func town_hall() -> EntityDef:
 	def.display_name = "主城"
 	def.short_label = "城"
 	def.max_hp = 40
-	def.attack = 0
-	def.attack_range = 0.0
+	## 类帝国时代：主城驻防弓矢，对附近敌军远程打击。
+	def.attack = 2
+	def.attack_range = 3.2
 	def.move_speed = 0.0
 	def.population_cost = 0
 	def.is_building = true

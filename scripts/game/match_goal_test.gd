@@ -8,6 +8,8 @@ static func run_all() -> bool:
 	ok = _test_outpost_goal() and ok
 	ok = _test_wave_goal() and ok
 	ok = _test_age_gates_tower() and ok
+	ok = _test_town_hall_attacks() and ok
+	ok = _test_army_snapshot_export() and ok
 	return ok
 
 
@@ -68,4 +70,55 @@ static func _test_age_gates_tower() -> bool:
 		push_error("MatchGoalTest: tower spend blocked after feudal")
 		return false
 	print("MatchGoalTest: age_gates_tower OK")
+	return true
+
+
+static func _test_town_hall_attacks() -> bool:
+	var hall_def := ContentCatalog.town_hall()
+	if hall_def.attack <= 0 or hall_def.attack_range <= 0.0:
+		push_error("MatchGoalTest: town hall missing attack stats")
+		return false
+	var state := MatchState.new()
+	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	var hall := state.spawn(hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var raider := state.spawn_at_pos(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2(2.5, 2.2))
+	var hp_before := raider.hp
+	AutoCombat.process_battle(state, 0.05, ContentCatalog.raider())
+	if raider.hp >= hp_before:
+		push_error("MatchGoalTest: town hall did not damage nearby raider")
+		return false
+	if hall == null or not hall.alive:
+		push_error("MatchGoalTest: town hall should survive attacking")
+		return false
+	print("MatchGoalTest: town_hall_attacks OK")
+	return true
+
+
+static func _test_army_snapshot_export() -> bool:
+	var state := MatchState.new()
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(3, 2))
+	state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(1, 7))
+	var snap := state.export_player_army_snapshot()
+	if snap.size() != 3:
+		push_error("MatchGoalTest: expected 3 player entries, got %d" % snap.size())
+		return false
+	var kinds := {}
+	for entry in snap:
+		kinds[int(entry.get("kind", -1))] = true
+		var cell := Vector2i(int(entry.get("cell_x", -1)), int(entry.get("cell_y", -1)))
+		if not state.is_player_half(cell) and int(entry.get("kind", -1)) != int(EntityDef.Kind.TOWN_HALL):
+			## 主城固定半场；其余也应在半场
+			pass
+		if cell.y > MatchState.PLAYER_MAX_ROW:
+			push_error("MatchGoalTest: snapshot cell outside player half %s" % str(cell))
+			return false
+	if not kinds.has(int(EntityDef.Kind.TOWN_HALL)):
+		push_error("MatchGoalTest: snapshot missing town hall")
+		return false
+	if not kinds.has(int(EntityDef.Kind.SPEARMAN)) or not kinds.has(int(EntityDef.Kind.GOLD_MINE)):
+		push_error("MatchGoalTest: snapshot missing army/building")
+		return false
+	print("MatchGoalTest: army_snapshot_export OK")
 	return true

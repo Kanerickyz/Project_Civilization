@@ -8,6 +8,7 @@ static func run_all() -> bool:
 	ok = _test_enter_battle_config() and ok
 	ok = _test_win_writes_back() and ok
 	ok = _test_lose_fails_run() and ok
+	ok = _test_army_persists_across_nodes() and ok
 	return ok
 
 
@@ -126,5 +127,61 @@ static func _test_lose_fails_run() -> bool:
 	if fresh.gold != RunState.START_GOLD or fresh.outcome != RunState.Outcome.ONGOING:
 		push_error("RunSessionFlowTest: restart did not reset")
 		return false
+	if fresh.has_army_snapshot():
+		push_error("RunSessionFlowTest: restart should clear army snapshot")
+		return false
 	print("RunSessionFlowTest: lose_fails_run OK")
+	return true
+
+
+static func _test_army_persists_across_nodes() -> bool:
+	var session := _session()
+	session.begin_run(120)
+	var run: RunState = session.active
+	var battle_id := -1
+	for id in run.reachable_ids():
+		var node := run.graph.get_node(id)
+		if node != null and node.is_battle():
+			battle_id = id
+			break
+	if battle_id < 0:
+		push_error("RunSessionFlowTest: no battle for army persist")
+		return false
+	session.enter_battle_node(battle_id)
+	var army := [
+		{"kind": int(EntityDef.Kind.TOWN_HALL), "cell_x": 2, "cell_y": 0, "hp": 36},
+		{"kind": int(EntityDef.Kind.SPEARMAN), "cell_x": 0, "cell_y": 2, "hp": 12},
+		{"kind": int(EntityDef.Kind.GOLD_MINE), "cell_x": 3, "cell_y": 1, "hp": 16},
+	]
+	session.complete_pending_battle(true, 88, 44, RunState.Age.DARK, "", army)
+	if not run.has_army_snapshot() or run.army_snapshot.size() != 3:
+		push_error("RunSessionFlowTest: army not stored after win")
+		return false
+	## 找下一场战斗（可能需先完成经营）
+	var next_battle := -1
+	var guard := 0
+	while next_battle < 0 and guard < 12:
+		guard += 1
+		for id in run.reachable_ids():
+			var n := run.graph.get_node(id)
+			if n == null:
+				continue
+			if n.is_battle():
+				next_battle = id
+				break
+			if n.type == RunGraph.NodeType.ECONOMY:
+				session.complete_economy_node(id, false)
+				break
+		if next_battle < 0 and run.reachable_ids().is_empty():
+			break
+	if next_battle < 0:
+		push_error("RunSessionFlowTest: no follow-up battle for persist check")
+		return false
+	session.enter_battle_node(next_battle)
+	var config: Dictionary = session.take_pending_battle_config()
+	var carried: Array = config.get("army_snapshot", []) as Array
+	if carried.size() != 3:
+		push_error("RunSessionFlowTest: army not carried into next battle config")
+		return false
+	print("RunSessionFlowTest: army_persists_across_nodes OK")
 	return true
