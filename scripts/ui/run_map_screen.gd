@@ -113,7 +113,7 @@ func _refresh() -> void:
 	_btn_restart.visible = run.outcome != RunState.Outcome.ONGOING
 	if _economy_panel.visible:
 		_btn_age.disabled = not run.can_age_up()
-		_economy_hint.text = "补给 +%d金 +%d木；升时代 金%d 木%d（解锁箭塔）" % [
+		_economy_hint.text = "补给 +%d金 +%d木；升时代 金%d 木%d（解锁甲胄兵/骑手/冲车/箭塔）" % [
 			RunState.SUPPLY_GOLD, RunState.SUPPLY_WOOD, RunState.AGE_UP_GOLD, RunState.AGE_UP_WOOD
 		]
 

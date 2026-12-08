@@ -1,6 +1,6 @@
 class_name ContentCatalog
 extends RefCounted
-## 绿场最小内容表：金矿、箭塔、矛兵、掠夺者、主城、据点。
+## 绿场内容表：建筑、法兰克风黑暗→封建兵种、掠夺者、主城、据点。
 
 
 static func town_hall() -> EntityDef:
@@ -78,6 +78,66 @@ static func spearman() -> EntityDef:
 	def.gold_cost = 12
 	def.wood_cost = 0
 	def.population_cost = 1
+	return _with_icon(def)
+
+
+static func archer() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.ARCHER
+	def.display_name = "弓箭手"
+	def.short_label = "弓"
+	def.max_hp = 9
+	def.attack = 2
+	def.attack_range = 3.1
+	def.move_speed = 1.55
+	def.gold_cost = 18
+	def.wood_cost = 12
+	def.population_cost = 1
+	return _with_icon(def)
+
+
+static func man_at_arms() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.MAN_AT_ARMS
+	def.display_name = "甲胄兵"
+	def.short_label = "甲"
+	def.max_hp = 18
+	def.attack = 4
+	def.attack_range = 0.9
+	def.move_speed = 1.5
+	def.gold_cost = 28
+	def.wood_cost = 8
+	def.population_cost = 1
+	return _with_icon(def)
+
+
+static func horseman() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.HORSEMAN
+	def.display_name = "骑手"
+	def.short_label = "骑"
+	def.max_hp = 14
+	def.attack = 4
+	def.attack_range = 0.9
+	def.move_speed = 2.4
+	def.gold_cost = 35
+	def.wood_cost = 12
+	def.population_cost = 1
+	return _with_icon(def)
+
+
+static func battering_ram() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.BATTERING_RAM
+	def.display_name = "冲车"
+	def.short_label = "车"
+	def.max_hp = 28
+	def.attack = 5
+	def.attack_range = 0.85
+	def.move_speed = 0.95
+	def.gold_cost = 40
+	def.wood_cost = 30
+	def.population_cost = 2
 	return _with_icon(def)
 
 

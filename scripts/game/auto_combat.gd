@@ -97,7 +97,10 @@ static func _resolve_attacks(state: MatchState) -> void:
 			continue
 		var reach := float(actor.def.attack_range)
 		if actor.pos.distance_to(target.pos) <= reach + 0.05:
-			target.take_damage(actor.def.attack)
+			var dmg := actor.def.attack
+			if actor.def.kind == EntityDef.Kind.BATTERING_RAM and target.def.is_structure_target:
+				dmg *= 2
+			target.take_damage(dmg)
 			actor.attack_cooldown = ATTACK_INTERVAL
 
 
@@ -150,13 +153,25 @@ static func _apply_separation(state: MatchState, actor: BoardEntity, proposed: V
 
 
 static func _nearest_enemy(state: MatchState, actor: BoardEntity) -> BoardEntity:
+	var prefer_structures := actor.def.kind == EntityDef.Kind.BATTERING_RAM
 	var best: BoardEntity = null
 	var best_dist := 1e9
+	var best_structure: BoardEntity = null
+	var best_structure_dist := 1e9
 	for other in state.living_entities():
 		if other.faction == actor.faction:
 			continue
 		var dist := actor.pos.distance_squared_to(other.pos)
+		if prefer_structures and other.def.is_structure_target:
+			if dist < best_structure_dist or (
+				is_equal_approx(dist, best_structure_dist)
+				and other.id < (best_structure.id if best_structure else 1 << 30)
+			):
+				best_structure = other
+				best_structure_dist = dist
 		if dist < best_dist or (is_equal_approx(dist, best_dist) and other.id < (best.id if best else 1 << 30)):
 			best = other
 			best_dist = dist
+	if prefer_structures and best_structure != null:
+		return best_structure
 	return best

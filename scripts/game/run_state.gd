@@ -44,12 +44,13 @@ func age_label() -> String:
 
 
 func can_build_kind(kind: EntityDef.Kind) -> bool:
-	if kind == EntityDef.Kind.ARROW_TOWER:
-		return age >= Age.FEUDAL
-	return (
-		kind == EntityDef.Kind.SPEARMAN
-		or kind == EntityDef.Kind.GOLD_MINE
-	)
+	match kind:
+		EntityDef.Kind.SPEARMAN, EntityDef.Kind.ARCHER, EntityDef.Kind.GOLD_MINE:
+			return true
+		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.MAN_AT_ARMS, EntityDef.Kind.HORSEMAN, EntityDef.Kind.BATTERING_RAM:
+			return age >= Age.FEUDAL
+		_:
+			return false
 
 
 func can_age_up() -> bool:

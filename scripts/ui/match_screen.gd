@@ -12,6 +12,10 @@ extends Control
 @onready var _hint_label: Label = %HintLabel
 @onready var _result_label: Label = %ResultLabel
 @onready var _btn_spear: Button = %BuySpearman
+@onready var _btn_archer: Button = %BuyArcher
+@onready var _btn_maa: Button = %BuyManAtArms
+@onready var _btn_horse: Button = %BuyHorseman
+@onready var _btn_ram: Button = %BuyRam
 @onready var _btn_mine: Button = %BuyGoldMine
 @onready var _btn_tower: Button = %BuyTower
 @onready var _btn_age: Button = %AgeUp
@@ -35,6 +39,10 @@ func _ready() -> void:
 	_match.state_changed.connect(_refresh)
 	_match.battle_tick_advanced.connect(_refresh)
 	_btn_spear.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.SPEARMAN))
+	_btn_archer.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.ARCHER))
+	_btn_maa.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.MAN_AT_ARMS))
+	_btn_horse.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.HORSEMAN))
+	_btn_ram.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.BATTERING_RAM))
 	_btn_mine.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.GOLD_MINE))
 	_btn_tower.pressed.connect(func() -> void: _match.select_build(EntityDef.Kind.ARROW_TOWER))
 	_btn_age.pressed.connect(func() -> void: _match.try_age_up())
@@ -51,6 +59,10 @@ func _apply_icons() -> void:
 	_gold_icon.texture = IconCatalog.texture(IconCatalog.GOLD)
 	_wood_icon.texture = IconCatalog.texture(IconCatalog.WOOD)
 	_set_button_icon(_btn_spear, EntityDef.Kind.SPEARMAN)
+	_set_button_icon(_btn_archer, EntityDef.Kind.ARCHER)
+	_set_button_icon(_btn_maa, EntityDef.Kind.MAN_AT_ARMS)
+	_set_button_icon(_btn_horse, EntityDef.Kind.HORSEMAN)
+	_set_button_icon(_btn_ram, EntityDef.Kind.BATTERING_RAM)
 	_set_button_icon(_btn_mine, EntityDef.Kind.GOLD_MINE)
 	_set_button_icon(_btn_tower, EntityDef.Kind.ARROW_TOWER)
 
@@ -61,7 +73,7 @@ func _set_button_icon(button: Button, kind: EntityDef.Kind) -> void:
 		return
 	button.icon = tex
 	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 28)
+	button.add_theme_constant_override("icon_max_width", 24)
 
 
 func _refresh() -> void:
@@ -84,8 +96,12 @@ func _refresh() -> void:
 		]
 	_result_label.text = st.result_text
 	var buildable := st.phase == MatchState.Phase.ECONOMY or st.phase == MatchState.Phase.DEPLOY
-	_btn_spear.disabled = not buildable
-	_btn_mine.disabled = not buildable
+	_btn_spear.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.SPEARMAN)
+	_btn_archer.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.ARCHER)
+	_btn_maa.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.MAN_AT_ARMS)
+	_btn_horse.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.HORSEMAN)
+	_btn_ram.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.BATTERING_RAM)
+	_btn_mine.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.GOLD_MINE)
 	_btn_tower.disabled = not buildable or not st.can_build_kind(EntityDef.Kind.ARROW_TOWER)
 	_btn_age.disabled = not buildable or not st.can_age_up()
 	_btn_age.text = "升时代(%d/%d)" % [MatchState.AGE_UP_GOLD, MatchState.AGE_UP_WOOD]
