@@ -5,10 +5,21 @@ const RUN_MAP_SCENE_PATH := "res://scenes/main/run_map.tscn"
 @onready var _start_button: Button = %StartButton
 @onready var _exit_button: Button = %ExitButton
 @onready var _version_label: Label = %VersionLabel
+@onready var _title: Label = %Title
+@onready var _subtitle: Label = %Subtitle
+@onready var _blurb: Label = %Blurb
+@onready var _background: ColorRect = $Background
 
 
 func _ready() -> void:
 	UiTheme.apply(self)
+	UiTheme.style_background(_background)
+	UiTheme.style_label(_title)
+	UiTheme.style_label(_subtitle, true)
+	UiTheme.style_label(_blurb, true)
+	UiTheme.style_label(_version_label, true)
+	UiTheme.style_button(_start_button, UiTheme.Role.PRIMARY, 52.0)
+	UiTheme.style_button(_exit_button, UiTheme.Role.DANGER, 44.0)
 	_start_button.pressed.connect(_on_start_pressed)
 	_exit_button.pressed.connect(_on_exit_pressed)
 	_refresh_version_label()

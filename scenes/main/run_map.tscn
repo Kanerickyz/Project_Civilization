@@ -19,7 +19,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.07, 0.1, 0.13, 1)
+color = Color(0.08, 0.14, 0.2, 1)
 
 [node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -59,7 +59,7 @@ autowrap_mode = 3
 
 [node name="GraphBox" type="Control" parent="RootVBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 320)
+custom_minimum_size = Vector2(0, 280)
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -67,7 +67,7 @@ size_flags_vertical = 3
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="EconomyHint" type="Label" parent="RootVBox/EconomyPanel"]
 unique_name_in_owner = true
@@ -77,32 +77,52 @@ text = "经营结算"
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="EconomyDropZone" type="Panel" parent="RootVBox/EconomyPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+
+[node name="DropHint" type="Label" parent="RootVBox/EconomyPanel/EconomyDropZone"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "拖到此处领取补给 / 升时代"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
 [node name="SupplyButton" type="Button" parent="RootVBox/EconomyPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "领取补给并完成"
+text = "领取补给（可拖入上方）"
 
 [node name="AgeUpButton" type="Button" parent="RootVBox/EconomyPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "升至封建时代并完成"
+text = "升至封建时代（可拖入上方）"
 
 [node name="FooterRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 alignment = 1
 
 [node name="RestartButton" type="Button" parent="RootVBox/FooterRow"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "再开一局"
 
 [node name="MenuButton" type="Button" parent="RootVBox/FooterRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "主菜单"

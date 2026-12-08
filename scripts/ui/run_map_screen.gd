@@ -8,23 +8,43 @@ extends Control
 @onready var _graph_box: Control = %GraphBox
 @onready var _economy_panel: VBoxContainer = %EconomyPanel
 @onready var _economy_hint: Label = %EconomyHint
+@onready var _economy_drop: Panel = %EconomyDropZone
 @onready var _btn_supply: Button = %SupplyButton
 @onready var _btn_age: Button = %AgeUpButton
 @onready var _btn_restart: Button = %RestartButton
 @onready var _btn_menu: Button = %MenuButton
+@onready var _background: ColorRect = $Background
 
 var _node_buttons: Dictionary = {} # id -> Button
 var _economy_node_id: int = -1
+var _drag_action: String = "" # "supply" | "age"
+var _drag_active: bool = false
+var _ghost: Label = null
 
 
 func _ready() -> void:
 	UiTheme.apply(self)
+	UiTheme.style_background(_background)
+	UiTheme.style_label(_title_label)
+	UiTheme.style_label(_resource_label, true)
+	UiTheme.style_label(_status_label, true)
+	UiTheme.style_label(_economy_hint, true)
+	UiTheme.style_panel(_economy_drop)
+	var drop_hint := _economy_drop.get_node_or_null("DropHint") as Label
+	if drop_hint != null:
+		UiTheme.style_label(drop_hint, true)
+	UiTheme.style_button(_btn_supply, UiTheme.Role.PRIMARY, 48.0)
+	UiTheme.style_button(_btn_age, UiTheme.Role.SECONDARY, 48.0)
+	UiTheme.style_button(_btn_restart, UiTheme.Role.PRIMARY, 48.0)
+	UiTheme.style_button(_btn_menu, UiTheme.Role.DANGER, 48.0)
 	if not RunSession.has_active_run():
 		RunSession.begin_run()
 	_btn_supply.pressed.connect(_on_supply_pressed)
 	_btn_age.pressed.connect(_on_age_pressed)
 	_btn_restart.pressed.connect(_on_restart_pressed)
 	_btn_menu.pressed.connect(_on_menu_pressed)
+	_btn_supply.button_down.connect(_begin_economy_drag.bind("supply"))
+	_btn_age.button_down.connect(_begin_economy_drag.bind("age"))
 	_economy_panel.visible = false
 	_rebuild_graph()
 	_refresh()
@@ -68,7 +88,6 @@ func _rebuild_graph() -> void:
 	var row_h: float = layout["row_h"]
 	var btn_w: float = layout["btn_w"]
 	var btn_h: float = layout["btn_h"]
-	# edges
 	var edge_layer := Control.new()
 	edge_layer.name = "Edges"
 	edge_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -83,6 +102,7 @@ func _rebuild_graph() -> void:
 		btn.clip_text = true
 		btn.add_theme_font_size_override("font_size", 11)
 		UiTheme.apply_to_node(btn)
+		UiTheme.style_button(btn, UiTheme.Role.TERTIARY, btn_h)
 		btn.pressed.connect(_on_node_pressed.bind(node.id))
 		_graph_box.add_child(btn)
 		_node_buttons[node.id] = btn
@@ -105,7 +125,7 @@ func _draw_edges(canvas: Control) -> void:
 			if to_node == null:
 				continue
 			var to_pos := origin + Vector2(float(to_node.col) * col_w, float(to_node.row) * row_h) + half
-			canvas.draw_line(from_pos, to_pos, Color(0.45, 0.55, 0.62, 0.9), 2.0)
+			canvas.draw_line(from_pos, to_pos, Color(0.92, 0.86, 0.55, 0.85), 3.0)
 
 
 func _refresh() -> void:
@@ -123,7 +143,7 @@ func _refresh() -> void:
 		_status_label.text = run.status_text if not run.status_text.is_empty() else "远征失败"
 		_economy_panel.visible = false
 	elif _economy_node_id >= 0:
-		_status_label.text = "经营节点：选择补给或升时代"
+		_status_label.text = "经营节点：拖入投放区或点按领取"
 	else:
 		_status_label.text = "选择相邻节点推进"
 	for id in _node_buttons.keys():
@@ -133,19 +153,82 @@ func _refresh() -> void:
 		var reach := run.is_reachable(int(id))
 		btn.disabled = run.outcome != RunState.Outcome.ONGOING or (not reach and not done)
 		if done:
-			btn.modulate = Color(0.55, 0.85, 0.6, 1)
+			btn.modulate = Color(0.75, 1.0, 0.78, 1)
 		elif reach:
-			btn.modulate = Color(1, 0.95, 0.7, 1)
+			btn.modulate = Color(1.0, 0.98, 0.82, 1)
 		else:
-			btn.modulate = Color(0.7, 0.72, 0.75, 1)
+			btn.modulate = Color(0.72, 0.74, 0.78, 1)
 		if node != null and node.id == run.graph.final_id:
 			btn.add_theme_font_size_override("font_size", 12)
 	_btn_restart.visible = run.outcome != RunState.Outcome.ONGOING
 	if _economy_panel.visible:
 		_btn_age.disabled = not run.can_age_up()
-		_economy_hint.text = "补给 +%d金 +%d木；升时代 金%d 木%d（解锁甲胄兵/骑手/冲车/箭塔）" % [
+		_economy_hint.text = "补给 +%d金 +%d木；升时代 金%d 木%d（可拖入投放区）" % [
 			RunState.SUPPLY_GOLD, RunState.SUPPLY_WOOD, RunState.AGE_UP_GOLD, RunState.AGE_UP_WOOD
 		]
+
+
+func _begin_economy_drag(action: String) -> void:
+	if not _economy_panel.visible or _economy_node_id < 0:
+		return
+	if action == "age":
+		var run := RunSession.active
+		if run == null or not run.can_age_up():
+			return
+	_drag_action = action
+	_drag_active = true
+	_ensure_ghost("拖入投放区" if action == "supply" else "拖入升时代")
+
+
+func _ensure_ghost(text: String) -> void:
+	if _ghost == null:
+		_ghost = Label.new()
+		_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ghost.z_index = 40
+		add_child(_ghost)
+		UiTheme.style_label(_ghost)
+		_ghost.add_theme_font_size_override("font_size", 14)
+	_ghost.text = text
+	_ghost.visible = true
+	_ghost.global_position = get_global_mouse_position() + Vector2(12, -28)
+
+
+func _clear_drag() -> void:
+	_drag_active = false
+	_drag_action = ""
+	if _ghost != null:
+		_ghost.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if not _drag_active:
+		return
+	if event is InputEventMouseMotion:
+		if _ghost != null:
+			_ghost.global_position = get_global_mouse_position() + Vector2(12, -28)
+		_economy_drop.modulate = (
+			Color(1.15, 1.1, 0.75, 1.0)
+			if _pointer_over_drop()
+			else Color(1, 1, 1, 1)
+		)
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if not mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			var action := _drag_action
+			var over := _pointer_over_drop()
+			_economy_drop.modulate = Color(1, 1, 1, 1)
+			_clear_drag()
+			if over:
+				if action == "supply":
+					_on_supply_pressed()
+				elif action == "age":
+					_on_age_pressed()
+
+
+func _pointer_over_drop() -> bool:
+	if not _economy_panel.visible:
+		return false
+	return _economy_drop.get_global_rect().has_point(get_global_mouse_position())
 
 
 func _on_node_pressed(node_id: int) -> void:
