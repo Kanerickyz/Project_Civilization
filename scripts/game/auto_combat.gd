@@ -84,9 +84,8 @@ static func _resolve_attacks(state: MatchState) -> void:
 	for actor in actors:
 		if not actor.alive:
 			continue
-		if actor.def.kind == EntityDef.Kind.TOWN_HALL or actor.def.kind == EntityDef.Kind.OUTPOST:
-			continue
-		if actor.def.kind == EntityDef.Kind.GOLD_MINE:
+		## 前哨/金矿不攻击；主城按驻防远程参战（与箭塔同管线）。
+		if actor.def.kind == EntityDef.Kind.OUTPOST or actor.def.kind == EntityDef.Kind.GOLD_MINE:
 			continue
 		if actor.def.attack <= 0:
 			continue

@@ -1,6 +1,6 @@
 class_name RunGraph
 extends RefCounted
-## 一局远征的随机小节点图（可复现种子）。
+## 一局远征的随机节点图（可复现种子）；加长深度、更多节点。
 
 
 enum NodeType {
@@ -64,33 +64,163 @@ func neighbors_of(id: int) -> Array[int]:
 	return node.edges.duplicate()
 
 
+func max_col() -> int:
+	var m := 0
+	for node in nodes:
+		m = maxi(m, node.col)
+	return m
+
+
+func max_row() -> int:
+	var m := 0
+	for node in nodes:
+		m = maxi(m, node.row)
+	return m
+
+
 static func generate(p_seed: int) -> RunGraph:
 	var graph := RunGraph.new()
 	graph.seed_value = p_seed
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed as int
 
-	var start := _make_node(0, NodeType.START, "营地", 0, 1, 0)
-	var left_type := _pick_branch_type(rng)
-	var right_type := _pick_branch_type(rng)
-	if left_type == right_type:
-		right_type = NodeType.ECONOMY if left_type != NodeType.ECONOMY else NodeType.WAVE_BATTLE
-	var left := _make_node(1, left_type, _title_for(left_type, rng), 1, 0, _outposts_for(left_type))
-	var right := _make_node(2, right_type, _title_for(right_type, rng), 1, 2, _outposts_for(right_type))
-	var mid_type := NodeType.OUTPOST_BATTLE if rng.randf() < 0.55 else NodeType.WAVE_BATTLE
-	var mid := _make_node(3, mid_type, _title_for(mid_type, rng), 2, 1, _outposts_for(mid_type))
-	var final := _make_node(4, NodeType.FINAL, "要塞终局", 3, 1, 2)
+	## 深度 0..5：起点 → 四层分支 → 终局（约 10～12 节点）。
+	var layer_widths: Array[int] = [1, 3, 2, 3, 2, 1]
+	if rng.randf() < 0.45:
+		layer_widths[1] = 2
+	if rng.randf() < 0.5:
+		layer_widths[2] = 3
+	if rng.randf() < 0.4:
+		layer_widths[3] = 2
 
-	start.edges = [1, 2] as Array[int]
-	left.edges = [3] as Array[int]
-	right.edges = [3] as Array[int]
-	mid.edges = [4] as Array[int]
-	final.edges = [] as Array[int]
+	var layers: Array = [] # Array[Array[NodeData]]
+	var next_id := 0
+	for col in layer_widths.size():
+		var width: int = layer_widths[col]
+		var layer: Array[NodeData] = []
+		for i in width:
+			var row := _row_for_slot(i, width)
+			var type := NodeType.START
+			var outposts := 0
+			if col == 0:
+				type = NodeType.START
+			elif col == layer_widths.size() - 1:
+				type = NodeType.FINAL
+				outposts = 2
+			else:
+				type = _pick_layer_type(rng, col, i, width)
+				outposts = _outposts_for(type, rng)
+			var title := "营地" if type == NodeType.START else _title_for(type, rng)
+			if type == NodeType.FINAL:
+				title = "要塞终局"
+			var node := _make_node(next_id, type, title, col, row, outposts)
+			next_id += 1
+			layer.append(node)
+			graph.nodes.append(node)
+		layers.append(layer)
 
-	graph.nodes = [start, left, right, mid, final]
-	graph.start_id = 0
-	graph.final_id = 4
+	_ensure_type_variety(layers, rng)
+
+	## 层间连边：保证下一层每个节点至少一条入边，且当前层每个节点至少一条出边。
+	for col in layers.size() - 1:
+		var cur: Array = layers[col]
+		var nxt: Array = layers[col + 1]
+		for node in cur:
+			node.edges = [] as Array[int]
+		var incoming: Dictionary = {} # next_id -> true
+		for i in cur.size():
+			var from_node: NodeData = cur[i]
+			var primary: NodeData = nxt[clampi(int(round(float(i) * float(nxt.size() - 1) / float(maxi(cur.size() - 1, 1)))), 0, nxt.size() - 1)]
+			_add_edge(from_node, primary.id)
+			incoming[primary.id] = true
+			if nxt.size() > 1 and rng.randf() < 0.55:
+				var alt: NodeData = nxt[rng.randi_range(0, nxt.size() - 1)]
+				_add_edge(from_node, alt.id)
+				incoming[alt.id] = true
+		for j in nxt.size():
+			var to_node: NodeData = nxt[j]
+			if incoming.has(to_node.id):
+				continue
+			var donor: NodeData = cur[clampi(int(round(float(j) * float(cur.size() - 1) / float(maxi(nxt.size() - 1, 1)))), 0, cur.size() - 1)]
+			_add_edge(donor, to_node.id)
+
+	graph.start_id = (layers[0][0] as NodeData).id
+	graph.final_id = (layers[layers.size() - 1][0] as NodeData).id
 	return graph
+
+
+static func _ensure_type_variety(layers: Array, rng: RandomNumberGenerator) -> void:
+	var has_economy := false
+	var has_outpost := false
+	var has_wave := false
+	var candidates: Array[NodeData] = []
+	for col in range(1, layers.size() - 1):
+		for node in layers[col]:
+			var n: NodeData = node
+			candidates.append(n)
+			match n.type:
+				NodeType.ECONOMY:
+					has_economy = true
+				NodeType.OUTPOST_BATTLE:
+					has_outpost = true
+				NodeType.WAVE_BATTLE:
+					has_wave = true
+	if candidates.is_empty():
+		return
+	if not has_economy:
+		_retag_node(candidates[rng.randi_range(0, candidates.size() - 1)], NodeType.ECONOMY, rng)
+	if not has_outpost:
+		_retag_node(_pick_retag_target(candidates, NodeType.ECONOMY), NodeType.OUTPOST_BATTLE, rng)
+	if not has_wave:
+		_retag_node(_pick_retag_target(candidates, NodeType.ECONOMY), NodeType.WAVE_BATTLE, rng)
+
+
+static func _pick_retag_target(candidates: Array[NodeData], prefer_keep: int) -> NodeData:
+	for node in candidates:
+		if node.type != prefer_keep and node.type != NodeType.FINAL and node.type != NodeType.START:
+			return node
+	return candidates[0]
+
+
+static func _retag_node(node: NodeData, type: int, rng: RandomNumberGenerator) -> void:
+	node.type = type
+	node.title = _title_for(type, rng)
+	node.outpost_count = _outposts_for(type, rng)
+
+
+static func _add_edge(from_node: NodeData, to_id: int) -> void:
+	if to_id in from_node.edges:
+		return
+	from_node.edges.append(to_id)
+
+
+static func _row_for_slot(slot: int, width: int) -> int:
+	if width <= 1:
+		return 1
+	if width == 2:
+		return 0 if slot == 0 else 2
+	## width 3 → rows 0,1,2
+	return slot
+
+
+static func _pick_layer_type(rng: RandomNumberGenerator, col: int, slot: int, width: int) -> int:
+	## 靠后层偏战斗；保证每层至少一种类型变化。
+	var roll := rng.randf()
+	if col == 1:
+		if slot == 0:
+			return NodeType.ECONOMY if roll < 0.55 else NodeType.WAVE_BATTLE
+		if slot == width - 1:
+			return NodeType.OUTPOST_BATTLE if roll < 0.6 else NodeType.ECONOMY
+		return _pick_branch_type(rng)
+	if col >= 4:
+		return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.WAVE_BATTLE
+	if col == 3:
+		if roll < 0.28:
+			return NodeType.ECONOMY
+		if roll < 0.64:
+			return NodeType.OUTPOST_BATTLE
+		return NodeType.WAVE_BATTLE
+	return _pick_branch_type(rng)
 
 
 static func _make_node(
@@ -115,9 +245,11 @@ static func _pick_branch_type(rng: RandomNumberGenerator) -> int:
 	return NodeType.WAVE_BATTLE
 
 
-static func _outposts_for(type: int) -> int:
+static func _outposts_for(type: int, rng: RandomNumberGenerator = null) -> int:
 	match type:
 		NodeType.OUTPOST_BATTLE:
+			if rng != null and rng.randf() < 0.35:
+				return 2
 			return 1
 		NodeType.FINAL:
 			return 2
@@ -128,11 +260,14 @@ static func _outposts_for(type: int) -> int:
 static func _title_for(type: int, rng: RandomNumberGenerator) -> String:
 	match type:
 		NodeType.ECONOMY:
-			return "补给营地" if rng.randf() < 0.5 else "市集"
+			var eco := ["补给营地", "市集", "伐木场", "商队歇脚", "粮仓"]
+			return eco[rng.randi_range(0, eco.size() - 1)]
 		NodeType.OUTPOST_BATTLE:
-			return "前哨袭扰" if rng.randf() < 0.5 else "边境据点"
+			var outp := ["前哨袭扰", "边境据点", "河湾堡垒", "山口哨站", "废墟争夺"]
+			return outp[rng.randi_range(0, outp.size() - 1)]
 		NodeType.WAVE_BATTLE:
-			return "掠夺波次" if rng.randf() < 0.5 else "夜袭防线"
+			var wave := ["掠夺波次", "夜袭防线", "伏击山谷", "狼烟警报", "突袭补给线"]
+			return wave[rng.randi_range(0, wave.size() - 1)]
 		NodeType.FINAL:
 			return "要塞终局"
 		_:

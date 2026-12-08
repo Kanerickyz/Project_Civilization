@@ -30,6 +30,31 @@ func _ready() -> void:
 	_refresh()
 
 
+func _graph_layout() -> Dictionary:
+	var run := RunSession.active
+	var max_c := 5
+	var max_r := 2
+	if run != null and run.graph != null:
+		max_c = maxi(run.graph.max_col(), 1)
+		max_r = maxi(run.graph.max_row(), 1)
+	var box_w := maxf(_graph_box.size.x, 360.0)
+	var box_h := maxf(_graph_box.size.y, 300.0)
+	var btn_w := 62.0 if max_c >= 5 else 70.0
+	var btn_h := 50.0 if max_r >= 2 else 56.0
+	var origin := Vector2(12, 20)
+	var col_w := (box_w - origin.x * 2.0 - btn_w) / float(max_c)
+	var row_h := (box_h - origin.y * 2.0 - btn_h) / float(maxi(max_r, 1))
+	col_w = clampf(col_w, 54.0, 78.0)
+	row_h = clampf(row_h, 56.0, 72.0)
+	return {
+		"origin": origin,
+		"col_w": col_w,
+		"row_h": row_h,
+		"btn_w": btn_w,
+		"btn_h": btn_h,
+	}
+
+
 func _rebuild_graph() -> void:
 	for child in _graph_box.get_children():
 		child.queue_free()
@@ -37,9 +62,12 @@ func _rebuild_graph() -> void:
 	var run := RunSession.active
 	if run == null:
 		return
-	var col_w := 78.0
-	var row_h := 72.0
-	var origin := Vector2(28, 36)
+	var layout := _graph_layout()
+	var origin: Vector2 = layout["origin"]
+	var col_w: float = layout["col_w"]
+	var row_h: float = layout["row_h"]
+	var btn_w: float = layout["btn_w"]
+	var btn_h: float = layout["btn_h"]
 	# edges
 	var edge_layer := Control.new()
 	edge_layer.name = "Edges"
@@ -49,10 +77,11 @@ func _rebuild_graph() -> void:
 	edge_layer.draw.connect(_draw_edges.bind(edge_layer))
 	for node in run.graph.nodes:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(70, 56)
+		btn.custom_minimum_size = Vector2(btn_w, btn_h)
 		btn.position = origin + Vector2(float(node.col) * col_w, float(node.row) * row_h)
 		btn.text = "%s\n%s" % [node.type_label(), node.title]
 		btn.clip_text = true
+		btn.add_theme_font_size_override("font_size", 11)
 		UiTheme.apply_to_node(btn)
 		btn.pressed.connect(_on_node_pressed.bind(node.id))
 		_graph_box.add_child(btn)
@@ -64,10 +93,11 @@ func _draw_edges(canvas: Control) -> void:
 	var run := RunSession.active
 	if run == null:
 		return
-	var col_w := 78.0
-	var row_h := 72.0
-	var origin := Vector2(28, 36)
-	var half := Vector2(35, 28)
+	var layout := _graph_layout()
+	var origin: Vector2 = layout["origin"]
+	var col_w: float = layout["col_w"]
+	var row_h: float = layout["row_h"]
+	var half := Vector2(float(layout["btn_w"]) * 0.5, float(layout["btn_h"]) * 0.5)
 	for node in run.graph.nodes:
 		var from_pos := origin + Vector2(float(node.col) * col_w, float(node.row) * row_h) + half
 		for to_id in node.edges:
