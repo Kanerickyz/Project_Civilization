@@ -17,6 +17,7 @@ static func run_all() -> bool:
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_and_damage() and ok
+	ok = _test_recruit_and_villager_assignment() and ok
 	return ok
 
 
@@ -119,6 +120,13 @@ static func _test_economy_building_income() -> bool:
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(3, 0))
 	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
+	## 资源建筑需村民：各派 1 人；市场仍为固定贸易金。
+	for entity in state.entities:
+		if entity == null or entity.def == null:
+			continue
+		if ContentCatalog.is_resource_workplace(entity.def.kind):
+			entity.assigned_villagers = 1
+	state.idle_villagers = 0
 	## 农田5+磨坊8食；采矿12+市场6金；伐木30木。
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
 	var expect_gold := MatchState.BASE_GOLD_INCOME + 12 + 6
@@ -160,9 +168,20 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	state.wood = 40
 	state.age = MatchState.Age.DARK
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
-	state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
-	state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	var farm := state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	var lumber := state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	var barracks := state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	if farm == null or lumber == null or barracks == null:
+		push_error("MatchGoalTest: continue-turn setup spawn failed")
+		return false
+	farm.assigned_villagers = 1
+	lumber.assigned_villagers = 1
+	barracks.roster = [
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+	]
+	state.idle_villagers = 0
 	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(3, 1))
 	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(4, 1))
 	state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(1, 6))
@@ -208,15 +227,15 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	if military.size() != 1 or military[0].def.kind != EntityDef.Kind.BARRACKS:
 		push_error("MatchGoalTest: should return barracks for squad rebuild")
 		return false
-	## 模拟控制器按建筑重建满编小队。
-	for unit_kind in ContentCatalog.squad_for_building(EntityDef.Kind.BARRACKS, state.age):
+	## 模拟控制器按花名册重建小队。
+	for unit_kind in military[0].roster:
 		state.spawn_at_pos(
-			ContentCatalog.def_for_kind(unit_kind),
+			ContentCatalog.def_for_kind(int(unit_kind) as EntityDef.Kind),
 			MatchState.Faction.PLAYER,
 			MatchState.cell_center(military[0].cell) + Vector2(0.4, 0.4)
 		)
 	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 3:
-		push_error("MatchGoalTest: rebuilt barracks squad should be 3 spears")
+		push_error("MatchGoalTest: rebuilt barracks roster should be 3 spears")
 		return false
 	print("MatchGoalTest: continue_turn_income_and_squad_reset OK")
 	return true
@@ -236,7 +255,12 @@ static func _test_node_enter_resets_military_squads() -> bool:
 		push_error("MatchGoalTest: barracks spawn failed")
 		return false
 	barracks.hp = 9
-	## 模拟旧快照残留的残血矛兵；节点开局应清掉再满编。
+	barracks.roster = [
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+	]
+	## 模拟旧快照残留的残血矛兵；节点开局应清掉再按花名册重建。
 	var remnant := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	if remnant == null:
 		push_error("MatchGoalTest: remnant spear spawn failed")
@@ -252,9 +276,9 @@ static func _test_node_enter_resets_military_squads() -> bool:
 	if military[0].hp != 9:
 		push_error("MatchGoalTest: barracks hp must stay damaged got %d" % military[0].hp)
 		return false
-	for unit_kind in ContentCatalog.squad_for_building(EntityDef.Kind.BARRACKS, state.age):
+	for unit_kind in military[0].roster:
 		var spawned := state.spawn_at_pos(
-			ContentCatalog.def_for_kind(unit_kind),
+			ContentCatalog.def_for_kind(int(unit_kind) as EntityDef.Kind),
 			MatchState.Faction.PLAYER,
 			MatchState.cell_center(military[0].cell) + Vector2(0.35, 0.4)
 		)
@@ -262,7 +286,7 @@ static func _test_node_enter_resets_military_squads() -> bool:
 			push_error("MatchGoalTest: node enter squad spawn failed")
 			return false
 	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 3:
-		push_error("MatchGoalTest: node enter barracks squad want 3 spears")
+		push_error("MatchGoalTest: node enter barracks roster want 3 spears")
 		return false
 	for entity in state.entities:
 		if entity == null or not entity.alive:
@@ -296,17 +320,31 @@ static func _test_node_enter_preserves_building_hp() -> bool:
 	hall.hp = 17
 	barracks.hp = 9
 	house.hp = 5
+	barracks.roster = [int(EntityDef.Kind.SPEARMAN)]
 	var snap := state.export_player_army_snapshot()
-	if snap.size() != 3:
-		push_error("MatchGoalTest: export should be buildings only size=3 got %d" % snap.size())
+	## 3 建筑 + 1 村民元条目。
+	if snap.size() != 4:
+		push_error("MatchGoalTest: export should be buildings+meta size=4 got %d" % snap.size())
 		return false
 	var by_kind := {}
+	var saw_meta := false
 	for entry in snap:
+		if str(entry.get("meta", "")) == "villagers":
+			saw_meta = true
+			continue
 		var kind := int(entry.get("kind", -1))
 		by_kind[kind] = int(entry.get("hp", -1))
 		if kind == int(EntityDef.Kind.SPEARMAN):
 			push_error("MatchGoalTest: export must not include mobile units")
 			return false
+		if kind == int(EntityDef.Kind.BARRACKS):
+			var roster: Array = entry.get("roster", []) as Array
+			if roster.size() != 1 or int(roster[0]) != int(EntityDef.Kind.SPEARMAN):
+				push_error("MatchGoalTest: barracks roster not exported")
+				return false
+	if not saw_meta:
+		push_error("MatchGoalTest: missing villagers meta in export")
+		return false
 	if int(by_kind.get(int(EntityDef.Kind.TOWN_HALL), -1)) != 17:
 		push_error("MatchGoalTest: town hall hp not preserved in export")
 		return false
@@ -327,8 +365,13 @@ static func _test_victory_settles_economy_income() -> bool:
 	state.gold = 120
 	state.wood = 50
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
-	state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	var farm := state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	var mill := state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	if farm == null or mill == null:
+		push_error("MatchGoalTest: victory income setup failed")
+		return false
+	farm.assigned_villagers = 1
+	mill.assigned_villagers = 1
 	var food_before := state.food
 	var text := state.settle_victory_with_economy_income("胜利：据点已拆除")
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
@@ -435,18 +478,36 @@ static func _test_army_snapshot_export() -> bool:
 	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(3, 2))
 	state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(1, 7))
+	var mine := state.entity_at(Vector2i(3, 2))
+	if mine != null:
+		mine.assigned_villagers = 2
+	state.idle_villagers = 3
 	var snap := state.export_player_army_snapshot()
-	## 只导出建筑；机动单位由下一节点满员重建。
-	if snap.size() != 2:
-		push_error("MatchGoalTest: expected 2 building entries, got %d" % snap.size())
+	## 建筑 + 村民元条目；机动单位由下一节点按花名册重建。
+	if snap.size() != 3:
+		push_error("MatchGoalTest: expected 2 buildings + meta, got %d" % snap.size())
 		return false
 	var kinds := {}
+	var saw_meta := false
 	for entry in snap:
+		if str(entry.get("meta", "")) == "villagers":
+			saw_meta = true
+			if int(entry.get("idle_villagers", -1)) != 3:
+				push_error("MatchGoalTest: idle villagers not exported")
+				return false
+			continue
 		kinds[int(entry.get("kind", -1))] = true
 		var cell := Vector2i(int(entry.get("cell_x", -1)), int(entry.get("cell_y", -1)))
 		if cell.y > MatchState.PLAYER_MAX_ROW:
 			push_error("MatchGoalTest: snapshot cell outside player half %s" % str(cell))
 			return false
+		if int(entry.get("kind", -1)) == int(EntityDef.Kind.GOLD_MINE):
+			if int(entry.get("assigned_villagers", 0)) != 2:
+				push_error("MatchGoalTest: assigned villagers not exported")
+				return false
+	if not saw_meta:
+		push_error("MatchGoalTest: army snapshot missing villagers meta")
+		return false
 	if not kinds.has(int(EntityDef.Kind.TOWN_HALL)):
 		push_error("MatchGoalTest: snapshot missing town hall")
 		return false
@@ -457,4 +518,80 @@ static func _test_army_snapshot_export() -> bool:
 		push_error("MatchGoalTest: snapshot missing building")
 		return false
 	print("MatchGoalTest: army_snapshot_export OK")
+	return true
+
+
+## 花名册重建 + 村民派工产量（不实例化 MatchController，避免 -s 缺 Autoload）。
+static func _test_recruit_and_villager_assignment() -> bool:
+	var state := MatchState.new()
+	state.food = 200
+	state.gold = 200
+	state.wood = 200
+	state.age = MatchState.Age.FEUDAL
+	state.idle_villagers = 2
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var barracks := state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	var farm := state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	if barracks == null or farm == null:
+		push_error("MatchGoalTest: recruit setup spawn failed")
+		return false
+	## 放置军事建筑不自带兵；花名册招募后按名单重建。
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 0:
+		push_error("MatchGoalTest: barracks must not auto-spawn squad")
+		return false
+	barracks.roster = [int(EntityDef.Kind.SPEARMAN), int(EntityDef.Kind.MAN_AT_ARMS)]
+	barracks.unlocked_kinds = [
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.MAN_AT_ARMS),
+	]
+	var trainable := ContentCatalog.trainable_kinds_for_building(barracks, state.age)
+	if not trainable.has(EntityDef.Kind.MAN_AT_ARMS):
+		push_error("MatchGoalTest: feudal barracks should train man-at-arms after unlock")
+		return false
+	var military := state.prepare_new_turn_buildings()
+	if military.size() != 1:
+		push_error("MatchGoalTest: expected barracks in military rebuild list")
+		return false
+	for unit_kind in military[0].roster:
+		state.spawn_at_pos(
+			ContentCatalog.def_for_kind(int(unit_kind) as EntityDef.Kind),
+			MatchState.Faction.PLAYER,
+			MatchState.cell_center(military[0].cell) + Vector2(0.4, 0.4)
+		)
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 1:
+		push_error("MatchGoalTest: roster rebuild missing spearman")
+		return false
+	if state.count_kind(EntityDef.Kind.MAN_AT_ARMS, MatchState.Faction.PLAYER, true) != 1:
+		push_error("MatchGoalTest: roster rebuild missing man-at-arms")
+		return false
+	if not state.try_assign_villager_to(farm):
+		push_error("MatchGoalTest: assign villager failed")
+		return false
+	if farm.assigned_villagers != 1 or state.idle_villagers != 1:
+		push_error("MatchGoalTest: villager assignment counts wrong")
+		return false
+	state.food = 10
+	state.gold = 10
+	state.wood = 10
+	state.apply_economy_income()
+	var expect_food := MatchState.BASE_FOOD_INCOME + 5
+	if state.last_income_food != expect_food:
+		push_error(
+			"MatchGoalTest: farm×1 villager food want %d got %d"
+			% [expect_food, state.last_income_food]
+		)
+		return false
+	farm.assigned_villagers = 0
+	state.food = 10
+	state.apply_economy_income()
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME:
+		push_error("MatchGoalTest: farm with 0 villagers should yield 0 building food")
+		return false
+	if not state.try_produce_villager():
+		push_error("MatchGoalTest: produce villager failed")
+		return false
+	if state.idle_villagers != 2:
+		push_error("MatchGoalTest: produce villager idle want 2 got %d" % state.idle_villagers)
+		return false
+	print("MatchGoalTest: recruit_and_villager_assignment OK")
 	return true

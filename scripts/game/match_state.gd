@@ -29,6 +29,8 @@ var food: int = 100
 var gold: int = 80
 var wood: int = 120
 var population: int = 0
+## 闲置村民（未派工）；在岗数记在各资源建筑 assigned_villagers。
+var idle_villagers: int = 1
 var age: int = Age.DARK
 var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
 var outpost_count: int = 2
@@ -208,25 +210,82 @@ func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) ->
 	return n
 
 
+func _building_yield_multiplier(entity: BoardEntity) -> int:
+	if entity == null or entity.def == null:
+		return 0
+	if ContentCatalog.is_resource_workplace(entity.def.kind):
+		return maxi(entity.assigned_villagers, 0)
+	return 1
+
+
 func food_building_income() -> int:
 	var income := 0
 	for entity in living_of_faction(Faction.PLAYER):
-		income += entity.def.food_income
+		if not entity.def.is_building:
+			continue
+		income += entity.def.food_income * _building_yield_multiplier(entity)
 	return income
 
 
 func gold_building_income() -> int:
 	var income := 0
 	for entity in living_of_faction(Faction.PLAYER):
-		income += entity.def.gold_income
+		if not entity.def.is_building:
+			continue
+		income += entity.def.gold_income * _building_yield_multiplier(entity)
 	return income
 
 
 func wood_building_income() -> int:
 	var income := 0
 	for entity in living_of_faction(Faction.PLAYER):
-		income += entity.def.wood_income
+		if not entity.def.is_building:
+			continue
+		income += entity.def.wood_income * _building_yield_multiplier(entity)
 	return income
+
+
+func assigned_villager_total() -> int:
+	var n := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		if entity.def != null and entity.def.is_building:
+			n += maxi(entity.assigned_villagers, 0)
+	return n
+
+
+func villager_total() -> int:
+	return maxi(idle_villagers, 0) + assigned_villager_total()
+
+
+## 每回合城镇中心生产 1 名闲置村民（占人口）。
+func try_produce_villager() -> bool:
+	if population + 1 > population_cap():
+		return false
+	idle_villagers += 1
+	population += 1
+	return true
+
+
+func try_assign_villager_to(building: BoardEntity) -> bool:
+	if building == null or not building.alive or building.def == null:
+		return false
+	if not ContentCatalog.is_resource_workplace(building.def.kind):
+		return false
+	if idle_villagers <= 0:
+		return false
+	idle_villagers -= 1
+	building.assigned_villagers += 1
+	return true
+
+
+func try_unassign_villager_from(building: BoardEntity) -> bool:
+	if building == null or building.def == null:
+		return false
+	if building.assigned_villagers <= 0:
+		return false
+	building.assigned_villagers -= 1
+	idle_villagers += 1
+	return true
 
 
 ## 兼容旧调用名。
@@ -297,7 +356,7 @@ func prepare_new_turn_buildings() -> Array[BoardEntity]:
 			continue
 		if claims_cell(entity.def):
 			kept.append(entity)
-			if not ContentCatalog.squad_for_building(entity.def.kind, age).is_empty():
+			if ContentCatalog.is_military_producer(entity.def.kind):
 				military.append(entity)
 	entities = kept
 	occupancy.clear()
@@ -311,6 +370,8 @@ func prepare_new_turn_buildings() -> Array[BoardEntity]:
 		if entity.def.kind == EntityDef.Kind.TOWN_HALL:
 			continue
 		population += entity.def.population_cost
+	## 村民占人口；军事花名册人口在重建 spawn 时再计入。
+	population += villager_total()
 	return military
 
 
@@ -323,7 +384,7 @@ func can_afford(def: EntityDef, extra_food: int = 0) -> bool:
 
 
 func can_build_kind(kind: EntityDef.Kind) -> bool:
-	## 兵种不可单独建造；由军事建筑绑定小队产出。
+	## 兵种不可单独建造；在军事建筑内招募。
 	match kind:
 		EntityDef.Kind.HOUSE, EntityDef.Kind.FARM, EntityDef.Kind.MILL, \
 		EntityDef.Kind.LUMBER_CAMP, EntityDef.Kind.GOLD_MINE, EntityDef.Kind.BARRACKS, \
@@ -382,8 +443,8 @@ func count_living_raiders() -> int:
 	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
 
 
-## 导出存活己方建筑，供远征跨节点携带（含剩余 HP）。
-## 机动单位不入快照：下一战斗节点按存活军事建筑满员重建小队。
+## 导出存活己方建筑，供远征跨节点携带（含剩余 HP / 花名册 / 派工）。
+## 机动单位不入快照：下一战斗节点按建筑花名册重建小队。
 func export_player_army_snapshot() -> Array:
 	var living := living_of_faction(Faction.PLAYER)
 	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
@@ -407,12 +468,26 @@ func export_player_army_snapshot() -> Array:
 		if cell.x < 0:
 			continue
 		reserved[cell] = true
+		var roster_copy: Array = []
+		for raw in entity.roster:
+			roster_copy.append(int(raw))
+		var unlocked_copy: Array = []
+		for raw2 in entity.unlocked_kinds:
+			unlocked_copy.append(int(raw2))
 		entries.append({
 			"kind": int(entity.def.kind),
 			"cell_x": cell.x,
 			"cell_y": cell.y,
 			"hp": entity.hp,
+			"roster": roster_copy,
+			"unlocked_kinds": unlocked_copy,
+			"assigned_villagers": int(entity.assigned_villagers),
 		})
+	## 闲置村民挂在快照元条目，还原时读出。
+	entries.append({
+		"meta": "villagers",
+		"idle_villagers": int(idle_villagers),
+	})
 	return entries
 
 

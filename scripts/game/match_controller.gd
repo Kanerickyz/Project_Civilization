@@ -10,6 +10,8 @@ signal match_finished(result_text: String)
 
 var state: MatchState = MatchState.new()
 var selected_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
+## 棋盘上选中的己方建筑（招募 / 派工）；-1 表示未选。
+var selected_building_id: int = -1
 var _running_battle: bool = false
 var _ui_emit_accum: float = 0.0
 var _defs: Dictionary = {}
@@ -61,6 +63,7 @@ func start_new_match() -> void:
 	state.run_node_title = ""
 	state.run_is_final = false
 	_place_fixed_structures()
+	selected_building_id = -1
 	state_changed.emit()
 
 
@@ -85,8 +88,9 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_fixed_structures()
 	else:
 		_place_from_army_snapshot(snapshot)
-		## 新战斗节点：建筑存在与残血持久化；仅按存活军事建筑满员重建小队（不回满建筑血）。
+		## 新战斗节点：建筑/花名册/派工持久化；按花名册重建小队（不回满建筑血）。
 		_reset_military_squads_for_new_turn()
+	selected_building_id = -1
 	state_changed.emit()
 
 
@@ -110,6 +114,41 @@ func select_build(kind: EntityDef.Kind) -> void:
 	if not state.can_build_kind(kind):
 		return
 	selected_kind = kind
+	selected_building_id = -1
+	state_changed.emit()
+
+
+func selected_building() -> BoardEntity:
+	if selected_building_id < 0:
+		return null
+	var entity := state.get_entity(selected_building_id)
+	if entity == null or not entity.alive or entity.faction != MatchState.Faction.PLAYER:
+		return null
+	if entity.def == null or not entity.def.is_building:
+		return null
+	return entity
+
+
+func select_building_at(cell: Vector2i) -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	var entity := state.entity_at(cell)
+	if entity == null or not entity.alive:
+		return false
+	if entity.faction != MatchState.Faction.PLAYER or not entity.def.is_building:
+		return false
+	if entity.def.kind == EntityDef.Kind.TOWN_HALL:
+		## 主城仅展示村民信息，仍可选。
+		pass
+	selected_building_id = entity.id
+	state_changed.emit()
+	return true
+
+
+func clear_building_selection() -> void:
+	if selected_building_id < 0:
+		return
+	selected_building_id = -1
 	state_changed.emit()
 
 
@@ -118,19 +157,19 @@ func try_place_at(cell: Vector2i) -> bool:
 		return false
 	if not state.is_player_half(cell):
 		return false
+	## 点到己方建筑 → 管理面板，不建造。
 	if state.occupancy.has(cell):
-		return false
+		return select_building_at(cell)
 	var def := def_for_kind(selected_kind)
-	var squad := ContentCatalog.squad_for_building(selected_kind, state.age)
-	var squad_pop := ContentCatalog.squad_population_cost(selected_kind, state.age)
-	var squad_food := ContentCatalog.squad_food_cost(selected_kind, state.age)
-	if not state.try_spend(def, squad_pop, squad_food):
+	## 只扣建筑造价；士兵在建筑内另花资源招募。
+	if not state.try_spend(def, 0, 0):
 		return false
 	var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
 	if spawned == null:
-		state.refund_spend(def, squad_food)
+		state.refund_spend(def, 0)
 		return false
-	_spawn_building_squad(cell, squad)
+	_init_building_management(spawned)
+	selected_building_id = spawned.id
 	if state.phase == MatchState.Phase.ECONOMY:
 		state.last_income_note = ""
 		state.phase = MatchState.Phase.DEPLOY
@@ -149,32 +188,130 @@ func try_age_up() -> bool:
 	return true
 
 
-## 军事建筑落成后，在建筑旁连续坐标展开绑定小队（不占格）。
-func _spawn_building_squad(origin: Vector2i, squad: Array[EntityDef.Kind]) -> void:
-	var origin_pos := MatchState.cell_center(origin)
+## 在选中军事建筑招募 1 名士兵，写入花名册并立即上场。
+func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	var building := selected_building()
+	if building == null or not ContentCatalog.is_military_producer(building.def.kind):
+		return false
+	var trainable := ContentCatalog.trainable_kinds_for_building(building, state.age)
+	if not trainable.has(unit_kind):
+		return false
+	var slots := ContentCatalog.max_roster_slots(building.def.kind)
+	if building.roster.size() >= slots:
+		return false
+	var unit_def := def_for_kind(unit_kind)
+	if state.gold < unit_def.gold_cost or state.wood < unit_def.wood_cost:
+		return false
+	if state.food < unit_def.food_cost:
+		return false
+	if state.population + unit_def.population_cost > state.population_cap():
+		return false
+	state.food -= unit_def.food_cost
+	state.gold -= unit_def.gold_cost
+	state.wood -= unit_def.wood_cost
+	building.roster.append(int(unit_kind))
+	_spawn_roster_unit(building.cell, unit_kind, building.roster.size() - 1)
+	state_changed.emit()
+	return true
+
+
+## 研究建筑兵种升级（如兵营解锁甲胄兵）。
+func try_upgrade_selected_building() -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	var building := selected_building()
+	if building == null or not ContentCatalog.is_military_producer(building.def.kind):
+		return false
+	var upgrade := ContentCatalog.building_unit_upgrade(building.def.kind)
+	if upgrade.is_empty():
+		return false
+	var unit_kind := int(upgrade.get("unit_kind", -1)) as EntityDef.Kind
+	var min_age := int(upgrade.get("min_age", 1))
+	if state.age < min_age:
+		return false
+	for raw in building.unlocked_kinds:
+		if int(raw) == int(unit_kind):
+			return false
+	var food_cost := int(upgrade.get("food_cost", 0))
+	var gold_cost := int(upgrade.get("gold_cost", 0))
+	var wood_cost := int(upgrade.get("wood_cost", 0))
+	if state.food < food_cost or state.gold < gold_cost or state.wood < wood_cost:
+		return false
+	state.food -= food_cost
+	state.gold -= gold_cost
+	state.wood -= wood_cost
+	building.unlocked_kinds.append(int(unit_kind))
+	state_changed.emit()
+	return true
+
+
+func try_assign_villager() -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	var building := selected_building()
+	if building == null:
+		return false
+	if not state.try_assign_villager_to(building):
+		return false
+	state_changed.emit()
+	return true
+
+
+func try_unassign_villager() -> bool:
+	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+		return false
+	var building := selected_building()
+	if building == null:
+		return false
+	if not state.try_unassign_villager_from(building):
+		return false
+	state_changed.emit()
+	return true
+
+
+func _init_building_management(building: BoardEntity) -> void:
+	if building == null or building.def == null:
+		return
+	building.roster.clear()
+	building.unlocked_kinds.clear()
+	building.assigned_villagers = 0
+	for unit_kind in ContentCatalog.default_unlocked_kinds(building.def.kind, state.age):
+		building.unlocked_kinds.append(int(unit_kind))
+
+
+## 按花名册在建筑旁展开士兵（不占格）。
+func _spawn_building_squad(origin: Vector2i, squad: Array) -> void:
 	var n := squad.size()
 	for i in n:
-		var unit_def := def_for_kind(squad[i])
-		var angle := (float(i) + 0.25) * TAU / float(maxi(n, 1))
-		var ring := 0.58 + float(int(i / 6)) * 0.32
-		var offset := Vector2(cos(angle) * ring, 0.42 + absf(sin(angle)) * ring * 0.55)
-		offset.x = clampf(offset.x, -1.1, 1.1)
-		var spawn_pos := state.clamp_world_pos(origin_pos + offset)
-		state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
+		var unit_kind := int(squad[i]) as EntityDef.Kind
+		_spawn_roster_unit(origin, unit_kind, i)
 
 
-## 新回合经营：按存活军事建筑全量重建绑定小队。
+func _spawn_roster_unit(origin: Vector2i, unit_kind: EntityDef.Kind, index: int) -> void:
+	var origin_pos := MatchState.cell_center(origin)
+	var unit_def := def_for_kind(unit_kind)
+	var angle := (float(index) + 0.25) * TAU / float(maxi(index + 1, 3))
+	var ring := 0.58 + float(int(index / 6)) * 0.32
+	var offset := Vector2(cos(angle) * ring, 0.42 + absf(sin(angle)) * ring * 0.55)
+	offset.x = clampf(offset.x, -1.1, 1.1)
+	var spawn_pos := state.clamp_world_pos(origin_pos + offset)
+	state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
+
+
+## 新回合/新节点：按存活军事建筑花名册重建小队。
 func _reset_military_squads_for_new_turn() -> void:
 	var military := state.prepare_new_turn_buildings()
 	for building in military:
-		var squad := ContentCatalog.squad_for_building(building.def.kind, state.age)
-		_spawn_building_squad(building.cell, squad)
+		_spawn_building_squad(building.cell, building.roster)
 
 
 func begin_deploy_from_economy() -> void:
 	if state.phase != MatchState.Phase.ECONOMY:
 		return
 	state.last_income_note = ""
+	selected_building_id = -1
 	state.phase = MatchState.Phase.DEPLOY
 	state_changed.emit()
 
@@ -183,6 +320,7 @@ func start_battle() -> void:
 	if state.phase != MatchState.Phase.DEPLOY and state.phase != MatchState.Phase.ECONOMY:
 		return
 	state.last_income_note = ""
+	selected_building_id = -1
 	state.phase = MatchState.Phase.BATTLE
 	state.battle_time = 0.0
 	state.battle_tick = 0
@@ -206,8 +344,11 @@ func continue_after_battle() -> void:
 	state.battle_tick = 0
 	state.spawned_wave_mask = 0
 	state.apply_economy_income()
-	## 新回合：清残留敌军机动单位，并按存活军事建筑重置绑定小队。
+	## 新回合：清残留敌军机动单位，并按花名册重置小队。
 	_reset_military_squads_for_new_turn()
+	## 每回合生产 1 名村民。
+	state.try_produce_villager()
+	selected_building_id = -1
 	state.phase = MatchState.Phase.ECONOMY
 	## 结算条展示本回合建筑收入，直到进入部署/开战。
 	state_changed.emit()
@@ -253,22 +394,28 @@ func _place_fixed_structures() -> void:
 	_preserve_run_meta_and_reset_board()
 	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
 	_place_enemy_outposts()
-	state.population = 0
+	## 开局 1 名闲置村民占人口。
+	state.idle_villagers = maxi(state.idle_villagers, 1)
+	state.population = state.villager_total()
 
 
 func _place_from_army_snapshot(snapshot: Array) -> void:
 	_preserve_run_meta_and_reset_board()
 	var has_hall := false
 	var pop := 0
+	var restored_idle := 1
 	for entry in snapshot:
 		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		if str(entry.get("meta", "")) == "villagers":
+			restored_idle = maxi(int(entry.get("idle_villagers", 1)), 0)
 			continue
 		var kind := int(entry.get("kind", -1)) as EntityDef.Kind
 		var cell := Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_y", 0)))
 		var def := def_for_kind(kind)
 		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
 			continue
-		## 机动单位不从快照还原：新节点由军事建筑满员刷兵（见 start_from_run_config）。
+		## 机动单位不从快照还原：新节点按建筑花名册刷兵。
 		if not MatchState.claims_cell(def):
 			continue
 		if kind == EntityDef.Kind.TOWN_HALL:
@@ -282,6 +429,19 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 			continue
 		var hp := int(entry.get("hp", def.max_hp))
 		spawned.hp = clampi(hp, 1, def.max_hp)
+		var roster_raw: Array = entry.get("roster", []) as Array
+		spawned.roster.clear()
+		for raw in roster_raw:
+			spawned.roster.append(int(raw))
+		var unlocked_raw: Array = entry.get("unlocked_kinds", []) as Array
+		spawned.unlocked_kinds.clear()
+		if unlocked_raw.is_empty():
+			for unit_kind in ContentCatalog.default_unlocked_kinds(kind, state.age):
+				spawned.unlocked_kinds.append(int(unit_kind))
+		else:
+			for raw2 in unlocked_raw:
+				spawned.unlocked_kinds.append(int(raw2))
+		spawned.assigned_villagers = maxi(int(entry.get("assigned_villagers", 0)), 0)
 		if kind == EntityDef.Kind.TOWN_HALL:
 			has_hall = true
 		elif def.population_cost > 0:
@@ -289,7 +449,8 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 	if not has_hall:
 		state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
 	_place_enemy_outposts()
-	state.population = pop
+	state.idle_villagers = restored_idle
+	state.population = pop + state.villager_total()
 
 
 func _preserve_run_meta_and_reset_board() -> void:
@@ -303,6 +464,7 @@ func _preserve_run_meta_and_reset_board() -> void:
 	var keep_from_run := state.from_run
 	var keep_title := state.run_node_title
 	var keep_final := state.run_is_final
+	var keep_idle := state.idle_villagers
 	state.reset_board()
 	state.food = keep_food
 	state.gold = keep_gold
@@ -314,6 +476,7 @@ func _preserve_run_meta_and_reset_board() -> void:
 	state.from_run = keep_from_run
 	state.run_node_title = keep_title
 	state.run_is_final = keep_final
+	state.idle_villagers = keep_idle
 
 
 func _place_enemy_outposts() -> void:
