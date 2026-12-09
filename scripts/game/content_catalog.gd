@@ -499,7 +499,7 @@ static func raider() -> EntityDef:
 	def.display_name = "掠夺者"
 	def.short_label = "掠"
 	def.max_hp = 8
-	def.attack = 2
+	def.attack = 1
 	def.attack_range = 0.85
 	def.move_speed = 2.05
 	def.population_cost = 0

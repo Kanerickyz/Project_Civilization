@@ -16,7 +16,7 @@ static func run_all() -> bool:
 	ok = _test_node_enter_preserves_building_hp() and ok
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
-	ok = _test_enemy_army_size_reduced() and ok
+	ok = _test_enemy_army_size_and_damage() and ok
 	return ok
 
 
@@ -50,27 +50,45 @@ static func _test_units_do_not_occupy_cells() -> bool:
 	return true
 
 
-static func _test_enemy_army_size_reduced() -> bool:
-	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST > 4:
+static func _test_enemy_army_size_and_damage() -> bool:
+	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 6:
 		push_error(
-			"MatchGoalTest: outpost raiders too high (%d)" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
+			"MatchGoalTest: outpost raiders expected 6 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
 		)
 		return false
-	if AutoCombat.WAVE_ARMY_COUNT > 8:
-		push_error("MatchGoalTest: wave army too high (%d)" % AutoCombat.WAVE_ARMY_COUNT)
+	if AutoCombat.WAVE_ARMY_COUNT != 12:
+		push_error("MatchGoalTest: wave army expected 12 got %d" % AutoCombat.WAVE_ARMY_COUNT)
+		return false
+	var raider_def := ContentCatalog.raider()
+	if raider_def.attack != 1:
+		push_error("MatchGoalTest: raider attack expected 1 got %d" % raider_def.attack)
 		return false
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(3, 7))
-	AutoCombat.spawn_enemy_army(state, ContentCatalog.raider())
+	AutoCombat.spawn_enemy_army(state, raider_def)
 	var raiders := state.count_living_raiders()
 	var expect := AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST * 2
 	if raiders != expect:
 		push_error("MatchGoalTest: expected %d raiders got %d" % [expect, raiders])
 		return false
-	print("MatchGoalTest: enemy_army_size_reduced OK (%d)" % raiders)
+	var wave_state := MatchState.new()
+	wave_state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	wave_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.spawn_enemy_army(wave_state, raider_def)
+	var wave_raiders := wave_state.count_living_raiders()
+	if wave_raiders != AutoCombat.WAVE_ARMY_COUNT:
+		push_error(
+			"MatchGoalTest: expected %d wave raiders got %d"
+			% [AutoCombat.WAVE_ARMY_COUNT, wave_raiders]
+		)
+		return false
+	print(
+		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d atk=%d)"
+		% [raiders, wave_raiders, raider_def.attack]
+	)
 	return true
 
 
