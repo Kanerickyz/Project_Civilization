@@ -90,9 +90,18 @@ func _build_building_buttons() -> void:
 
 func _button_label_for(kind: EntityDef.Kind, def: EntityDef, age: int) -> String:
 	var squad := ContentCatalog.squad_summary(kind, age)
-	if squad.is_empty():
+	if not squad.is_empty():
+		return "%s·队" % def.display_name
+	var yield_bits: PackedStringArray = []
+	if def.gold_income > 0:
+		yield_bits.append("金%d" % def.gold_income)
+	if def.wood_income > 0:
+		yield_bits.append("木%d" % def.wood_income)
+	if def.population_bonus > 0:
+		yield_bits.append("人+%d" % def.population_bonus)
+	if yield_bits.is_empty():
 		return def.display_name
-	return "%s·队" % def.display_name
+	return "%s·%s" % [def.display_name, "/".join(yield_bits)]
 
 
 func _bind_build(button: Button, kind: EntityDef.Kind) -> void:
@@ -192,10 +201,20 @@ func _refresh() -> void:
 	_pop_label.text = "人口 %d/%d" % [st.population, st.population_cap()]
 	var selected := _match.def_for_kind(_match.selected_kind)
 	var squad_txt := ContentCatalog.squad_summary(_match.selected_kind, st.age)
+	var income_txt := ContentCatalog.income_summary(selected)
 	if squad_txt.is_empty():
-		_hint_label.text = "%s · 选中：%s（金%d 木%d）· 拖到棋盘建造" % [
-			_match.goal_hint(), selected.display_name, selected.gold_cost, selected.wood_cost
-		]
+		if income_txt.is_empty():
+			_hint_label.text = "%s · 选中：%s（金%d 木%d）· 拖到棋盘建造" % [
+				_match.goal_hint(), selected.display_name, selected.gold_cost, selected.wood_cost
+			]
+		else:
+			_hint_label.text = "%s · 选中：%s（金%d 木%d）· 回合末 %s" % [
+				_match.goal_hint(),
+				selected.display_name,
+				selected.gold_cost,
+				selected.wood_cost,
+				income_txt,
+			]
 	else:
 		_hint_label.text = "%s · 选中：%s（金%d 木%d）· %s（自动展开）" % [
 			_match.goal_hint(), selected.display_name, selected.gold_cost, selected.wood_cost, squad_txt
@@ -204,7 +223,10 @@ func _refresh() -> void:
 		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
 			_match.goal_hint(), st.battle_time, MatchState.BATTLE_TIME_LIMIT
 		]
-	_result_label.text = st.result_text
+	if st.result_text.is_empty() and st.phase == MatchState.Phase.ECONOMY and not st.last_income_note.is_empty():
+		_result_label.text = st.last_income_note
+	else:
+		_result_label.text = st.result_text
 	var buildable := st.phase == MatchState.Phase.ECONOMY or st.phase == MatchState.Phase.DEPLOY
 	for kind in _building_buttons.keys():
 		var btn := _building_buttons[kind] as Button

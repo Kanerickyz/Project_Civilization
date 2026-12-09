@@ -153,6 +153,38 @@ static func squad_summary(kind: EntityDef.Kind, age: int) -> String:
 	return "小队 " + "、".join(parts)
 
 
+## 经济建筑回合产出说明（项目仅金/木；食物/石材映射到现有资源）。
+static func income_summary(def: EntityDef) -> String:
+	if def == null:
+		return ""
+	var parts: PackedStringArray = []
+	if def.gold_income > 0:
+		parts.append("+金%d" % def.gold_income)
+	if def.wood_income > 0:
+		parts.append("+木%d" % def.wood_income)
+	if def.population_bonus > 0:
+		parts.append("人口上限+%d" % def.population_bonus)
+	match def.kind:
+		EntityDef.Kind.FARM, EntityDef.Kind.MILL:
+			if not parts.is_empty():
+				return "食物→金 · " + " ".join(parts)
+		EntityDef.Kind.GOLD_MINE:
+			if not parts.is_empty():
+				return "金/石→木 · " + " ".join(parts)
+		EntityDef.Kind.MARKET, EntityDef.Kind.LANDMARK_CHAMBER:
+			if not parts.is_empty():
+				return "贸易 · " + " ".join(parts)
+		EntityDef.Kind.LUMBER_CAMP:
+			if not parts.is_empty():
+				return "伐木 · " + " ".join(parts)
+		EntityDef.Kind.HOUSE:
+			if not parts.is_empty():
+				return "仅人口 · " + " ".join(parts)
+		_:
+			pass
+	return " ".join(parts)
+
+
 static func town_hall() -> EntityDef:
 	var def := EntityDef.new()
 	def.kind = EntityDef.Kind.TOWN_HALL
@@ -189,7 +221,9 @@ static func gold_mine() -> EntityDef:
 	def.gold_cost = 40
 	def.wood_cost = 15
 	def.population_cost = 1
-	def.gold_income = 15
+	## 金矿脉 + 石材 stub（项目无石资源，石→木）。
+	def.gold_income = 12
+	def.wood_income = 5
 	return _with_icon(def)
 
 
@@ -217,7 +251,7 @@ static func farm() -> EntityDef:
 	def.gold_cost = 20
 	def.wood_cost = 10
 	def.population_cost = 0
-	## 无食物资源：以小额金收入作经济 stub。
+	## AOE4 食物 → 项目仅有金/木：食物 stub 映射为金。
 	def.gold_income = 5
 	return _with_icon(def)
 
@@ -227,6 +261,7 @@ static func mill() -> EntityDef:
 	def.gold_cost = 35
 	def.wood_cost = 20
 	def.population_cost = 1
+	## 食物加工 stub → 金。
 	def.gold_income = 8
 	return _with_icon(def)
 
@@ -285,6 +320,7 @@ static func market() -> EntityDef:
 	def.gold_cost = 45
 	def.wood_cost = 25
 	def.population_cost = 0
+	## 贸易金 stub。
 	def.gold_income = 6
 	return _with_icon(def)
 

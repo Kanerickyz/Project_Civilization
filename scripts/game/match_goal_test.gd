@@ -10,7 +10,45 @@ static func run_all() -> bool:
 	ok = _test_age_gates_tower() and ok
 	ok = _test_town_hall_attacks() and ok
 	ok = _test_army_snapshot_export() and ok
+	ok = _test_economy_building_income() and ok
 	return ok
+
+
+static func _test_economy_building_income() -> bool:
+	var state := MatchState.new()
+	state.gold = 100
+	state.wood = 40
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(3, 0))
+	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
+	## 农田5 + 磨坊8 + 采矿12 + 市场6 = 31 金；伐木10 + 采矿石stub5 = 15 木；房屋不产资源。
+	var expect_gold := MatchState.BASE_GOLD_INCOME + 5 + 8 + 12 + 6
+	var expect_wood := MatchState.BASE_WOOD_INCOME + 10 + 5
+	state.apply_economy_income()
+	if state.last_income_gold != expect_gold or state.gold != 100 + expect_gold:
+		push_error(
+			"MatchGoalTest: gold income want %d got last=%d gold=%d"
+			% [expect_gold, state.last_income_gold, state.gold]
+		)
+		return false
+	if state.last_income_wood != expect_wood or state.wood != 40 + expect_wood:
+		push_error(
+			"MatchGoalTest: wood income want %d got last=%d wood=%d"
+			% [expect_wood, state.last_income_wood, state.wood]
+		)
+		return false
+	if state.population_cap() < MatchState.POPULATION_CAP + 2:
+		push_error("MatchGoalTest: house should raise population cap")
+		return false
+	if state.last_income_note.is_empty():
+		push_error("MatchGoalTest: missing income note")
+		return false
+	print("MatchGoalTest: economy_building_income OK")
+	return true
 
 
 static func _test_outpost_goal() -> bool:

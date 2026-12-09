@@ -122,6 +122,7 @@ func try_place_at(cell: Vector2i) -> bool:
 		return false
 	_spawn_building_squad(cell, squad)
 	if state.phase == MatchState.Phase.ECONOMY:
+		state.last_income_note = ""
 		state.phase = MatchState.Phase.DEPLOY
 	state_changed.emit()
 	return true
@@ -151,6 +152,7 @@ func _spawn_building_squad(origin: Vector2i, squad: Array[EntityDef.Kind]) -> vo
 func begin_deploy_from_economy() -> void:
 	if state.phase != MatchState.Phase.ECONOMY:
 		return
+	state.last_income_note = ""
 	state.phase = MatchState.Phase.DEPLOY
 	state_changed.emit()
 
@@ -158,6 +160,7 @@ func begin_deploy_from_economy() -> void:
 func start_battle() -> void:
 	if state.phase != MatchState.Phase.DEPLOY and state.phase != MatchState.Phase.ECONOMY:
 		return
+	state.last_income_note = ""
 	state.phase = MatchState.Phase.BATTLE
 	state.battle_time = 0.0
 	state.battle_tick = 0
@@ -182,6 +185,7 @@ func continue_after_battle() -> void:
 	state.spawned_wave_mask = 0
 	state.apply_economy_income()
 	state.phase = MatchState.Phase.ECONOMY
+	## 结算条展示本回合建筑收入，直到进入部署/开战。
 	state_changed.emit()
 
 
