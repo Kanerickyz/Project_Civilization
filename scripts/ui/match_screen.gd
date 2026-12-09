@@ -52,6 +52,7 @@ func _ready() -> void:
 	_board.cell_pressed.connect(_on_cell_pressed)
 	_match.state_changed.connect(_refresh)
 	_match.battle_tick_advanced.connect(_refresh)
+	_match.combat_hits.connect(_on_combat_hits)
 	_btn_age.pressed.connect(func() -> void: _match.try_age_up())
 	_btn_deploy.pressed.connect(_match.begin_deploy_from_economy)
 	_btn_battle.pressed.connect(_match.start_battle)
@@ -278,6 +279,10 @@ func _cost_text(def: EntityDef, squad_food: int = 0) -> String:
 
 func _on_cell_pressed(cell: Vector2i) -> void:
 	_match.try_place_at(cell)
+
+
+func _on_combat_hits(hits: Array) -> void:
+	_board.ingest_combat_hits(hits)
 
 
 func _on_return_pressed() -> void:
