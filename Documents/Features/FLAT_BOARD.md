@@ -17,7 +17,12 @@
 - `scripts/map/flat_board_view.gd`
 - 逻辑状态：`scripts/game/match_state.gd`（`pos` + `cell`）
 - 自动战：`scripts/game/auto_combat.gd`
+- 打击感（纯表现）：`scripts/game/combat_hit_juice.gd` + `assets/shaders/hit_flash.gdshader`
+  - 命中：镜头/画布震动（幅度随伤害）
+  - 受击：CanvasItem 白闪罩层（shader 同语义）
+  - 远程（`attack_range > 1.55`）：箭/弹矢三角形投掷物；结算仍即时，投掷物仅演出
 
 ## 不做
 
 - 斜 45° 投影、完整导航网格、地形碰撞
+- Light2D、3D 相机震动、伤害飘字

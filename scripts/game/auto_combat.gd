@@ -22,13 +22,15 @@ static func wave_army_count(difficulty: int) -> int:
 	return clampi(WAVE_ARMY_COUNT + maxi(difficulty - 1, 0) * 2, 8, 26)
 
 
-static func process_battle(state: MatchState, delta: float, _raider_def: EntityDef) -> void:
+## 推进一帧自动战；返回本帧命中事件（供表现层震动/闪白/投掷物，不改结算时机）。
+static func process_battle(state: MatchState, delta: float, _raider_def: EntityDef) -> Array:
 	state.battle_time += delta
 	state.battle_tick = int(floor(state.battle_time / 0.35))
 	_tick_cooldowns(state, delta)
-	_resolve_attacks(state)
+	var hits := _resolve_attacks(state)
 	_resolve_moves(state, delta)
 	state.remove_dead_from_occupancy()
+	return hits
 
 
 ## 开战时一次性部署节点规模敌军；战斗中不再刷兵。
@@ -92,7 +94,8 @@ static func _tick_cooldowns(state: MatchState, delta: float) -> void:
 			entity.attack_cooldown = maxf(0.0, entity.attack_cooldown - delta)
 
 
-static func _resolve_attacks(state: MatchState) -> void:
+static func _resolve_attacks(state: MatchState) -> Array:
+	var hits: Array = []
 	var actors := state.living_entities()
 	actors.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool: return a.id < b.id)
 	for actor in actors:
@@ -111,8 +114,29 @@ static func _resolve_attacks(state: MatchState) -> void:
 			var dmg := actor.def.attack
 			if actor.def.kind == EntityDef.Kind.BATTERING_RAM and target.def.is_structure_target:
 				dmg *= 2
+			var ranged := CombatHitJuice.is_ranged_attack(reach)
 			target.take_damage(dmg)
 			actor.attack_cooldown = ATTACK_INTERVAL
+			hits.append({
+				"attacker_id": actor.id,
+				"target_id": target.id,
+				"damage": dmg,
+				"from": actor.pos,
+				"to": target.pos,
+				"ranged": ranged,
+				"projectile": _projectile_kind(actor.def.kind),
+			})
+	return hits
+
+
+static func _projectile_kind(kind: EntityDef.Kind) -> String:
+	match kind:
+		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHER, EntityDef.Kind.KEEP:
+			return "arrow"
+		EntityDef.Kind.TOWN_HALL:
+			return "bolt"
+		_:
+			return "bolt"
 
 
 static func _resolve_moves(state: MatchState, delta: float) -> void:

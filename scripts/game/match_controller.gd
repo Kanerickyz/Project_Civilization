@@ -5,6 +5,7 @@ extends Node
 
 signal state_changed
 signal battle_tick_advanced
+signal combat_hits(hits: Array)
 signal match_finished(result_text: String)
 
 var state: MatchState = MatchState.new()
@@ -29,7 +30,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _running_battle:
 		return
-	AutoCombat.process_battle(state, delta, raider_def)
+	var hits := AutoCombat.process_battle(state, delta, raider_def)
+	if not hits.is_empty():
+		combat_hits.emit(hits)
 	_ui_emit_accum += delta
 	if _ui_emit_accum >= 1.0 / 30.0:
 		_ui_emit_accum = 0.0
