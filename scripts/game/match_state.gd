@@ -39,6 +39,10 @@ var spawned_wave_mask: int = 0
 var from_run: bool = false
 var run_node_title: String = ""
 var run_is_final: bool = false
+## 最近一次经营收入（基础 + 建筑）；供 HUD 展示。
+var last_income_gold: int = 0
+var last_income_wood: int = 0
+var last_income_note: String = ""
 
 
 static func cell_center(cell: Vector2i) -> Vector2:
@@ -233,9 +237,20 @@ func population_cap() -> int:
 	return cap
 
 
+## 回合末经营收入：基础金木 + 存活经济建筑产出（食物/石材 stub 已映射到金/木）。
 func apply_economy_income() -> void:
-	gold += BASE_GOLD_INCOME + gold_building_income()
-	wood += BASE_WOOD_INCOME + wood_building_income()
+	var from_buildings_gold := gold_building_income()
+	var from_buildings_wood := wood_building_income()
+	last_income_gold = BASE_GOLD_INCOME + from_buildings_gold
+	last_income_wood = BASE_WOOD_INCOME + from_buildings_wood
+	gold += last_income_gold
+	wood += last_income_wood
+	last_income_note = "回合收入 +金%d(+建筑%d) +木%d(+建筑%d)" % [
+		last_income_gold,
+		from_buildings_gold,
+		last_income_wood,
+		from_buildings_wood,
+	]
 
 
 func can_afford(def: EntityDef) -> bool:
