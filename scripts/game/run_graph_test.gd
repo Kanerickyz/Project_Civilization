@@ -8,6 +8,7 @@ static func run_all() -> bool:
 	ok = _test_generate_reproducible() and ok
 	ok = _test_longer_chain() and ok
 	ok = _test_path_to_final() and ok
+	ok = _test_battle_rewards_differ() and ok
 	ok = _test_economy_and_age() and ok
 	ok = _test_fail_clears_progress() and ok
 	ok = _test_army_snapshot_clears_on_fail() and ok
@@ -31,7 +32,15 @@ static func _test_generate_reproducible() -> bool:
 		push_error("RunGraphTest: bad final")
 		return false
 	for i in a.nodes.size():
-		if a.nodes[i].type != b.nodes[i].type or a.nodes[i].title != b.nodes[i].title:
+		var na: RunGraph.NodeData = a.nodes[i]
+		var nb: RunGraph.NodeData = b.nodes[i]
+		if (
+			na.type != nb.type
+			or na.title != nb.title
+			or na.reward_food != nb.reward_food
+			or na.reward_gold != nb.reward_gold
+			or na.reward_wood != nb.reward_wood
+		):
 			push_error("RunGraphTest: seed not reproducible")
 			return false
 	print("RunGraphTest: generate_reproducible OK (%d nodes)" % a.nodes.size())
@@ -48,14 +57,15 @@ static func _test_longer_chain() -> bool:
 			return false
 		var types := {}
 		for node in g.nodes:
+			if node.type == RunGraph.NodeType.ECONOMY:
+				push_error("RunGraphTest: economy node should not generate seed=%d" % seed_v)
+				return false
 			types[node.type] = true
-		if not types.has(RunGraph.NodeType.ECONOMY):
-			push_error("RunGraphTest: missing economy variety seed=%d" % seed_v)
+		if not types.has(RunGraph.NodeType.OUTPOST_BATTLE):
+			push_error("RunGraphTest: missing outpost battle seed=%d" % seed_v)
 			return false
-		if not (
-			types.has(RunGraph.NodeType.OUTPOST_BATTLE) or types.has(RunGraph.NodeType.WAVE_BATTLE)
-		):
-			push_error("RunGraphTest: missing battle variety seed=%d" % seed_v)
+		if not types.has(RunGraph.NodeType.WAVE_BATTLE):
+			push_error("RunGraphTest: missing wave battle seed=%d" % seed_v)
 			return false
 	print("RunGraphTest: longer_chain OK depths=%s" % str(depths))
 	return true
@@ -81,15 +91,61 @@ static func _test_path_to_final() -> bool:
 			return false
 		var pick := next_ids[0]
 		var node := run.graph.get_node(pick)
-		if node.type == RunGraph.NodeType.ECONOMY:
-			run.apply_supply()
-			run.mark_completed(pick)
-		else:
-			run.mark_completed(pick)
+		if node == null or not node.is_battle():
+			push_error("RunGraphTest: reachable non-battle node id=%d" % pick)
+			return false
+		run.apply_node_rewards(node.reward_food, node.reward_gold, node.reward_wood)
+		run.mark_completed(pick)
 	if run.outcome != RunState.Outcome.WON:
 		push_error("RunGraphTest: did not win after completing path")
 		return false
 	print("RunGraphTest: path_to_final OK")
+	return true
+
+
+static func _test_battle_rewards_differ() -> bool:
+	var g := RunGraph.generate(42)
+	var profiles: Dictionary = {}
+	var battle_count := 0
+	for node in g.nodes:
+		if not node.is_battle():
+			continue
+		battle_count += 1
+		if not node.has_rewards():
+			push_error("RunGraphTest: battle node missing rewards id=%d" % node.id)
+			return false
+		var key := "%d/%d/%d" % [node.reward_food, node.reward_gold, node.reward_wood]
+		profiles[key] = true
+		var summary := node.reward_summary()
+		if summary.is_empty() or not summary.begins_with("+食") or not summary.contains("·木"):
+			push_error("RunGraphTest: bad reward_summary id=%d text=%s" % [node.id, summary])
+			return false
+	if battle_count < 20:
+		push_error("RunGraphTest: expected many battle nodes, got %d" % battle_count)
+		return false
+	if profiles.size() < 3:
+		push_error("RunGraphTest: rewards not differentiated enough (%d profiles)" % profiles.size())
+		return false
+	## 至少出现一种偏食 / 偏金 / 偏木（主资源明显高于另两项）。
+	var saw_food := false
+	var saw_gold := false
+	var saw_wood := false
+	for node in g.nodes:
+		if not node.is_battle():
+			continue
+		if node.reward_food >= node.reward_gold + 10 and node.reward_food >= node.reward_wood + 10:
+			saw_food = true
+		if node.reward_gold >= node.reward_food + 10 and node.reward_gold >= node.reward_wood + 10:
+			saw_gold = true
+		if node.reward_wood >= node.reward_food + 10 and node.reward_wood >= node.reward_gold + 10:
+			saw_wood = true
+	if not (saw_food and saw_gold and saw_wood):
+		push_error(
+			"RunGraphTest: missing focused rewards food=%s gold=%s wood=%s"
+			% [saw_food, saw_gold, saw_wood]
+		)
+		return false
+	print("RunGraphTest: battle_rewards_differ OK profiles=%d" % profiles.size())
 	return true
 
 

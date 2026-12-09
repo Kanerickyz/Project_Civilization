@@ -53,7 +53,7 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "选择相邻节点推进"
+text = "选择相邻战斗节点；按钮显示通关收益"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -69,50 +69,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(360, 480)
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="EconomyPanel" type="VBoxContainer" parent="RootVBox"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EconomyHint" type="Label" parent="RootVBox/EconomyPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "经营结算"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="EconomyDropZone" type="Panel" parent="RootVBox/EconomyPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-
-[node name="DropHint" type="Label" parent="RootVBox/EconomyPanel/EconomyDropZone"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_font_sizes/font_size = 13
-text = "拖到此处领取补给 / 升时代"
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 3
-
-[node name="SupplyButton" type="Button" parent="RootVBox/EconomyPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-text = "领取补给（可拖入上方）"
-
-[node name="AgeUpButton" type="Button" parent="RootVBox/EconomyPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-text = "升至封建时代（可拖入上方）"
 
 [node name="FooterRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2

@@ -13,9 +13,6 @@ const START_WOOD := 120
 ## 升时代只耗黄金。
 const AGE_UP_GOLD := 60
 const AGE_UP_WOOD := 0
-const SUPPLY_FOOD := 40
-const SUPPLY_GOLD := 25
-const SUPPLY_WOOD := 30
 
 
 var seed_value: int = 0
@@ -93,10 +90,10 @@ func try_age_up() -> bool:
 	return true
 
 
-func apply_supply() -> void:
-	food += SUPPLY_FOOD
-	gold += SUPPLY_GOLD
-	wood += SUPPLY_WOOD
+func apply_node_rewards(reward_food: int, reward_gold: int, reward_wood: int) -> void:
+	food += maxi(reward_food, 0)
+	gold += maxi(reward_gold, 0)
+	wood += maxi(reward_wood, 0)
 
 
 func is_completed(id: int) -> bool:

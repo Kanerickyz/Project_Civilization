@@ -1,10 +1,11 @@
 class_name RunGraph
 extends RefCounted
-## 一局远征的随机节点图（可复现种子）；加长深度、更多节点。
+## 一局远征的随机节点图（可复现种子）；全部战斗节点，通关奖励差异化。
 
 
 enum NodeType {
 	START = 0,
+	## 保留枚举位：旧经营节点已废弃，生成器不再产出。
 	ECONOMY = 1,
 	OUTPOST_BATTLE = 2,
 	WAVE_BATTLE = 3,
@@ -21,6 +22,10 @@ class NodeData:
 	var outpost_count: int = 1
 	## 相对起点深度的难度档（col 越大越难）。
 	var difficulty: int = 0
+	## 通关节点发放的三资源奖励（选路时可见）。
+	var reward_food: int = 0
+	var reward_gold: int = 0
+	var reward_wood: int = 0
 	var edges: Array[int] = []
 
 	func type_label() -> String:
@@ -43,6 +48,15 @@ class NodeData:
 			or type == RunGraph.NodeType.WAVE_BATTLE
 			or type == RunGraph.NodeType.FINAL
 		)
+
+	func reward_summary() -> String:
+		if reward_food <= 0 and reward_gold <= 0 and reward_wood <= 0:
+			return ""
+		## 紧凑写法，避免竖屏节点按钮裁切。
+		return "+食%d·金%d·木%d" % [reward_food, reward_gold, reward_wood]
+
+	func has_rewards() -> bool:
+		return reward_food > 0 or reward_gold > 0 or reward_wood > 0
 
 
 var seed_value: int = 0
@@ -135,6 +149,7 @@ static func generate(p_seed: int) -> RunGraph:
 			var node := _make_node(next_id, type, title, col, row, outposts)
 			## 难度档归一到约 0..8，与 PC-133 曲线同量级，避免加长后中段就顶满敌军上限。
 			node.difficulty = int(round(float(col) * 8.0 / float(maxi(last_col, 1))))
+			_assign_rewards(node, rng)
 			next_id += 1
 			layer.append(node)
 			graph.nodes.append(node)
@@ -171,7 +186,6 @@ static func generate(p_seed: int) -> RunGraph:
 
 
 static func _ensure_type_variety(layers: Array, rng: RandomNumberGenerator) -> void:
-	var has_economy := false
 	var has_outpost := false
 	var has_wave := false
 	var candidates: Array[NodeData] = []
@@ -180,20 +194,16 @@ static func _ensure_type_variety(layers: Array, rng: RandomNumberGenerator) -> v
 			var n: NodeData = node
 			candidates.append(n)
 			match n.type:
-				NodeType.ECONOMY:
-					has_economy = true
 				NodeType.OUTPOST_BATTLE:
 					has_outpost = true
 				NodeType.WAVE_BATTLE:
 					has_wave = true
 	if candidates.is_empty():
 		return
-	if not has_economy:
-		_retag_node(candidates[rng.randi_range(0, candidates.size() - 1)], NodeType.ECONOMY, rng)
 	if not has_outpost:
-		_retag_node(_pick_retag_target(candidates, NodeType.ECONOMY), NodeType.OUTPOST_BATTLE, rng)
+		_retag_node(candidates[rng.randi_range(0, candidates.size() - 1)], NodeType.OUTPOST_BATTLE, rng)
 	if not has_wave:
-		_retag_node(_pick_retag_target(candidates, NodeType.ECONOMY), NodeType.WAVE_BATTLE, rng)
+		_retag_node(_pick_retag_target(candidates, NodeType.OUTPOST_BATTLE), NodeType.WAVE_BATTLE, rng)
 
 
 static func _pick_retag_target(candidates: Array[NodeData], prefer_keep: int) -> NodeData:
@@ -206,7 +216,9 @@ static func _pick_retag_target(candidates: Array[NodeData], prefer_keep: int) ->
 static func _retag_node(node: NodeData, type: int, rng: RandomNumberGenerator) -> void:
 	node.type = type
 	node.title = _title_for(type, rng)
-	node.outpost_count = _outposts_for(type, rng)
+	## last_col 默认按加长图深度，避免翻倍后中后段 twin 概率偏弱。
+	node.outpost_count = _outposts_for(type, rng, node.col, 17)
+	_assign_rewards(node, rng)
 
 
 static func _add_edge(from_node: NodeData, to_id: int) -> void:
@@ -227,33 +239,24 @@ static func _row_for_slot(slot: int, width: int) -> int:
 static func _pick_layer_type(
 	rng: RandomNumberGenerator, col: int, slot: int, width: int, last_col: int
 ) -> int:
-	## 靠后层偏战斗；中段保留经营喘息（阈值按 last_col 缩放，适配加长图）。
+	## 全部战斗：据点 / 波次；阈值按 last_col 缩放，适配加长图。
 	var roll := rng.randf()
 	if col == 1:
 		if slot == 0:
-			return NodeType.ECONOMY if roll < 0.6 else NodeType.WAVE_BATTLE
+			return NodeType.WAVE_BATTLE if roll < 0.55 else NodeType.OUTPOST_BATTLE
 		if slot == width - 1:
-			return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.ECONOMY
+			return NodeType.OUTPOST_BATTLE if roll < 0.6 else NodeType.WAVE_BATTLE
 		return _pick_branch_type(rng)
-	## 倒数第二层几乎全战斗。
+	## 倒数第二层仍混合两种战斗。
 	if col >= last_col - 1:
 		return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.WAVE_BATTLE
-	## 后段（约深度 55% 之后）偏战斗。
 	var late_cut := maxi(int(round(float(last_col) * 5.0 / 9.0)), 5)
 	var mid_lo := maxi(int(round(float(last_col) * 3.0 / 9.0)), 3)
 	var mid_hi := maxi(int(round(float(last_col) * 4.0 / 9.0)), 4)
 	if col >= late_cut:
-		if roll < 0.18:
-			return NodeType.ECONOMY
-		if roll < 0.58:
-			return NodeType.OUTPOST_BATTLE
-		return NodeType.WAVE_BATTLE
+		return NodeType.OUTPOST_BATTLE if roll < 0.5 else NodeType.WAVE_BATTLE
 	if col >= mid_lo and col <= mid_hi:
-		if roll < 0.3:
-			return NodeType.ECONOMY
-		if roll < 0.65:
-			return NodeType.OUTPOST_BATTLE
-		return NodeType.WAVE_BATTLE
+		return NodeType.OUTPOST_BATTLE if roll < 0.48 else NodeType.WAVE_BATTLE
 	return _pick_branch_type(rng)
 
 
@@ -271,12 +274,7 @@ static func _make_node(
 
 
 static func _pick_branch_type(rng: RandomNumberGenerator) -> int:
-	var roll := rng.randf()
-	if roll < 0.34:
-		return NodeType.ECONOMY
-	if roll < 0.67:
-		return NodeType.OUTPOST_BATTLE
-	return NodeType.WAVE_BATTLE
+	return NodeType.OUTPOST_BATTLE if rng.randf() < 0.5 else NodeType.WAVE_BATTLE
 
 
 static func _outposts_for(
@@ -298,9 +296,6 @@ static func _outposts_for(
 
 static func _title_for(type: int, rng: RandomNumberGenerator) -> String:
 	match type:
-		NodeType.ECONOMY:
-			var eco := ["补给营地", "市集", "伐木场", "商队歇脚", "粮仓"]
-			return eco[rng.randi_range(0, eco.size() - 1)]
 		NodeType.OUTPOST_BATTLE:
 			var outp := ["前哨袭扰", "边境据点", "河湾堡垒", "山口哨站", "废墟争夺"]
 			return outp[rng.randi_range(0, outp.size() - 1)]
@@ -311,3 +306,42 @@ static func _title_for(type: int, rng: RandomNumberGenerator) -> String:
 			return "要塞终局"
 		_:
 			return "节点"
+
+
+## 按节点类型与深度生成差异化食/金/木奖励；同种子可复现。
+static func _assign_rewards(node: NodeData, rng: RandomNumberGenerator) -> void:
+	if node.type == NodeType.START:
+		node.reward_food = 0
+		node.reward_gold = 0
+		node.reward_wood = 0
+		return
+	## 用归一难度档（约 0..8）加成，避免加长图后深度直接放大奖励。
+	var depth_bonus := maxi(node.difficulty, 0) * 3
+	## 0=食重 1=金重 2=木重 3=均衡；终局偏均衡且更高。
+	var focus := 3 if node.type == NodeType.FINAL else rng.randi_range(0, 3)
+	## 战斗类型略偏：据点偏金木、波次偏食木，保证图上可见差异。
+	if node.type == NodeType.OUTPOST_BATTLE and focus == 0 and rng.randf() < 0.45:
+		focus = 1
+	if node.type == NodeType.WAVE_BATTLE and focus == 1 and rng.randf() < 0.45:
+		focus = 0
+	var base := 18 + depth_bonus
+	if node.type == NodeType.FINAL:
+		base += 20
+	match focus:
+		0:
+			node.reward_food = base + rng.randi_range(16, 28)
+			node.reward_gold = rng.randi_range(4, 12)
+			node.reward_wood = rng.randi_range(4, 12)
+		1:
+			node.reward_food = rng.randi_range(4, 12)
+			node.reward_gold = base + rng.randi_range(16, 28)
+			node.reward_wood = rng.randi_range(4, 12)
+		2:
+			node.reward_food = rng.randi_range(4, 12)
+			node.reward_gold = rng.randi_range(4, 12)
+			node.reward_wood = base + rng.randi_range(16, 28)
+		_:
+			var share := base + rng.randi_range(6, 14)
+			node.reward_food = share
+			node.reward_gold = share
+			node.reward_wood = share
