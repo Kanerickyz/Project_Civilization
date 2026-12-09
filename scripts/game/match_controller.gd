@@ -139,14 +139,18 @@ func try_age_up() -> bool:
 	return true
 
 
-## 军事建筑落成后，在邻格自动展开绑定小队（有限兵力，战后随建筑一起进快照）。
+## 军事建筑落成后，在建筑旁连续坐标展开绑定小队（不占格）。
 func _spawn_building_squad(origin: Vector2i, squad: Array[EntityDef.Kind]) -> void:
-	for unit_kind in squad:
-		var unit_def := def_for_kind(unit_kind)
-		var cell := _find_free_player_cell(origin)
-		if cell.x < 0:
-			break
-		state.spawn(unit_def, MatchState.Faction.PLAYER, cell)
+	var origin_pos := MatchState.cell_center(origin)
+	var n := squad.size()
+	for i in n:
+		var unit_def := def_for_kind(squad[i])
+		var angle := (float(i) + 0.25) * TAU / float(maxi(n, 1))
+		var ring := 0.58 + float(int(i / 6)) * 0.32
+		var offset := Vector2(cos(angle) * ring, 0.42 + absf(sin(angle)) * ring * 0.55)
+		offset.x = clampf(offset.x, -1.1, 1.1)
+		var spawn_pos := state.clamp_world_pos(origin_pos + offset)
+		state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
 
 
 func begin_deploy_from_economy() -> void:
@@ -233,21 +237,32 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 	_preserve_run_meta_and_reset_board()
 	var has_hall := false
 	var pop := 0
+	var unit_i := 0
 	for entry in snapshot:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var kind := int(entry.get("kind", -1)) as EntityDef.Kind
 		var cell := Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_y", 0)))
-		if kind == EntityDef.Kind.TOWN_HALL:
-			cell = Vector2i(2, 0)
-		elif not state.is_player_half(cell) or state.occupancy.has(cell):
-			cell = _find_free_player_cell(cell)
-		if cell.x < 0:
-			continue
 		var def := def_for_kind(kind)
 		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
 			continue
-		var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
+		var spawned: BoardEntity = null
+		if MatchState.claims_cell(def):
+			if kind == EntityDef.Kind.TOWN_HALL:
+				cell = Vector2i(2, 0)
+			elif not state.is_player_half(cell) or state.occupancy.has(cell):
+				cell = _find_free_player_cell(cell)
+			if cell.x < 0:
+				continue
+			spawned = state.spawn(def, MatchState.Faction.PLAYER, cell)
+		else:
+			cell.x = clampi(cell.x, 0, MatchState.COLS - 1)
+			cell.y = clampi(cell.y, 0, MatchState.PLAYER_MAX_ROW)
+			var angle := float(unit_i) * 0.9
+			unit_i += 1
+			var jitter := Vector2(cos(angle), sin(angle)) * 0.28
+			var spawn_pos := state.clamp_world_pos(MatchState.cell_center(cell) + jitter)
+			spawned = state.spawn_at_pos(def, MatchState.Faction.PLAYER, spawn_pos)
 		if spawned == null:
 			continue
 		var hp := int(entry.get("hp", def.max_hp))

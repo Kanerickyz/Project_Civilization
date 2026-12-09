@@ -11,7 +11,63 @@ static func run_all() -> bool:
 	ok = _test_town_hall_attacks() and ok
 	ok = _test_army_snapshot_export() and ok
 	ok = _test_economy_building_income() and ok
+	ok = _test_units_do_not_occupy_cells() and ok
+	ok = _test_enemy_army_size_reduced() and ok
 	return ok
+
+
+static func _test_units_do_not_occupy_cells() -> bool:
+	var state := MatchState.new()
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var spear := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	if spear == null:
+		push_error("MatchGoalTest: spearman spawn failed")
+		return false
+	if state.occupancy.has(Vector2i(1, 1)):
+		push_error("MatchGoalTest: mobile unit must not claim cell occupancy")
+		return false
+	var mine := state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	if mine == null:
+		push_error("MatchGoalTest: building should place on cell occupied only by unit presence")
+		return false
+	if int(state.occupancy[Vector2i(1, 1)]) != mine.id:
+		push_error("MatchGoalTest: occupancy should point at building, not unit")
+		return false
+	state.snap_mobile_units_to_grid()
+	if state.occupancy.has(Vector2i(1, 1)) and int(state.occupancy[Vector2i(1, 1)]) == spear.id:
+		push_error("MatchGoalTest: snap must not let unit steal building cell")
+		return false
+	for cell in state.occupancy.keys():
+		var ent := state.get_entity(int(state.occupancy[cell]))
+		if ent != null and not MatchState.claims_cell(ent.def):
+			push_error("MatchGoalTest: occupancy leaked a non-building id=%d" % ent.id)
+			return false
+	print("MatchGoalTest: units_do_not_occupy_cells OK")
+	return true
+
+
+static func _test_enemy_army_size_reduced() -> bool:
+	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST > 4:
+		push_error(
+			"MatchGoalTest: outpost raiders too high (%d)" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
+		)
+		return false
+	if AutoCombat.WAVE_ARMY_COUNT > 8:
+		push_error("MatchGoalTest: wave army too high (%d)" % AutoCombat.WAVE_ARMY_COUNT)
+		return false
+	var state := MatchState.new()
+	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
+	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(3, 7))
+	AutoCombat.spawn_enemy_army(state, ContentCatalog.raider())
+	var raiders := state.count_living_raiders()
+	var expect := AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST * 2
+	if raiders != expect:
+		push_error("MatchGoalTest: expected %d raiders got %d" % [expect, raiders])
+		return false
+	print("MatchGoalTest: enemy_army_size_reduced OK (%d)" % raiders)
+	return true
 
 
 static func _test_economy_building_income() -> bool:
