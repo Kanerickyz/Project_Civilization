@@ -5,6 +5,8 @@ extends Control
 
 @onready var _board: FlatBoardView = %FlatBoardView
 @onready var _phase_label: Label = %PhaseLabel
+@onready var _food_icon: TextureRect = %FoodIcon
+@onready var _food_label: Label = %FoodLabel
 @onready var _gold_icon: TextureRect = %GoldIcon
 @onready var _gold_label: Label = %GoldLabel
 @onready var _wood_icon: TextureRect = %WoodIcon
@@ -34,6 +36,7 @@ func _ready() -> void:
 	UiTheme.apply(self)
 	UiTheme.style_background(_background)
 	UiTheme.style_label(_phase_label)
+	UiTheme.style_label(_food_label)
 	UiTheme.style_label(_gold_label)
 	UiTheme.style_label(_wood_label)
 	UiTheme.style_label(_pop_label, true)
@@ -93,6 +96,8 @@ func _button_label_for(kind: EntityDef.Kind, def: EntityDef, age: int) -> String
 	if not squad.is_empty():
 		return "%s·队" % def.display_name
 	var yield_bits: PackedStringArray = []
+	if def.food_income > 0:
+		yield_bits.append("食%d" % def.food_income)
 	if def.gold_income > 0:
 		yield_bits.append("金%d" % def.gold_income)
 	if def.wood_income > 0:
@@ -110,6 +115,7 @@ func _bind_build(button: Button, kind: EntityDef.Kind) -> void:
 
 
 func _apply_icons() -> void:
+	_food_icon.texture = IconCatalog.texture(IconCatalog.FOOD)
 	_gold_icon.texture = IconCatalog.texture(IconCatalog.GOLD)
 	_wood_icon.texture = IconCatalog.texture(IconCatalog.WOOD)
 	for kind in _building_buttons.keys():
@@ -196,28 +202,30 @@ func _refresh() -> void:
 	_phase_label.text = "%s · 第 %d 回合 · %s · %s" % [
 		title, st.round_index, _match.phase_label(), st.age_label()
 	]
+	_food_label.text = str(st.food)
 	_gold_label.text = str(st.gold)
 	_wood_label.text = str(st.wood)
 	_pop_label.text = "人口 %d/%d" % [st.population, st.population_cap()]
 	var selected := _match.def_for_kind(_match.selected_kind)
 	var squad_txt := ContentCatalog.squad_summary(_match.selected_kind, st.age)
 	var income_txt := ContentCatalog.income_summary(selected)
+	var squad_food := ContentCatalog.squad_food_cost(_match.selected_kind, st.age)
+	var cost_txt := _cost_text(selected, squad_food)
 	if squad_txt.is_empty():
 		if income_txt.is_empty():
-			_hint_label.text = "%s · 选中：%s（金%d 木%d）· 拖到棋盘建造" % [
-				_match.goal_hint(), selected.display_name, selected.gold_cost, selected.wood_cost
+			_hint_label.text = "%s · 选中：%s（%s）· 拖到棋盘建造" % [
+				_match.goal_hint(), selected.display_name, cost_txt
 			]
 		else:
-			_hint_label.text = "%s · 选中：%s（金%d 木%d）· 回合末 %s" % [
+			_hint_label.text = "%s · 选中：%s（%s）· 回合末 %s" % [
 				_match.goal_hint(),
 				selected.display_name,
-				selected.gold_cost,
-				selected.wood_cost,
+				cost_txt,
 				income_txt,
 			]
 	else:
-		_hint_label.text = "%s · 选中：%s（金%d 木%d）· %s（自动展开）" % [
-			_match.goal_hint(), selected.display_name, selected.gold_cost, selected.wood_cost, squad_txt
+		_hint_label.text = "%s · 选中：%s（%s）· %s（自动展开）" % [
+			_match.goal_hint(), selected.display_name, cost_txt, squad_txt
 		]
 	if st.phase == MatchState.Phase.BATTLE:
 		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
@@ -234,7 +242,7 @@ func _refresh() -> void:
 		var def := ContentCatalog.def_for_kind(kind)
 		btn.text = _button_label_for(kind, def, st.age)
 	_btn_age.disabled = not buildable or not st.can_age_up()
-	_btn_age.text = "升时代(%d/%d)" % [MatchState.AGE_UP_GOLD, MatchState.AGE_UP_WOOD]
+	_btn_age.text = "升时代(金%d)" % MatchState.AGE_UP_GOLD
 	_btn_deploy.disabled = st.phase != MatchState.Phase.ECONOMY
 	_btn_battle.disabled = st.phase != MatchState.Phase.DEPLOY and st.phase != MatchState.Phase.ECONOMY
 	var can_continue := (
@@ -252,6 +260,20 @@ func _refresh() -> void:
 		_btn_return.text = "回节点图"
 	if lost and st.from_run:
 		_btn_restart.text = "整局重开"
+
+
+func _cost_text(def: EntityDef, squad_food: int = 0) -> String:
+	var bits: PackedStringArray = []
+	var food_need := def.food_cost + maxi(squad_food, 0)
+	if food_need > 0:
+		bits.append("食%d" % food_need)
+	if def.gold_cost > 0:
+		bits.append("金%d" % def.gold_cost)
+	if def.wood_cost > 0:
+		bits.append("木%d" % def.wood_cost)
+	if bits.is_empty():
+		return "免费"
+	return " ".join(bits)
 
 
 func _on_cell_pressed(cell: Vector2i) -> void:

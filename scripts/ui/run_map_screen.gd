@@ -134,9 +134,12 @@ func _rebuild_graph() -> void:
 		btn.custom_minimum_size = Vector2(btn_w, btn_h)
 		btn.size = Vector2(btn_w, btn_h)
 		btn.position = _node_pos(node, layout)
-		btn.text = "%s\n%s" % [node.type_label(), node.title]
+		if node.is_battle() and node.difficulty > 0:
+			btn.text = "%s·难%d\n%s" % [node.type_label(), node.difficulty, node.title]
+		else:
+			btn.text = "%s\n%s" % [node.type_label(), node.title]
 		btn.clip_text = true
-		btn.add_theme_font_size_override("font_size", 12)
+		btn.add_theme_font_size_override("font_size", 11)
 		UiTheme.apply_to_node(btn)
 		UiTheme.style_button(btn, UiTheme.Role.TERTIARY, btn_h)
 		btn.pressed.connect(_on_node_pressed.bind(node.id))
@@ -166,8 +169,8 @@ func _refresh() -> void:
 	if run == null:
 		return
 	_title_label.text = "%s远征" % RunState.CIVILIZATION_NAME
-	_resource_label.text = "金 %d · 木 %d · %s · 种子 %d" % [
-		run.gold, run.wood, run.age_label(), run.seed_value
+	_resource_label.text = "食 %d · 金 %d · 木 %d · %s · 种子 %d" % [
+		run.food, run.gold, run.wood, run.age_label(), run.seed_value
 	]
 	if run.outcome == RunState.Outcome.WON:
 		_status_label.text = run.status_text if not run.status_text.is_empty() else "远征胜利"
@@ -196,8 +199,11 @@ func _refresh() -> void:
 	_btn_restart.visible = run.outcome != RunState.Outcome.ONGOING
 	if _economy_panel.visible:
 		_btn_age.disabled = not run.can_age_up()
-		_economy_hint.text = "补给 +%d金 +%d木；升时代 金%d 木%d（可拖入投放区）" % [
-			RunState.SUPPLY_GOLD, RunState.SUPPLY_WOOD, RunState.AGE_UP_GOLD, RunState.AGE_UP_WOOD
+		_economy_hint.text = "补给 +%d食 +%d金 +%d木；升时代 金%d（可拖入投放区）" % [
+			RunState.SUPPLY_FOOD,
+			RunState.SUPPLY_GOLD,
+			RunState.SUPPLY_WOOD,
+			RunState.AGE_UP_GOLD,
 		]
 
 

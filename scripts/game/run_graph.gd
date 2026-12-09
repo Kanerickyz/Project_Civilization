@@ -19,6 +19,8 @@ class NodeData:
 	var col: int = 0
 	var row: int = 0
 	var outpost_count: int = 1
+	## 相对起点深度的难度档（col 越大越难）。
+	var difficulty: int = 0
 	var edges: Array[int] = []
 
 	func type_label() -> String:
@@ -84,17 +86,22 @@ static func generate(p_seed: int) -> RunGraph:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed as int
 
-	## 深度 0..5：起点 → 四层分支 → 终局（约 10～12 节点）。
-	var layer_widths: Array[int] = [1, 3, 2, 3, 2, 1]
-	if rng.randf() < 0.45:
-		layer_widths[1] = 2
-	if rng.randf() < 0.5:
-		layer_widths[2] = 3
+	## 深度 0..8：起点 → 七层分支 → 终局（约 16～20 节点，显著加长一局）。
+	var layer_widths: Array[int] = [1, 2, 3, 2, 3, 2, 3, 2, 1]
 	if rng.randf() < 0.4:
-		layer_widths[3] = 2
+		layer_widths[1] = 3
+	if rng.randf() < 0.45:
+		layer_widths[2] = 2
+	if rng.randf() < 0.4:
+		layer_widths[3] = 3
+	if rng.randf() < 0.35:
+		layer_widths[5] = 3
+	if rng.randf() < 0.4:
+		layer_widths[6] = 2
 
 	var layers: Array = [] # Array[Array[NodeData]]
 	var next_id := 0
+	var last_col := layer_widths.size() - 1
 	for col in layer_widths.size():
 		var width: int = layer_widths[col]
 		var layer: Array[NodeData] = []
@@ -104,16 +111,17 @@ static func generate(p_seed: int) -> RunGraph:
 			var outposts := 0
 			if col == 0:
 				type = NodeType.START
-			elif col == layer_widths.size() - 1:
+			elif col == last_col:
 				type = NodeType.FINAL
 				outposts = 2
 			else:
-				type = _pick_layer_type(rng, col, i, width)
-				outposts = _outposts_for(type, rng)
+				type = _pick_layer_type(rng, col, i, width, last_col)
+				outposts = _outposts_for(type, rng, col)
 			var title := "营地" if type == NodeType.START else _title_for(type, rng)
 			if type == NodeType.FINAL:
 				title = "要塞终局"
 			var node := _make_node(next_id, type, title, col, row, outposts)
+			node.difficulty = col
 			next_id += 1
 			layer.append(node)
 			graph.nodes.append(node)
@@ -203,21 +211,31 @@ static func _row_for_slot(slot: int, width: int) -> int:
 	return slot
 
 
-static func _pick_layer_type(rng: RandomNumberGenerator, col: int, slot: int, width: int) -> int:
-	## 靠后层偏战斗；保证每层至少一种类型变化。
+static func _pick_layer_type(
+	rng: RandomNumberGenerator, col: int, slot: int, width: int, last_col: int
+) -> int:
+	## 靠后层偏战斗；中段保留经营喘息。
 	var roll := rng.randf()
 	if col == 1:
 		if slot == 0:
-			return NodeType.ECONOMY if roll < 0.55 else NodeType.WAVE_BATTLE
+			return NodeType.ECONOMY if roll < 0.6 else NodeType.WAVE_BATTLE
 		if slot == width - 1:
-			return NodeType.OUTPOST_BATTLE if roll < 0.6 else NodeType.ECONOMY
+			return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.ECONOMY
 		return _pick_branch_type(rng)
-	if col >= 4:
+	## 倒数第二层几乎全战斗。
+	if col >= last_col - 1:
 		return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.WAVE_BATTLE
-	if col == 3:
-		if roll < 0.28:
+	## 后段（col>=5）偏战斗。
+	if col >= 5:
+		if roll < 0.18:
 			return NodeType.ECONOMY
-		if roll < 0.64:
+		if roll < 0.58:
+			return NodeType.OUTPOST_BATTLE
+		return NodeType.WAVE_BATTLE
+	if col == 3 or col == 4:
+		if roll < 0.3:
+			return NodeType.ECONOMY
+		if roll < 0.65:
 			return NodeType.OUTPOST_BATTLE
 		return NodeType.WAVE_BATTLE
 	return _pick_branch_type(rng)
@@ -233,6 +251,7 @@ static func _make_node(
 	node.col = col
 	node.row = row
 	node.outpost_count = outpost_count
+	node.difficulty = col
 	return node
 
 
@@ -245,10 +264,12 @@ static func _pick_branch_type(rng: RandomNumberGenerator) -> int:
 	return NodeType.WAVE_BATTLE
 
 
-static func _outposts_for(type: int, rng: RandomNumberGenerator = null) -> int:
+static func _outposts_for(type: int, rng: RandomNumberGenerator = null, col: int = 1) -> int:
 	match type:
 		NodeType.OUTPOST_BATTLE:
-			if rng != null and rng.randf() < 0.35:
+			## 中后期更常出现双据点。
+			var twin_chance := 0.25 + float(col) * 0.06
+			if rng != null and rng.randf() < twin_chance:
 				return 2
 			return 1
 		NodeType.FINAL:

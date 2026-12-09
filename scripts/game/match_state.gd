@@ -12,23 +12,28 @@ const COLS := 5
 const ROWS := 8
 const PLAYER_MAX_ROW := 3
 const POPULATION_CAP := 16
-const BASE_GOLD_INCOME := 30
+const BASE_FOOD_INCOME := 20
+const BASE_GOLD_INCOME := 15
 const BASE_WOOD_INCOME := 15
 ## 自动战最长秒数（连续移动 · 大军对冲）。
 const BATTLE_TIME_LIMIT := 40.0
 const UNIT_RADIUS := 0.22
-const AGE_UP_GOLD := 50
-const AGE_UP_WOOD := 30
+## 升时代只耗黄金。
+const AGE_UP_GOLD := 60
+const AGE_UP_WOOD := 0
 
 
 var phase: Phase = Phase.ECONOMY
 var round_index: int = 1
-var gold: int = 160
-var wood: int = 60
+var food: int = 100
+var gold: int = 80
+var wood: int = 120
 var population: int = 0
 var age: int = Age.DARK
 var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
 var outpost_count: int = 2
+## 节点深度难度（0=起点邻接，越大敌军越多）。
+var difficulty: int = 0
 var battle_time: float = 0.0
 var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
 var result_text: String = ""
@@ -40,6 +45,7 @@ var from_run: bool = false
 var run_node_title: String = ""
 var run_is_final: bool = false
 ## 最近一次经营收入（基础 + 建筑）；供 HUD 展示。
+var last_income_food: int = 0
 var last_income_gold: int = 0
 var last_income_wood: int = 0
 var last_income_note: String = ""
@@ -202,6 +208,13 @@ func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) ->
 	return n
 
 
+func food_building_income() -> int:
+	var income := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		income += entity.def.food_income
+	return income
+
+
 func gold_building_income() -> int:
 	var income := 0
 	for entity in living_of_faction(Faction.PLAYER):
@@ -228,15 +241,20 @@ func population_cap() -> int:
 	return cap
 
 
-## 回合末经营收入：基础金木 + 存活经济建筑产出（食物/石材 stub 已映射到金/木）。
+## 回合末经营收入：基础食/金/木 + 存活经济建筑产出。
 func apply_economy_income() -> void:
+	var from_buildings_food := food_building_income()
 	var from_buildings_gold := gold_building_income()
 	var from_buildings_wood := wood_building_income()
+	last_income_food = BASE_FOOD_INCOME + from_buildings_food
 	last_income_gold = BASE_GOLD_INCOME + from_buildings_gold
 	last_income_wood = BASE_WOOD_INCOME + from_buildings_wood
+	food += last_income_food
 	gold += last_income_gold
 	wood += last_income_wood
-	last_income_note = "回合收入 +金%d(+建筑%d) +木%d(+建筑%d)" % [
+	last_income_note = "回合收入 +食%d(+建筑%d) +金%d(+建筑%d) +木%d(+建筑%d)" % [
+		last_income_food,
+		from_buildings_food,
 		last_income_gold,
 		from_buildings_gold,
 		last_income_wood,
@@ -296,8 +314,12 @@ func prepare_new_turn_buildings() -> Array[BoardEntity]:
 	return military
 
 
-func can_afford(def: EntityDef) -> bool:
-	return gold >= def.gold_cost and wood >= def.wood_cost
+func can_afford(def: EntityDef, extra_food: int = 0) -> bool:
+	return (
+		gold >= def.gold_cost
+		and wood >= def.wood_cost
+		and food >= def.food_cost + maxi(extra_food, 0)
+	)
 
 
 func can_build_kind(kind: EntityDef.Kind) -> bool:
@@ -323,22 +345,21 @@ func age_label() -> String:
 
 
 func can_age_up() -> bool:
-	return age < Age.FEUDAL and gold >= AGE_UP_GOLD and wood >= AGE_UP_WOOD
+	return age < Age.FEUDAL and gold >= AGE_UP_GOLD
 
 
 func try_age_up() -> bool:
 	if not can_age_up():
 		return false
 	gold -= AGE_UP_GOLD
-	wood -= AGE_UP_WOOD
 	age = Age.FEUDAL
 	return true
 
 
-func try_spend(def: EntityDef, extra_population: int = 0) -> bool:
+func try_spend(def: EntityDef, extra_population: int = 0, extra_food: int = 0) -> bool:
 	if not can_build_kind(def.kind):
 		return false
-	if not can_afford(def):
+	if not can_afford(def, extra_food):
 		return false
 	var need_pop := def.population_cost + maxi(extra_population, 0)
 	## 房屋等先按放置后的人口上限估算（bonus 在 spawn 后生效）。
@@ -347,12 +368,14 @@ func try_spend(def: EntityDef, extra_population: int = 0) -> bool:
 		return false
 	gold -= def.gold_cost
 	wood -= def.wood_cost
+	food -= def.food_cost + maxi(extra_food, 0)
 	return true
 
 
-func refund_spend(def: EntityDef) -> void:
+func refund_spend(def: EntityDef, extra_food: int = 0) -> void:
 	gold += def.gold_cost
 	wood += def.wood_cost
+	food += def.food_cost + maxi(extra_food, 0)
 
 
 func count_living_raiders() -> int:

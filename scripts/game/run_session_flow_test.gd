@@ -74,8 +74,8 @@ static func _test_win_writes_back() -> bool:
 		push_error("RunSessionFlowTest: no reachable battle for win test")
 		return false
 	session.enter_battle_node(battle_id)
-	session.complete_pending_battle(true, 95, 55, RunState.Age.FEUDAL, "")
-	if run.gold != 95 or run.wood != 55 or run.age != RunState.Age.FEUDAL:
+	session.complete_pending_battle(true, 70, 95, 55, RunState.Age.FEUDAL, "")
+	if run.food != 70 or run.gold != 95 or run.wood != 55 or run.age != RunState.Age.FEUDAL:
 		push_error("RunSessionFlowTest: resources/age not written back")
 		return false
 	if not run.is_completed(battle_id):
@@ -118,7 +118,7 @@ static func _test_lose_fails_run() -> bool:
 			if not run.is_completed(n.id) and n.id != battle_id:
 				run.mark_completed(n.id)
 	session.enter_battle_node(battle_id)
-	session.complete_pending_battle(false, 10, 5, RunState.Age.DARK, "失败：主城被毁")
+	session.complete_pending_battle(false, 10, 10, 5, RunState.Age.DARK, "失败：主城被毁")
 	if run.outcome != RunState.Outcome.LOST:
 		push_error("RunSessionFlowTest: lose did not fail run")
 		return false
@@ -152,7 +152,7 @@ static func _test_army_persists_across_nodes() -> bool:
 		{"kind": int(EntityDef.Kind.TOWN_HALL), "cell_x": 2, "cell_y": 0, "hp": 17},
 		{"kind": int(EntityDef.Kind.GOLD_MINE), "cell_x": 3, "cell_y": 1, "hp": 9},
 	]
-	session.complete_pending_battle(true, 88, 44, RunState.Age.DARK, "", army)
+	session.complete_pending_battle(true, 88, 88, 44, RunState.Age.DARK, "", army)
 	if not run.has_army_snapshot() or run.army_snapshot.size() != 2:
 		push_error("RunSessionFlowTest: army not stored after win")
 		return false

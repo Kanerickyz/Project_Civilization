@@ -59,9 +59,11 @@ func take_pending_battle_config() -> Dictionary:
 		"goal": goal,
 		"outpost_count": node.outpost_count,
 		"title": node.title,
+		"food": active.food,
 		"gold": active.gold,
 		"wood": active.wood,
 		"age": active.age,
+		"difficulty": node.difficulty,
 		"is_final": node.type == RunGraph.NodeType.FINAL,
 		"army_snapshot": active.army_snapshot.duplicate(true),
 	}
@@ -69,6 +71,7 @@ func take_pending_battle_config() -> Dictionary:
 
 func complete_pending_battle(
 	won: bool,
+	match_food: int,
 	match_gold: int,
 	match_wood: int,
 	match_age: int,
@@ -79,7 +82,7 @@ func complete_pending_battle(
 		return
 	var node_id := pending_node_id
 	pending_node_id = -1
-	active.sync_resources_from_match(match_gold, match_wood, match_age)
+	active.sync_resources_from_match(match_food, match_gold, match_wood, match_age)
 	if won:
 		active.set_army_snapshot(army_snapshot)
 		if node_id >= 0:
