@@ -149,13 +149,21 @@ static func _test_army_persists_across_nodes() -> bool:
 		return false
 	session.enter_battle_node(battle_id)
 	var army := [
-		{"kind": int(EntityDef.Kind.TOWN_HALL), "cell_x": 2, "cell_y": 0, "hp": 36},
-		{"kind": int(EntityDef.Kind.SPEARMAN), "cell_x": 0, "cell_y": 2, "hp": 12},
-		{"kind": int(EntityDef.Kind.GOLD_MINE), "cell_x": 3, "cell_y": 1, "hp": 16},
+		{"kind": int(EntityDef.Kind.TOWN_HALL), "cell_x": 2, "cell_y": 0, "hp": 17},
+		{"kind": int(EntityDef.Kind.GOLD_MINE), "cell_x": 3, "cell_y": 1, "hp": 9},
 	]
 	session.complete_pending_battle(true, 88, 44, RunState.Age.DARK, "", army)
-	if not run.has_army_snapshot() or run.army_snapshot.size() != 3:
+	if not run.has_army_snapshot() or run.army_snapshot.size() != 2:
 		push_error("RunSessionFlowTest: army not stored after win")
+		return false
+	var stored_hp := {}
+	for entry in run.army_snapshot:
+		stored_hp[int(entry.get("kind", -1))] = int(entry.get("hp", -1))
+	if int(stored_hp.get(int(EntityDef.Kind.TOWN_HALL), -1)) != 17:
+		push_error("RunSessionFlowTest: town hall hp not stored")
+		return false
+	if int(stored_hp.get(int(EntityDef.Kind.GOLD_MINE), -1)) != 9:
+		push_error("RunSessionFlowTest: gold mine hp not stored")
 		return false
 	## 找下一场战斗（可能需先完成经营）
 	var next_battle := -1
@@ -180,8 +188,17 @@ static func _test_army_persists_across_nodes() -> bool:
 	session.enter_battle_node(next_battle)
 	var config: Dictionary = session.take_pending_battle_config()
 	var carried: Array = config.get("army_snapshot", []) as Array
-	if carried.size() != 3:
+	if carried.size() != 2:
 		push_error("RunSessionFlowTest: army not carried into next battle config")
+		return false
+	var carried_hp := {}
+	for entry in carried:
+		carried_hp[int(entry.get("kind", -1))] = int(entry.get("hp", -1))
+	if int(carried_hp.get(int(EntityDef.Kind.TOWN_HALL), -1)) != 17:
+		push_error("RunSessionFlowTest: town hall hp not carried")
+		return false
+	if int(carried_hp.get(int(EntityDef.Kind.GOLD_MINE), -1)) != 9:
+		push_error("RunSessionFlowTest: gold mine hp not carried")
 		return false
 	print("RunSessionFlowTest: army_persists_across_nodes OK")
 	return true

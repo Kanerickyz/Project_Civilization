@@ -359,8 +359,8 @@ func count_living_raiders() -> int:
 	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
 
 
-## 导出存活己方单位/建筑，供远征跨节点携带。
-## 建筑独占格；机动单位只记近似格（可与其他单位重叠，恢复时用连续坐标）。
+## 导出存活己方建筑，供远征跨节点携带（含剩余 HP）。
+## 机动单位不入快照：下一战斗节点按存活军事建筑满员重建小队。
 func export_player_army_snapshot() -> Array:
 	var living := living_of_faction(Faction.PLAYER)
 	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
@@ -368,39 +368,26 @@ func export_player_army_snapshot() -> Array:
 		var b_hall := 1 if b.def.kind == EntityDef.Kind.TOWN_HALL else 0
 		if a_hall != b_hall:
 			return a_hall > b_hall
-		var a_b := 1 if a.def.is_building else 0
-		var b_b := 1 if b.def.is_building else 0
-		if a_b != b_b:
-			return a_b > b_b
 		return a.id < b.id
 	)
 	var entries: Array = []
-	var reserved: Dictionary = {} # Vector2i -> true（仅建筑）
+	var reserved: Dictionary = {} # Vector2i -> true
 	for entity in living:
-		if claims_cell(entity.def):
-			var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
-			if entity.def.kind != EntityDef.Kind.TOWN_HALL:
-				if not is_player_half(cell) or reserved.has(cell):
-					cell = _nearest_free_player_cell(entity.pos, reserved)
-			elif reserved.has(cell):
-				cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
-			if cell.x < 0:
-				continue
-			reserved[cell] = true
-			entries.append({
-				"kind": int(entity.def.kind),
-				"cell_x": cell.x,
-				"cell_y": cell.y,
-				"hp": entity.hp,
-			})
+		if not claims_cell(entity.def):
 			continue
-		var hint := pos_to_cell(entity.pos)
-		hint.x = clampi(hint.x, 0, COLS - 1)
-		hint.y = clampi(hint.y, 0, PLAYER_MAX_ROW)
+		var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
+		if entity.def.kind != EntityDef.Kind.TOWN_HALL:
+			if not is_player_half(cell) or reserved.has(cell):
+				cell = _nearest_free_player_cell(entity.pos, reserved)
+		elif reserved.has(cell):
+			cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
+		if cell.x < 0:
+			continue
+		reserved[cell] = true
 		entries.append({
 			"kind": int(entity.def.kind),
-			"cell_x": hint.x,
-			"cell_y": hint.y,
+			"cell_x": cell.x,
+			"cell_y": cell.y,
 			"hp": entity.hp,
 		})
 	return entries
