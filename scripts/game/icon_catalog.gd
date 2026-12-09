@@ -40,6 +40,7 @@ const BY_KIND := {
 	EntityDef.Kind.DOCK: DIR + "dock.png",
 	EntityDef.Kind.LANDMARK_CHAMBER: DIR + "landmark_chamber.png",
 	EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL: DIR + "landmark_cavalry_school.png",
+	EntityDef.Kind.VILLAGER: DIR + "villager.png",
 }
 
 

@@ -65,11 +65,13 @@ static func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return landmark_chamber()
 		EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
 			return landmark_cavalry_school()
+		EntityDef.Kind.VILLAGER:
+			return villager()
 		_:
 			return spearman()
 
 
-## 经营栏可建造建筑（不含兵种、主城、敌方前哨）。兵种由军事建筑绑定小队产出。
+## 经营栏可建造建筑（不含兵种、主城、敌方前哨）。军事单位在建筑内招募。
 static func buildable_building_kinds() -> Array[EntityDef.Kind]:
 	return [
 		EntityDef.Kind.HOUSE,
@@ -97,7 +99,105 @@ static func buildable_building_kinds() -> Array[EntityDef.Kind]:
 	]
 
 
-## 军事建筑 → 绑定性小队（按建造时时代）。不再单独购买兵种。
+## 军事生产建筑（选中后可招募 / 升级）。
+static func is_military_producer(kind: EntityDef.Kind) -> bool:
+	match kind:
+		EntityDef.Kind.BARRACKS, EntityDef.Kind.ARCHERY_RANGE, EntityDef.Kind.STABLE, \
+		EntityDef.Kind.SIEGE_WORKSHOP, EntityDef.Kind.KEEP, EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
+			return true
+		_:
+			return false
+
+
+## 需要村民派工的资源建筑；产出 = 基础产量 × 在岗村民。
+static func is_resource_workplace(kind: EntityDef.Kind) -> bool:
+	match kind:
+		EntityDef.Kind.FARM, EntityDef.Kind.MILL, EntityDef.Kind.LUMBER_CAMP, EntityDef.Kind.GOLD_MINE:
+			return true
+		_:
+			return false
+
+
+## 花名册席位上限（旧自动小队规模）。
+static func max_roster_slots(kind: EntityDef.Kind) -> int:
+	match kind:
+		EntityDef.Kind.BARRACKS, EntityDef.Kind.ARCHERY_RANGE:
+			return 3
+		EntityDef.Kind.STABLE, EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
+			return 2
+		EntityDef.Kind.SIEGE_WORKSHOP, EntityDef.Kind.KEEP:
+			return 1
+		_:
+			return 0
+
+
+## 建筑默认解锁的可训兵种（不含需升级解锁的进阶兵）。
+static func default_unlocked_kinds(kind: EntityDef.Kind, age: int) -> Array[EntityDef.Kind]:
+	var out: Array[EntityDef.Kind] = []
+	match kind:
+		EntityDef.Kind.BARRACKS:
+			out.append(EntityDef.Kind.SPEARMAN)
+		EntityDef.Kind.ARCHERY_RANGE:
+			out.append(EntityDef.Kind.ARCHER)
+		EntityDef.Kind.STABLE:
+			if age >= 2:
+				out.append(EntityDef.Kind.HORSEMAN)
+		EntityDef.Kind.SIEGE_WORKSHOP:
+			if age >= 2:
+				out.append(EntityDef.Kind.BATTERING_RAM)
+		EntityDef.Kind.KEEP:
+			if age >= 2:
+				out.append(EntityDef.Kind.ARCHER)
+		EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
+			if age >= 2:
+				out.append(EntityDef.Kind.HORSEMAN)
+		_:
+			pass
+	return out
+
+
+## 建筑可研究的兵种升级（参考 AOE4：解锁进阶训兵）。空 = 无可升级。
+static func building_unit_upgrade(kind: EntityDef.Kind) -> Dictionary:
+	match kind:
+		EntityDef.Kind.BARRACKS:
+			return {
+				"unit_kind": EntityDef.Kind.MAN_AT_ARMS,
+				"label": "升级·甲胄兵",
+				"food_cost": 50,
+				"gold_cost": 30,
+				"wood_cost": 0,
+				"min_age": 2,
+			}
+		_:
+			return {}
+
+
+## 当前建筑可招募兵种（默认解锁 ∪ 已研究升级）。
+static func trainable_kinds_for_building(building: BoardEntity, age: int) -> Array[EntityDef.Kind]:
+	var out: Array[EntityDef.Kind] = []
+	if building == null or building.def == null:
+		return out
+	var seen: Dictionary = {}
+	for unit_kind in default_unlocked_kinds(building.def.kind, age):
+		var key := int(unit_kind)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		out.append(unit_kind)
+	for raw in building.unlocked_kinds:
+		var unit_kind := int(raw) as EntityDef.Kind
+		var key2 := int(unit_kind)
+		if seen.has(key2):
+			continue
+		## 甲胄兵等仍需封建时代。
+		if unit_kind == EntityDef.Kind.MAN_AT_ARMS and age < 2:
+			continue
+		seen[key2] = true
+		out.append(unit_kind)
+	return out
+
+
+## 兼容旧测试：满编模板小队（招募制下仅作参考上限构成，不再自动展开）。
 ## age: 1=黑暗 2=封建（与 MatchState.Age / RunState.Age 一致）。
 static func squad_for_building(kind: EntityDef.Kind, age: int) -> Array[EntityDef.Kind]:
 	var out: Array[EntityDef.Kind] = []
@@ -136,21 +236,35 @@ static func squad_population_cost(kind: EntityDef.Kind, age: int) -> int:
 
 
 static func squad_summary(kind: EntityDef.Kind, age: int) -> String:
-	var squad := squad_for_building(kind, age)
-	if squad.is_empty():
+	if not is_military_producer(kind):
 		return ""
+	var slots := max_roster_slots(kind)
+	var unlock := default_unlocked_kinds(kind, age)
+	if unlock.is_empty() and slots <= 0:
+		return ""
+	var names: PackedStringArray = []
+	for unit_kind in unlock:
+		names.append(def_for_kind(unit_kind).display_name)
+	if names.is_empty():
+		return "可招募·席%d" % slots
+	return "可招募 %s·席%d" % ["/".join(names), slots]
+
+
+static func roster_summary(roster: Array) -> String:
+	if roster.is_empty():
+		return "花名册空"
 	var counts: Dictionary = {}
 	var order: Array[EntityDef.Kind] = []
-	for unit_kind in squad:
+	for raw in roster:
+		var unit_kind := int(raw) as EntityDef.Kind
 		if not counts.has(unit_kind):
 			order.append(unit_kind)
 			counts[unit_kind] = 0
 		counts[unit_kind] = int(counts[unit_kind]) + 1
 	var parts: PackedStringArray = []
 	for unit_kind in order:
-		var def := def_for_kind(unit_kind)
-		parts.append("%s×%d" % [def.display_name, int(counts[unit_kind])])
-	return "小队 " + "、".join(parts)
+		parts.append("%s×%d" % [def_for_kind(unit_kind).display_name, int(counts[unit_kind])])
+	return "、".join(parts)
 
 
 ## 经济建筑回合产出说明（食物 / 黄金 / 木材独立）。
@@ -169,16 +283,16 @@ static func income_summary(def: EntityDef) -> String:
 	match def.kind:
 		EntityDef.Kind.FARM, EntityDef.Kind.MILL:
 			if not parts.is_empty():
-				return "农产 · " + " ".join(parts)
+				return "农产(×村民) · " + " ".join(parts)
 		EntityDef.Kind.GOLD_MINE:
 			if not parts.is_empty():
-				return "采矿 · " + " ".join(parts)
+				return "采矿(×村民) · " + " ".join(parts)
 		EntityDef.Kind.MARKET, EntityDef.Kind.LANDMARK_CHAMBER:
 			if not parts.is_empty():
 				return "贸易 · " + " ".join(parts)
 		EntityDef.Kind.LUMBER_CAMP:
 			if not parts.is_empty():
-				return "伐木 · " + " ".join(parts)
+				return "伐木(×村民) · " + " ".join(parts)
 		EntityDef.Kind.HOUSE:
 			if not parts.is_empty():
 				return "仅人口 · " + " ".join(parts)
@@ -483,6 +597,23 @@ static func raider() -> EntityDef:
 	def.attack_range = 0.85
 	def.move_speed = 2.05
 	def.population_cost = 0
+	return _with_icon(def)
+
+
+## 村民：不参战；每回合生产 1 名，派往资源建筑工作。
+static func villager() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.VILLAGER
+	def.display_name = "村民"
+	def.short_label = "民"
+	def.max_hp = 6
+	def.attack = 0
+	def.attack_range = 0.0
+	def.move_speed = 0.0
+	def.food_cost = 0
+	def.gold_cost = 0
+	def.wood_cost = 0
+	def.population_cost = 1
 	return _with_icon(def)
 
 

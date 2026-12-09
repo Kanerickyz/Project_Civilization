@@ -35,6 +35,8 @@ enum Kind {
 	DOCK,
 	LANDMARK_CHAMBER,
 	LANDMARK_CAVALRY_SCHOOL,
+	## —— 经营扩展（追加在末尾，保持旧 kind 整数值）——
+	VILLAGER,
 }
 
 @export var kind: Kind = Kind.SPEARMAN

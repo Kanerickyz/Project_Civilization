@@ -1,6 +1,6 @@
 extends Control
 ## 战斗节点 HUD：经营/部署/自动战；远征胜负回图。
-## 兵力来自军事建筑绑定小队，不再逐个买兵。
+## 选中军事建筑招募/升级；选中资源建筑派工村民。
 
 
 @onready var _board: FlatBoardView = %FlatBoardView
@@ -30,6 +30,7 @@ var _drag_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
 var _drag_active: bool = false
 var _ghost: TextureRect = null
 var _building_buttons: Dictionary = {} # Kind -> Button
+var _manage_signature: String = ""
 
 
 func _ready() -> void:
@@ -42,7 +43,6 @@ func _ready() -> void:
 	UiTheme.style_label(_pop_label, true)
 	UiTheme.style_label(_hint_label, true)
 	UiTheme.style_label(_result_label)
-	_unit_row.visible = false
 	_match = MatchController.new()
 	_match.name = "MatchController"
 	add_child(_match)
@@ -95,7 +95,7 @@ func _build_building_buttons() -> void:
 func _button_label_for(kind: EntityDef.Kind, def: EntityDef, age: int) -> String:
 	var squad := ContentCatalog.squad_summary(kind, age)
 	if not squad.is_empty():
-		return "%s·队" % def.display_name
+		return "%s·招" % def.display_name
 	var yield_bits: PackedStringArray = []
 	if def.food_income > 0:
 		yield_bits.append("食%d" % def.food_income)
@@ -105,6 +105,10 @@ func _button_label_for(kind: EntityDef.Kind, def: EntityDef, age: int) -> String
 		yield_bits.append("木%d" % def.wood_income)
 	if def.population_bonus > 0:
 		yield_bits.append("人+%d" % def.population_bonus)
+	if ContentCatalog.is_resource_workplace(kind):
+		return "%s·派工" % def.display_name if yield_bits.is_empty() else "%s·%s×民" % [
+			def.display_name, "/".join(yield_bits)
+		]
 	if yield_bits.is_empty():
 		return def.display_name
 	return "%s·%s" % [def.display_name, "/".join(yield_bits)]
@@ -206,32 +210,11 @@ func _refresh() -> void:
 	_food_label.text = str(st.food)
 	_gold_label.text = str(st.gold)
 	_wood_label.text = str(st.wood)
-	_pop_label.text = "人口 %d/%d" % [st.population, st.population_cap()]
-	var selected := _match.def_for_kind(_match.selected_kind)
-	var squad_txt := ContentCatalog.squad_summary(_match.selected_kind, st.age)
-	var income_txt := ContentCatalog.income_summary(selected)
-	var squad_food := ContentCatalog.squad_food_cost(_match.selected_kind, st.age)
-	var cost_txt := _cost_text(selected, squad_food)
-	if squad_txt.is_empty():
-		if income_txt.is_empty():
-			_hint_label.text = "%s · 选中：%s（%s）· 拖到棋盘建造" % [
-				_match.goal_hint(), selected.display_name, cost_txt
-			]
-		else:
-			_hint_label.text = "%s · 选中：%s（%s）· 回合末 %s" % [
-				_match.goal_hint(),
-				selected.display_name,
-				cost_txt,
-				income_txt,
-			]
-	else:
-		_hint_label.text = "%s · 选中：%s（%s）· %s（自动展开）" % [
-			_match.goal_hint(), selected.display_name, cost_txt, squad_txt
-		]
-	if st.phase == MatchState.Phase.BATTLE:
-		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
-			_match.goal_hint(), st.battle_time, MatchState.BATTLE_TIME_LIMIT
-		]
+	_pop_label.text = "人口 %d/%d · 民闲%d" % [
+		st.population, st.population_cap(), st.idle_villagers
+	]
+	_refresh_hint(st)
+	_rebuild_manage_row(st)
 	if st.result_text.is_empty() and st.phase == MatchState.Phase.ECONOMY and not st.last_income_note.is_empty():
 		_result_label.text = st.last_income_note
 	else:
@@ -261,6 +244,158 @@ func _refresh() -> void:
 		_btn_return.text = "回节点图"
 	if lost and st.from_run:
 		_btn_restart.text = "整局重开"
+
+
+func _refresh_hint(st: MatchState) -> void:
+	var building := _match.selected_building()
+	if st.phase == MatchState.Phase.BATTLE:
+		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
+			_match.goal_hint(), st.battle_time, MatchState.BATTLE_TIME_LIMIT
+		]
+		return
+	if building != null:
+		_hint_label.text = _building_manage_hint(building, st)
+		return
+	var selected := _match.def_for_kind(_match.selected_kind)
+	var squad_txt := ContentCatalog.squad_summary(_match.selected_kind, st.age)
+	var income_txt := ContentCatalog.income_summary(selected)
+	var cost_txt := _cost_text(selected)
+	if squad_txt.is_empty():
+		if income_txt.is_empty():
+			_hint_label.text = "%s · 选中：%s（%s）· 拖到棋盘建造 / 点建筑管理" % [
+				_match.goal_hint(), selected.display_name, cost_txt
+			]
+		else:
+			_hint_label.text = "%s · 选中：%s（%s）· %s · 点建筑派工" % [
+				_match.goal_hint(),
+				selected.display_name,
+				cost_txt,
+				income_txt,
+			]
+	else:
+		_hint_label.text = "%s · 选中：%s（%s）· %s · 建成后点建筑招募" % [
+			_match.goal_hint(), selected.display_name, cost_txt, squad_txt
+		]
+
+
+func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
+	var name := building.def.display_name
+	if ContentCatalog.is_military_producer(building.def.kind):
+		var slots := ContentCatalog.max_roster_slots(building.def.kind)
+		return "%s · %s 花名册 %d/%d：%s · 下方招募/升级" % [
+			_match.goal_hint(),
+			name,
+			building.roster.size(),
+			slots,
+			ContentCatalog.roster_summary(building.roster),
+		]
+	if ContentCatalog.is_resource_workplace(building.def.kind):
+		var mult := maxi(building.assigned_villagers, 0)
+		var food_y := building.def.food_income * mult
+		var gold_y := building.def.gold_income * mult
+		var wood_y := building.def.wood_income * mult
+		return "%s · %s 在岗村民 %d · 产出 食%d 金%d 木%d（基础×村民）· 闲置%d" % [
+			_match.goal_hint(), name, mult, food_y, gold_y, wood_y, st.idle_villagers
+		]
+	if building.def.kind == EntityDef.Kind.TOWN_HALL:
+		return "%s · 城镇中心 · 每回合+1村民 · 当前闲置 %d / 在岗 %d" % [
+			_match.goal_hint(), st.idle_villagers, st.assigned_villager_total()
+		]
+	return "%s · 已选 %s" % [_match.goal_hint(), name]
+
+
+func _rebuild_manage_row(st: MatchState) -> void:
+	var building := _match.selected_building()
+	var manageable := (
+		building != null
+		and (st.phase == MatchState.Phase.ECONOMY or st.phase == MatchState.Phase.DEPLOY)
+	)
+	var signature := "none"
+	if manageable:
+		signature = "%d:%d:%d:%d:%s" % [
+			building.id,
+			st.age,
+			st.idle_villagers,
+			building.assigned_villagers,
+			ContentCatalog.roster_summary(building.roster),
+		]
+		for raw in building.unlocked_kinds:
+			signature += "|%d" % int(raw)
+	if signature == _manage_signature and _unit_row.get_child_count() > 0:
+		_unit_row.visible = manageable
+		return
+	_manage_signature = signature
+	for child in _unit_row.get_children():
+		child.queue_free()
+	_unit_row.visible = manageable
+	if not manageable:
+		return
+	if ContentCatalog.is_military_producer(building.def.kind):
+		for unit_kind in ContentCatalog.trainable_kinds_for_building(building, st.age):
+			var unit_def := ContentCatalog.def_for_kind(unit_kind)
+			var btn := Button.new()
+			btn.text = "招·%s" % unit_def.display_name
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.custom_minimum_size = Vector2(0, 44)
+			btn.disabled = not _can_recruit(st, building, unit_def)
+			_set_button_icon(btn, unit_kind)
+			UiTheme.style_button(btn, UiTheme.Role.PRIMARY, 44.0)
+			btn.pressed.connect(_match.try_recruit_unit.bind(unit_kind))
+			_unit_row.add_child(btn)
+		var upgrade := ContentCatalog.building_unit_upgrade(building.def.kind)
+		if not upgrade.is_empty():
+			var up_kind := int(upgrade.get("unit_kind", -1))
+			var already := false
+			for raw in building.unlocked_kinds:
+				if int(raw) == up_kind:
+					already = true
+					break
+			var up_btn := Button.new()
+			up_btn.text = str(upgrade.get("label", "升级"))
+			up_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			up_btn.custom_minimum_size = Vector2(0, 44)
+			up_btn.disabled = already or st.age < int(upgrade.get("min_age", 1)) or not _can_pay(
+				st,
+				int(upgrade.get("food_cost", 0)),
+				int(upgrade.get("gold_cost", 0)),
+				int(upgrade.get("wood_cost", 0))
+			)
+			UiTheme.style_button(up_btn, UiTheme.Role.SECONDARY, 44.0)
+			up_btn.pressed.connect(_match.try_upgrade_selected_building)
+			_unit_row.add_child(up_btn)
+		return
+	if ContentCatalog.is_resource_workplace(building.def.kind):
+		var assign_btn := Button.new()
+		assign_btn.text = "派工+1"
+		assign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		assign_btn.custom_minimum_size = Vector2(0, 44)
+		assign_btn.disabled = st.idle_villagers <= 0
+		assign_btn.icon = IconCatalog.texture_for_kind(EntityDef.Kind.VILLAGER)
+		assign_btn.expand_icon = true
+		assign_btn.add_theme_constant_override("icon_max_width", 22)
+		UiTheme.style_button(assign_btn, UiTheme.Role.PRIMARY, 44.0)
+		assign_btn.pressed.connect(_match.try_assign_villager)
+		_unit_row.add_child(assign_btn)
+		var unassign_btn := Button.new()
+		unassign_btn.text = "撤回-1"
+		unassign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		unassign_btn.custom_minimum_size = Vector2(0, 44)
+		unassign_btn.disabled = building.assigned_villagers <= 0
+		UiTheme.style_button(unassign_btn, UiTheme.Role.SECONDARY, 44.0)
+		unassign_btn.pressed.connect(_match.try_unassign_villager)
+		_unit_row.add_child(unassign_btn)
+
+
+func _can_recruit(st: MatchState, building: BoardEntity, unit_def: EntityDef) -> bool:
+	if building.roster.size() >= ContentCatalog.max_roster_slots(building.def.kind):
+		return false
+	if st.population + unit_def.population_cost > st.population_cap():
+		return false
+	return _can_pay(st, unit_def.food_cost, unit_def.gold_cost, unit_def.wood_cost)
+
+
+func _can_pay(st: MatchState, food_cost: int, gold_cost: int, wood_cost: int) -> bool:
+	return st.food >= food_cost and st.gold >= gold_cost and st.wood >= wood_cost
 
 
 func _cost_text(def: EntityDef, squad_food: int = 0) -> String:
