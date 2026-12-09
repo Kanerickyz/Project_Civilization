@@ -207,16 +207,35 @@ func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) ->
 	return n
 
 
-func gold_mine_income() -> int:
+func gold_building_income() -> int:
 	var income := 0
 	for entity in living_of_faction(Faction.PLAYER):
 		income += entity.def.gold_income
 	return income
 
 
+func wood_building_income() -> int:
+	var income := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		income += entity.def.wood_income
+	return income
+
+
+## 兼容旧调用名。
+func gold_mine_income() -> int:
+	return gold_building_income()
+
+
+func population_cap() -> int:
+	var cap := POPULATION_CAP
+	for entity in living_of_faction(Faction.PLAYER):
+		cap += entity.def.population_bonus
+	return cap
+
+
 func apply_economy_income() -> void:
-	gold += BASE_GOLD_INCOME + gold_mine_income()
-	wood += BASE_WOOD_INCOME
+	gold += BASE_GOLD_INCOME + gold_building_income()
+	wood += BASE_WOOD_INCOME + wood_building_income()
 
 
 func can_afford(def: EntityDef) -> bool:
@@ -224,10 +243,18 @@ func can_afford(def: EntityDef) -> bool:
 
 
 func can_build_kind(kind: EntityDef.Kind) -> bool:
+	## 兵种不可单独建造；由军事建筑绑定小队产出。
 	match kind:
-		EntityDef.Kind.SPEARMAN, EntityDef.Kind.ARCHER, EntityDef.Kind.GOLD_MINE:
+		EntityDef.Kind.HOUSE, EntityDef.Kind.FARM, EntityDef.Kind.MILL, \
+		EntityDef.Kind.LUMBER_CAMP, EntityDef.Kind.GOLD_MINE, EntityDef.Kind.BARRACKS, \
+		EntityDef.Kind.PALISADE_WALL, EntityDef.Kind.PALISADE_GATE, EntityDef.Kind.DOCK, \
+		EntityDef.Kind.LANDMARK_CHAMBER:
 			return true
-		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.MAN_AT_ARMS, EntityDef.Kind.HORSEMAN, EntityDef.Kind.BATTERING_RAM:
+		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHERY_RANGE, EntityDef.Kind.STABLE, \
+		EntityDef.Kind.SIEGE_WORKSHOP, EntityDef.Kind.BLACKSMITH, EntityDef.Kind.MARKET, \
+		EntityDef.Kind.MONASTERY, EntityDef.Kind.UNIVERSITY, EntityDef.Kind.KEEP, \
+		EntityDef.Kind.STONE_WALL, EntityDef.Kind.STONE_GATE, \
+		EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
 			return age >= Age.FEUDAL
 		_:
 			return false
@@ -250,12 +277,15 @@ func try_age_up() -> bool:
 	return true
 
 
-func try_spend(def: EntityDef) -> bool:
+func try_spend(def: EntityDef, extra_population: int = 0) -> bool:
 	if not can_build_kind(def.kind):
 		return false
 	if not can_afford(def):
 		return false
-	if population + def.population_cost > POPULATION_CAP:
+	var need_pop := def.population_cost + maxi(extra_population, 0)
+	## 房屋等先按放置后的人口上限估算（bonus 在 spawn 后生效）。
+	var cap := population_cap() + maxi(def.population_bonus, 0)
+	if population + need_pop > cap:
 		return false
 	gold -= def.gold_cost
 	wood -= def.wood_cost

@@ -15,6 +15,8 @@
 
 ## 文件 ↔ 公开 URL
 
+### 单位 / 资源
+
 | 本地文件 | 映射用途 | 公开 URL |
 |----------|----------|----------|
 | `spearman.png` | 矛兵 | https://data.aoe4world.com/images/units/spearman-1.png |
@@ -22,12 +24,37 @@
 | `man_at_arms.png` | 甲胄兵 | https://data.aoe4world.com/images/units/man-at-arms-1.png |
 | `horseman.png` | 骑手 | https://data.aoe4world.com/images/units/horseman-1.png |
 | `battering_ram.png` | 冲车 | https://data.aoe4world.com/images/units/battering-ram-1.png |
-| `gold_mine.png` | 金矿 | https://data.aoe4world.com/images/buildings/mining-camp-1.png |
-| `arrow_tower.png` | 箭塔 | https://data.aoe4world.com/images/buildings/stone-wall-tower-2.png |
-| `outpost.png` | 敌方前哨/据点 | https://data.aoe4world.com/images/buildings/outpost-1.png |
-| `town_hall.png` | 主城 | https://data.aoe4world.com/images/buildings/town-center-1.png |
 | `raider.png` | 掠夺者 | https://data.aoe4world.com/images/units/desert-raider-2.png |
 | `gold.png` | 金资源 HUD | https://data.aoe4world.com/images/technologies/gold-gather-1.png |
 | `wood.png` | 木资源 HUD | https://data.aoe4world.com/images/technologies/wood-gather-1.png |
+
+### 建筑
+
+| 本地文件 | 映射用途 | 公开 URL |
+|----------|----------|----------|
+| `town_hall.png` | 城镇中心 | https://data.aoe4world.com/images/buildings/town-center-1.png |
+| `outpost.png` | 敌方前哨/据点 | https://data.aoe4world.com/images/buildings/outpost-1.png |
+| `gold_mine.png` | 采矿营 | https://data.aoe4world.com/images/buildings/mining-camp-1.png |
+| `arrow_tower.png` | 箭塔 | https://data.aoe4world.com/images/buildings/stone-wall-tower-2.png |
+| `house.png` | 房屋 | https://data.aoe4world.com/images/buildings/house-1.png |
+| `farm.png` | 农田 | https://data.aoe4world.com/images/buildings/farm-1.png |
+| `mill.png` | 磨坊 | https://data.aoe4world.com/images/buildings/mill-1.png |
+| `lumber_camp.png` | 伐木场 | https://data.aoe4world.com/images/buildings/lumber-camp-1.png |
+| `barracks.png` | 兵营 | https://data.aoe4world.com/images/buildings/barracks-1.png |
+| `archery_range.png` | 靶场 | https://data.aoe4world.com/images/buildings/archery-range-2.png |
+| `stable.png` | 马厩 | https://data.aoe4world.com/images/buildings/stable-2.png |
+| `siege_workshop.png` | 攻城器厂 | https://data.aoe4world.com/images/buildings/siege-workshop-3.png |
+| `blacksmith.png` | 铁匠铺 | https://data.aoe4world.com/images/buildings/blacksmith-2.png |
+| `market.png` | 市场 | https://data.aoe4world.com/images/buildings/market-2.png |
+| `monastery.png` | 修道院 | https://data.aoe4world.com/images/buildings/monastery-3.png |
+| `university.png` | 大学 | https://data.aoe4world.com/images/buildings/university-4.png |
+| `keep.png` | 城堡 | https://data.aoe4world.com/images/buildings/keep-3.png |
+| `palisade_wall.png` | 木墙 | https://data.aoe4world.com/images/buildings/palisade-wall-1.png |
+| `palisade_gate.png` | 木门 | https://data.aoe4world.com/images/buildings/palisade-gate-1.png |
+| `stone_wall.png` | 石墙 | https://data.aoe4world.com/images/buildings/stone-wall-2.png |
+| `stone_gate.png` | 石门 | https://data.aoe4world.com/images/buildings/stone-wall-gate-2.png |
+| `dock.png` | 码头（陆战 stub） | https://data.aoe4world.com/images/buildings/dock-1.png |
+| `landmark_chamber.png` | 法兰克地标·商会厅 | https://data.aoe4world.com/images/buildings/chamber-of-commerce-1.png |
+| `landmark_cavalry_school.png` | 法兰克地标·骑兵学院 | https://data.aoe4world.com/images/buildings/school-of-cavalry-1.png |
 
 说明：CDN 上未见独立「金块/木块」资源币图标目录；金/木 HUD 使用公开可访问的 **gold-gather / wood-gather** 科技图标作为资源语义替代，并在此注明。

@@ -8,19 +8,13 @@ signal battle_tick_advanced
 signal match_finished(result_text: String)
 
 var state: MatchState = MatchState.new()
-var selected_kind: EntityDef.Kind = EntityDef.Kind.SPEARMAN
+var selected_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
 var _running_battle: bool = false
 var _ui_emit_accum: float = 0.0
+var _defs: Dictionary = {}
 
 var town_hall_def: EntityDef = ContentCatalog.town_hall()
 var outpost_def: EntityDef = ContentCatalog.outpost()
-var gold_mine_def: EntityDef = ContentCatalog.gold_mine()
-var arrow_tower_def: EntityDef = ContentCatalog.arrow_tower()
-var spearman_def: EntityDef = ContentCatalog.spearman()
-var archer_def: EntityDef = ContentCatalog.archer()
-var man_at_arms_def: EntityDef = ContentCatalog.man_at_arms()
-var horseman_def: EntityDef = ContentCatalog.horseman()
-var battering_ram_def: EntityDef = ContentCatalog.battering_ram()
 var raider_def: EntityDef = ContentCatalog.raider()
 
 
@@ -88,29 +82,17 @@ func start_from_run_config(config: Dictionary) -> void:
 
 
 func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
-	match kind:
-		EntityDef.Kind.TOWN_HALL:
-			return town_hall_def
-		EntityDef.Kind.OUTPOST:
-			return outpost_def
-		EntityDef.Kind.GOLD_MINE:
-			return gold_mine_def
-		EntityDef.Kind.ARROW_TOWER:
-			return arrow_tower_def
-		EntityDef.Kind.SPEARMAN:
-			return spearman_def
-		EntityDef.Kind.ARCHER:
-			return archer_def
-		EntityDef.Kind.MAN_AT_ARMS:
-			return man_at_arms_def
-		EntityDef.Kind.HORSEMAN:
-			return horseman_def
-		EntityDef.Kind.BATTERING_RAM:
-			return battering_ram_def
-		EntityDef.Kind.RAIDER:
-			return raider_def
-		_:
-			return spearman_def
+	if kind == EntityDef.Kind.TOWN_HALL:
+		return town_hall_def
+	if kind == EntityDef.Kind.OUTPOST:
+		return outpost_def
+	if kind == EntityDef.Kind.RAIDER:
+		return raider_def
+	if _defs.has(kind):
+		return _defs[kind] as EntityDef
+	var def := ContentCatalog.def_for_kind(kind)
+	_defs[kind] = def
+	return def
 
 
 func select_build(kind: EntityDef.Kind) -> void:
@@ -130,12 +112,15 @@ func try_place_at(cell: Vector2i) -> bool:
 	if state.occupancy.has(cell):
 		return false
 	var def := def_for_kind(selected_kind)
-	if not state.try_spend(def):
+	var squad := ContentCatalog.squad_for_building(selected_kind, state.age)
+	var squad_pop := ContentCatalog.squad_population_cost(selected_kind, state.age)
+	if not state.try_spend(def, squad_pop):
 		return false
 	var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
 	if spawned == null:
 		state.refund_spend(def)
 		return false
+	_spawn_building_squad(cell, squad)
 	if state.phase == MatchState.Phase.ECONOMY:
 		state.phase = MatchState.Phase.DEPLOY
 	state_changed.emit()
@@ -148,9 +133,19 @@ func try_age_up() -> bool:
 	if not state.try_age_up():
 		return false
 	if not state.can_build_kind(selected_kind):
-		selected_kind = EntityDef.Kind.SPEARMAN
+		selected_kind = EntityDef.Kind.HOUSE
 	state_changed.emit()
 	return true
+
+
+## 军事建筑落成后，在邻格自动展开绑定小队（有限兵力，战后随建筑一起进快照）。
+func _spawn_building_squad(origin: Vector2i, squad: Array[EntityDef.Kind]) -> void:
+	for unit_kind in squad:
+		var unit_def := def_for_kind(unit_kind)
+		var cell := _find_free_player_cell(origin)
+		if cell.x < 0:
+			break
+		state.spawn(unit_def, MatchState.Faction.PLAYER, cell)
 
 
 func begin_deploy_from_economy() -> void:
