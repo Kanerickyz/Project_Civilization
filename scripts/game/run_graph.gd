@@ -86,8 +86,10 @@ static func generate(p_seed: int) -> RunGraph:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed as int
 
-	## 深度 0..8：起点 → 七层分支 → 终局（约 16～20 节点，显著加长一局）。
-	var layer_widths: Array[int] = [1, 2, 3, 2, 3, 2, 3, 2, 1]
+	## 深度 0..17：起点 → 十六层分支 → 终局（约 32～44 节点；相对 PC-133 层数/规模 ×2）。
+	var layer_widths: Array[int] = [
+		1, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 2, 1
+	]
 	if rng.randf() < 0.4:
 		layer_widths[1] = 3
 	if rng.randf() < 0.45:
@@ -98,6 +100,16 @@ static func generate(p_seed: int) -> RunGraph:
 		layer_widths[5] = 3
 	if rng.randf() < 0.4:
 		layer_widths[6] = 2
+	if rng.randf() < 0.35:
+		layer_widths[8] = 2
+	if rng.randf() < 0.4:
+		layer_widths[9] = 3
+	if rng.randf() < 0.35:
+		layer_widths[11] = 3
+	if rng.randf() < 0.4:
+		layer_widths[12] = 2
+	if rng.randf() < 0.35:
+		layer_widths[14] = 2
 
 	var layers: Array = [] # Array[Array[NodeData]]
 	var next_id := 0
@@ -116,12 +128,13 @@ static func generate(p_seed: int) -> RunGraph:
 				outposts = 2
 			else:
 				type = _pick_layer_type(rng, col, i, width, last_col)
-				outposts = _outposts_for(type, rng, col)
+				outposts = _outposts_for(type, rng, col, last_col)
 			var title := "营地" if type == NodeType.START else _title_for(type, rng)
 			if type == NodeType.FINAL:
 				title = "要塞终局"
 			var node := _make_node(next_id, type, title, col, row, outposts)
-			node.difficulty = col
+			## 难度档归一到约 0..8，与 PC-133 曲线同量级，避免加长后中段就顶满敌军上限。
+			node.difficulty = int(round(float(col) * 8.0 / float(maxi(last_col, 1))))
 			next_id += 1
 			layer.append(node)
 			graph.nodes.append(node)
@@ -214,7 +227,7 @@ static func _row_for_slot(slot: int, width: int) -> int:
 static func _pick_layer_type(
 	rng: RandomNumberGenerator, col: int, slot: int, width: int, last_col: int
 ) -> int:
-	## 靠后层偏战斗；中段保留经营喘息。
+	## 靠后层偏战斗；中段保留经营喘息（阈值按 last_col 缩放，适配加长图）。
 	var roll := rng.randf()
 	if col == 1:
 		if slot == 0:
@@ -225,14 +238,17 @@ static func _pick_layer_type(
 	## 倒数第二层几乎全战斗。
 	if col >= last_col - 1:
 		return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.WAVE_BATTLE
-	## 后段（col>=5）偏战斗。
-	if col >= 5:
+	## 后段（约深度 55% 之后）偏战斗。
+	var late_cut := maxi(int(round(float(last_col) * 5.0 / 9.0)), 5)
+	var mid_lo := maxi(int(round(float(last_col) * 3.0 / 9.0)), 3)
+	var mid_hi := maxi(int(round(float(last_col) * 4.0 / 9.0)), 4)
+	if col >= late_cut:
 		if roll < 0.18:
 			return NodeType.ECONOMY
 		if roll < 0.58:
 			return NodeType.OUTPOST_BATTLE
 		return NodeType.WAVE_BATTLE
-	if col == 3 or col == 4:
+	if col >= mid_lo and col <= mid_hi:
 		if roll < 0.3:
 			return NodeType.ECONOMY
 		if roll < 0.65:
@@ -251,7 +267,6 @@ static func _make_node(
 	node.col = col
 	node.row = row
 	node.outpost_count = outpost_count
-	node.difficulty = col
 	return node
 
 
@@ -264,11 +279,14 @@ static func _pick_branch_type(rng: RandomNumberGenerator) -> int:
 	return NodeType.WAVE_BATTLE
 
 
-static func _outposts_for(type: int, rng: RandomNumberGenerator = null, col: int = 1) -> int:
+static func _outposts_for(
+	type: int, rng: RandomNumberGenerator = null, col: int = 1, last_col: int = 8
+) -> int:
 	match type:
 		NodeType.OUTPOST_BATTLE:
-			## 中后期更常出现双据点。
-			var twin_chance := 0.25 + float(col) * 0.06
+			## 中后期更常出现双据点（按相对深度，避免加长图后过早锁死双据点）。
+			var progress := float(col) / float(maxi(last_col, 1))
+			var twin_chance := 0.25 + progress * 0.48
 			if rng != null and rng.randf() < twin_chance:
 				return 2
 			return 1
