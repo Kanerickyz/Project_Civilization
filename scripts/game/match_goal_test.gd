@@ -119,10 +119,10 @@ static func _test_economy_building_income() -> bool:
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(3, 0))
 	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
-	## 农田5+磨坊8食；采矿12+市场6金；伐木10木。
+	## 农田5+磨坊8食；采矿12+市场6金；伐木30木。
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
 	var expect_gold := MatchState.BASE_GOLD_INCOME + 12 + 6
-	var expect_wood := MatchState.BASE_WOOD_INCOME + 10
+	var expect_wood := MatchState.BASE_WOOD_INCOME + 30
 	state.apply_economy_income()
 	if state.last_income_food != expect_food or state.food != 80 + expect_food:
 		push_error(
@@ -178,7 +178,7 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	var military := state.prepare_new_turn_buildings()
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5
 	var expect_gold := MatchState.BASE_GOLD_INCOME
-	var expect_wood := MatchState.BASE_WOOD_INCOME + 10
+	var expect_wood := MatchState.BASE_WOOD_INCOME + 30
 	if (
 		state.food != food_before + expect_food
 		or state.gold != gold_before + expect_gold

@@ -272,7 +272,7 @@ static func lumber_camp() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.LUMBER_CAMP, "伐木场", "木", 16)
 	def.wood_cost = 35
 	def.population_cost = 1
-	def.wood_income = 10
+	def.wood_income = 30
 	return _with_icon(def)
 
 
