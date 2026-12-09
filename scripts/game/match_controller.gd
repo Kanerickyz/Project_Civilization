@@ -153,6 +153,14 @@ func _spawn_building_squad(origin: Vector2i, squad: Array[EntityDef.Kind]) -> vo
 		state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
 
 
+## 新回合经营：按存活军事建筑全量重建绑定小队。
+func _reset_military_squads_for_new_turn() -> void:
+	var military := state.prepare_new_turn_buildings()
+	for building in military:
+		var squad := ContentCatalog.squad_for_building(building.def.kind, state.age)
+		_spawn_building_squad(building.cell, squad)
+
+
 func begin_deploy_from_economy() -> void:
 	if state.phase != MatchState.Phase.ECONOMY:
 		return
@@ -188,6 +196,8 @@ func continue_after_battle() -> void:
 	state.battle_tick = 0
 	state.spawned_wave_mask = 0
 	state.apply_economy_income()
+	## 新回合：清残留敌军机动单位，并按存活军事建筑重置绑定小队。
+	_reset_military_squads_for_new_turn()
 	state.phase = MatchState.Phase.ECONOMY
 	## 结算条展示本回合建筑收入，直到进入部署/开战。
 	state_changed.emit()
@@ -337,7 +347,12 @@ func _finish_battle(result: String) -> void:
 		else:
 			state.result_text = "本回合结束：据点仍在，进入经营"
 	else:
-		state.result_text = result
+		## 胜局也按本回合存活经济建筑结算金木（超时进下回合则在 continue_after_battle）。
+		## 根因：PC-127 只挂在「下回合经营」，实战常直接胜利导致收入永不触发。
+		if result.begins_with("胜利"):
+			state.result_text = state.settle_victory_with_economy_income(result)
+		else:
+			state.result_text = result
 		if state.from_run:
 			var won := result.begins_with("胜利")
 			var army: Array = state.export_player_army_snapshot() if won else []

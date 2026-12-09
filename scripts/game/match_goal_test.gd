@@ -11,6 +11,8 @@ static func run_all() -> bool:
 	ok = _test_town_hall_attacks() and ok
 	ok = _test_army_snapshot_export() and ok
 	ok = _test_economy_building_income() and ok
+	ok = _test_continue_turn_income_and_squad_reset() and ok
+	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_reduced() and ok
 	return ok
@@ -104,6 +106,89 @@ static func _test_economy_building_income() -> bool:
 		push_error("MatchGoalTest: missing income note")
 		return false
 	print("MatchGoalTest: economy_building_income OK")
+	return true
+
+
+## 新回合准备：清掉阵亡/旧机动单位后，仍返回存活军事建筑供重建小队。
+static func _test_continue_turn_income_and_squad_reset() -> bool:
+	var state := MatchState.new()
+	state.gold = 100
+	state.wood = 40
+	state.age = MatchState.Age.DARK
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(3, 1))
+	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(4, 1))
+	state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(1, 6))
+	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
+	for entity in state.entities:
+		if entity.def.kind == EntityDef.Kind.SPEARMAN:
+			entity.hp = 0
+			entity.alive = false
+	var gold_before := state.gold
+	var wood_before := state.wood
+	state.apply_economy_income()
+	var military := state.prepare_new_turn_buildings()
+	var expect_gold := MatchState.BASE_GOLD_INCOME + 5
+	var expect_wood := MatchState.BASE_WOOD_INCOME + 10
+	if state.gold != gold_before + expect_gold or state.wood != wood_before + expect_wood:
+		push_error(
+			"MatchGoalTest: new-turn income want +金%d +木%d got gold=%d wood=%d"
+			% [expect_gold, expect_wood, state.gold - gold_before, state.wood - wood_before]
+		)
+		return false
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, false) != 0:
+		push_error("MatchGoalTest: prepare_new_turn should drop player mobile units")
+		return false
+	if state.count_kind(EntityDef.Kind.RAIDER, MatchState.Faction.ENEMY, false) != 0:
+		push_error("MatchGoalTest: prepare_new_turn should purge enemy mobiles")
+		return false
+	if state.count_kind(EntityDef.Kind.OUTPOST, MatchState.Faction.ENEMY, true) != 1:
+		push_error("MatchGoalTest: enemy outpost should remain")
+		return false
+	if military.size() != 1 or military[0].def.kind != EntityDef.Kind.BARRACKS:
+		push_error("MatchGoalTest: should return barracks for squad rebuild")
+		return false
+	## 模拟控制器按建筑重建满编小队。
+	for unit_kind in ContentCatalog.squad_for_building(EntityDef.Kind.BARRACKS, state.age):
+		state.spawn_at_pos(
+			ContentCatalog.def_for_kind(unit_kind),
+			MatchState.Faction.PLAYER,
+			MatchState.cell_center(military[0].cell) + Vector2(0.4, 0.4)
+		)
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 3:
+		push_error("MatchGoalTest: rebuilt barracks squad should be 3 spears")
+		return false
+	print("MatchGoalTest: continue_turn_income_and_squad_reset OK")
+	return true
+
+
+## 胜局结算也要发经营收入（实战常见路径，不能只靠下回合经营）。
+static func _test_victory_settles_economy_income() -> bool:
+	var state := MatchState.new()
+	state.gold = 120
+	state.wood = 50
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	var gold_before := state.gold
+	var text := state.settle_victory_with_economy_income("胜利：据点已拆除")
+	var expect := MatchState.BASE_GOLD_INCOME + 5 + 8
+	if state.gold != gold_before + expect:
+		push_error(
+			"MatchGoalTest: victory income gold want +%d got %d→%d"
+			% [expect, gold_before, state.gold]
+		)
+		return false
+	if not text.begins_with("胜利") or not text.contains("回合收入"):
+		push_error("MatchGoalTest: victory text should include income note got %s" % text)
+		return false
+	if state.last_income_note.is_empty():
+		push_error("MatchGoalTest: missing last_income_note after victory settle")
+		return false
+	print("MatchGoalTest: victory_settles_economy_income OK")
 	return true
 
 
