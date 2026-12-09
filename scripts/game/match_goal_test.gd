@@ -65,35 +65,51 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		return false
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
+	state.difficulty = 0
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(3, 7))
 	AutoCombat.spawn_enemy_army(state, raider_def)
 	var raiders := state.count_living_raiders()
-	var expect := AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST * 2
+	var expect := AutoCombat.outpost_raider_count(0) * 2
 	if raiders != expect:
 		push_error("MatchGoalTest: expected %d raiders got %d" % [expect, raiders])
 		return false
 	var wave_state := MatchState.new()
 	wave_state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	wave_state.difficulty = 0
 	wave_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	AutoCombat.spawn_enemy_army(wave_state, raider_def)
 	var wave_raiders := wave_state.count_living_raiders()
-	if wave_raiders != AutoCombat.WAVE_ARMY_COUNT:
+	if wave_raiders != AutoCombat.wave_army_count(0):
 		push_error(
 			"MatchGoalTest: expected %d wave raiders got %d"
-			% [AutoCombat.WAVE_ARMY_COUNT, wave_raiders]
+			% [AutoCombat.wave_army_count(0), wave_raiders]
+		)
+		return false
+	## 后期难度应明显加压。
+	var hard := MatchState.new()
+	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	hard.difficulty = 8
+	hard.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.spawn_enemy_army(hard, raider_def)
+	var hard_count := hard.count_living_raiders()
+	if hard_count <= wave_raiders:
+		push_error(
+			"MatchGoalTest: hard wave should exceed early wave (%d vs %d)"
+			% [hard_count, wave_raiders]
 		)
 		return false
 	print(
-		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d atk=%d)"
-		% [raiders, wave_raiders, raider_def.attack]
+		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d)"
+		% [raiders, wave_raiders, hard_count, raider_def.attack]
 	)
 	return true
 
 
 static func _test_economy_building_income() -> bool:
 	var state := MatchState.new()
+	state.food = 80
 	state.gold = 100
 	state.wood = 40
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
@@ -103,10 +119,17 @@ static func _test_economy_building_income() -> bool:
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(3, 0))
 	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
-	## 农田5 + 磨坊8 + 采矿12 + 市场6 = 31 金；伐木10 + 采矿石stub5 = 15 木；房屋不产资源。
-	var expect_gold := MatchState.BASE_GOLD_INCOME + 5 + 8 + 12 + 6
-	var expect_wood := MatchState.BASE_WOOD_INCOME + 10 + 5
+	## 农田5+磨坊8食；采矿12+市场6金；伐木10木。
+	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
+	var expect_gold := MatchState.BASE_GOLD_INCOME + 12 + 6
+	var expect_wood := MatchState.BASE_WOOD_INCOME + 10
 	state.apply_economy_income()
+	if state.last_income_food != expect_food or state.food != 80 + expect_food:
+		push_error(
+			"MatchGoalTest: food income want %d got last=%d food=%d"
+			% [expect_food, state.last_income_food, state.food]
+		)
+		return false
 	if state.last_income_gold != expect_gold or state.gold != 100 + expect_gold:
 		push_error(
 			"MatchGoalTest: gold income want %d got last=%d gold=%d"
@@ -132,6 +155,7 @@ static func _test_economy_building_income() -> bool:
 ## 新回合准备：清掉阵亡/旧机动单位后，仍返回存活军事建筑供重建小队。
 static func _test_continue_turn_income_and_squad_reset() -> bool:
 	var state := MatchState.new()
+	state.food = 80
 	state.gold = 100
 	state.wood = 40
 	state.age = MatchState.Age.DARK
@@ -147,16 +171,29 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 		if entity.def.kind == EntityDef.Kind.SPEARMAN:
 			entity.hp = 0
 			entity.alive = false
+	var food_before := state.food
 	var gold_before := state.gold
 	var wood_before := state.wood
 	state.apply_economy_income()
 	var military := state.prepare_new_turn_buildings()
-	var expect_gold := MatchState.BASE_GOLD_INCOME + 5
+	var expect_food := MatchState.BASE_FOOD_INCOME + 5
+	var expect_gold := MatchState.BASE_GOLD_INCOME
 	var expect_wood := MatchState.BASE_WOOD_INCOME + 10
-	if state.gold != gold_before + expect_gold or state.wood != wood_before + expect_wood:
+	if (
+		state.food != food_before + expect_food
+		or state.gold != gold_before + expect_gold
+		or state.wood != wood_before + expect_wood
+	):
 		push_error(
-			"MatchGoalTest: new-turn income want +金%d +木%d got gold=%d wood=%d"
-			% [expect_gold, expect_wood, state.gold - gold_before, state.wood - wood_before]
+			"MatchGoalTest: new-turn income want +食%d +金%d +木%d got food=%d gold=%d wood=%d"
+			% [
+				expect_food,
+				expect_gold,
+				expect_wood,
+				state.food - food_before,
+				state.gold - gold_before,
+				state.wood - wood_before,
+			]
 		)
 		return false
 	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, false) != 0:
@@ -286,18 +323,19 @@ static func _test_node_enter_preserves_building_hp() -> bool:
 ## 胜局结算也要发经营收入（实战常见路径，不能只靠下回合经营）。
 static func _test_victory_settles_economy_income() -> bool:
 	var state := MatchState.new()
+	state.food = 90
 	state.gold = 120
 	state.wood = 50
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
 	state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(1, 0))
-	var gold_before := state.gold
+	var food_before := state.food
 	var text := state.settle_victory_with_economy_income("胜利：据点已拆除")
-	var expect := MatchState.BASE_GOLD_INCOME + 5 + 8
-	if state.gold != gold_before + expect:
+	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
+	if state.food != food_before + expect_food:
 		push_error(
-			"MatchGoalTest: victory income gold want +%d got %d→%d"
-			% [expect, gold_before, state.gold]
+			"MatchGoalTest: victory income food want +%d got %d→%d"
+			% [expect_food, food_before, state.food]
 		)
 		return false
 	if not text.begins_with("胜利") or not text.contains("回合收入"):

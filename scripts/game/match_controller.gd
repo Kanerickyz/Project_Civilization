@@ -47,11 +47,13 @@ func start_new_match() -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.gold = 160
-	state.wood = 60
+	state.food = 100
+	state.gold = 80
+	state.wood = 120
 	state.age = MatchState.Age.DARK
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
 	state.outpost_count = 2
+	state.difficulty = 0
 	state.from_run = false
 	state.run_node_title = ""
 	state.run_is_final = false
@@ -65,11 +67,13 @@ func start_from_run_config(config: Dictionary) -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.gold = int(config.get("gold", 160))
-	state.wood = int(config.get("wood", 60))
+	state.food = int(config.get("food", 100))
+	state.gold = int(config.get("gold", 80))
+	state.wood = int(config.get("wood", 120))
 	state.age = int(config.get("age", MatchState.Age.DARK))
 	state.battle_goal = int(config.get("goal", MatchState.BattleGoal.OUTPOSTS)) as MatchState.BattleGoal
 	state.outpost_count = int(config.get("outpost_count", 2))
+	state.difficulty = int(config.get("difficulty", 0))
 	state.from_run = true
 	state.run_node_title = str(config.get("title", "战斗节点"))
 	state.run_is_final = bool(config.get("is_final", false))
@@ -116,11 +120,12 @@ func try_place_at(cell: Vector2i) -> bool:
 	var def := def_for_kind(selected_kind)
 	var squad := ContentCatalog.squad_for_building(selected_kind, state.age)
 	var squad_pop := ContentCatalog.squad_population_cost(selected_kind, state.age)
-	if not state.try_spend(def, squad_pop):
+	var squad_food := ContentCatalog.squad_food_cost(selected_kind, state.age)
+	if not state.try_spend(def, squad_pop, squad_food):
 		return false
 	var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
 	if spawned == null:
-		state.refund_spend(def)
+		state.refund_spend(def, squad_food)
 		return false
 	_spawn_building_squad(cell, squad)
 	if state.phase == MatchState.Phase.ECONOMY:
@@ -231,11 +236,14 @@ func phase_label() -> String:
 
 
 func goal_hint() -> String:
+	var diff_txt := ""
+	if state.from_run and state.difficulty > 0:
+		diff_txt = " · 难度%d" % state.difficulty
 	match state.battle_goal:
 		MatchState.BattleGoal.CLEAR_WAVES:
-			return "目标：歼灭敌军（有限兵力）"
+			return "目标：歼灭敌军（有限兵力）%s" % diff_txt
 		_:
-			return "目标：拆除全部据点（%d）" % state.outpost_count
+			return "目标：拆除全部据点（%d）%s" % [state.outpost_count, diff_txt]
 
 
 func _place_fixed_structures() -> void:
@@ -282,20 +290,24 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 
 
 func _preserve_run_meta_and_reset_board() -> void:
+	var keep_food := state.food
 	var keep_gold := state.gold
 	var keep_wood := state.wood
 	var keep_age := state.age
 	var keep_goal := state.battle_goal
 	var keep_outposts := state.outpost_count
+	var keep_difficulty := state.difficulty
 	var keep_from_run := state.from_run
 	var keep_title := state.run_node_title
 	var keep_final := state.run_is_final
 	state.reset_board()
+	state.food = keep_food
 	state.gold = keep_gold
 	state.wood = keep_wood
 	state.age = keep_age
 	state.battle_goal = keep_goal
 	state.outpost_count = keep_outposts
+	state.difficulty = keep_difficulty
 	state.from_run = keep_from_run
 	state.run_node_title = keep_title
 	state.run_is_final = keep_final
@@ -352,6 +364,7 @@ func _finish_battle(result: String) -> void:
 			var army: Array = state.export_player_army_snapshot() if won else []
 			RunSession.complete_pending_battle(
 				won,
+				state.food,
 				state.gold,
 				state.wood,
 				state.age,

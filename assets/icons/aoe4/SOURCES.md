@@ -25,6 +25,7 @@
 | `horseman.png` | 骑手 | https://data.aoe4world.com/images/units/horseman-1.png |
 | `battering_ram.png` | 冲车 | https://data.aoe4world.com/images/units/battering-ram-1.png |
 | `raider.png` | 掠夺者 | https://data.aoe4world.com/images/units/desert-raider-2.png |
+| `food.png` | 食物资源 HUD | https://data.aoe4world.com/images/technologies/food-gather-1.png |
 | `gold.png` | 金资源 HUD | https://data.aoe4world.com/images/technologies/gold-gather-1.png |
 | `wood.png` | 木资源 HUD | https://data.aoe4world.com/images/technologies/wood-gather-1.png |
 

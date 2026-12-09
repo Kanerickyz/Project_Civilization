@@ -17,8 +17,8 @@ static func run_all() -> bool:
 static func _test_generate_reproducible() -> bool:
 	var a := RunGraph.generate(42)
 	var b := RunGraph.generate(42)
-	if a.nodes.size() < 9 or b.nodes.size() < 9:
-		push_error("RunGraphTest: expected longer graph (>=9 nodes), got %d" % a.nodes.size())
+	if a.nodes.size() < 14 or b.nodes.size() < 14:
+		push_error("RunGraphTest: expected longer graph (>=14 nodes), got %d" % a.nodes.size())
 		return false
 	if a.nodes.size() != b.nodes.size():
 		push_error("RunGraphTest: seed size mismatch")
@@ -43,8 +43,8 @@ static func _test_longer_chain() -> bool:
 	for seed_v in [1, 7, 42, 99, 120]:
 		var g := RunGraph.generate(seed_v)
 		depths.append(g.max_col())
-		if g.max_col() < 5:
-			push_error("RunGraphTest: expected depth col>=5, got %d seed=%d" % [g.max_col(), seed_v])
+		if g.max_col() < 8:
+			push_error("RunGraphTest: expected depth col>=8, got %d seed=%d" % [g.max_col(), seed_v])
 			return false
 		var types := {}
 		for node in g.nodes:
@@ -73,7 +73,7 @@ static func _test_path_to_final() -> bool:
 		return false
 	# BFS complete path
 	var guard := 0
-	while run.outcome == RunState.Outcome.ONGOING and guard < 24:
+	while run.outcome == RunState.Outcome.ONGOING and guard < 40:
 		guard += 1
 		var next_ids := run.reachable_ids()
 		if next_ids.is_empty():

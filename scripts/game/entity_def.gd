@@ -47,9 +47,12 @@ enum Kind {
 @export var move_speed: float = 0.0
 @export var gold_cost: int = 0
 @export var wood_cost: int = 0
+## 军事建筑/单位训练消耗食物。
+@export var food_cost: int = 0
 @export var population_cost: int = 1
 @export var gold_income: int = 0
 @export var wood_income: int = 0
+@export var food_income: int = 0
 ## 房屋等：提高人口上限。
 @export var population_bonus: int = 0
 @export var is_building: bool = false

@@ -3,13 +3,23 @@ extends RefCounted
 ## 自动战：连续世界坐标移动（类帝国时代），开战一次部署有限敌军，大军对冲。
 
 
-## 开战一次刷入的敌军规模（有限兵力，战斗中不再刷新；人数偏多、单体伤害偏低）。
+## 开战一次刷入的敌军规模基线（有限兵力；随节点 difficulty 加压）。
 const OUTPOST_RAIDERS_PER_OUTPOST := 6
 const WAVE_ARMY_COUNT := 12
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军已一次性部署完毕。
 const ARMY_SPAWNED_BIT := 1
+
+
+static func outpost_raider_count(difficulty: int) -> int:
+	## 前期 ~6，终局深度约 +难度加成（封顶 14）。
+	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + maxi(difficulty - 1, 0), 4, 14)
+
+
+static func wave_army_count(difficulty: int) -> int:
+	## 前期 12，中后期每层 +2（封顶 26）。
+	return clampi(WAVE_ARMY_COUNT + maxi(difficulty - 1, 0) * 2, 8, 26)
 
 
 static func process_battle(state: MatchState, delta: float, _raider_def: EntityDef) -> void:
@@ -26,22 +36,26 @@ static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return
 	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+	var difficulty := state.difficulty
+	if state.run_is_final:
+		difficulty = maxi(difficulty, 8)
 	if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-		_spawn_map_raiders(state, raider_def, WAVE_ARMY_COUNT)
+		_spawn_map_raiders(state, raider_def, wave_army_count(difficulty))
 		return
+	var per_outpost := outpost_raider_count(difficulty)
 	var spawned_any := false
 	for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
 		if outpost.def.kind != EntityDef.Kind.OUTPOST:
 			continue
 		spawned_any = true
-		for j in OUTPOST_RAIDERS_PER_OUTPOST:
+		for j in per_outpost:
 			var col := j % 4
 			var row := int(j / 4)
 			var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
 			var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
 			state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
 	if not spawned_any:
-		_spawn_map_raiders(state, raider_def, WAVE_ARMY_COUNT)
+		_spawn_map_raiders(state, raider_def, wave_army_count(difficulty))
 
 
 static func evaluate_result(state: MatchState) -> String:

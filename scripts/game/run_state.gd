@@ -1,21 +1,25 @@
 class_name RunState
 extends RefCounted
-## 一局远征进度：资源、时代、节点完成与终局结果。
+## 一局远征进度：三资源、时代、节点完成与终局结果。
 
 
 enum Age { DARK = 1, FEUDAL = 2 }
 enum Outcome { ONGOING = 0, WON = 1, LOST = 2 }
 
 const CIVILIZATION_NAME := "法兰克"
-const START_GOLD := 160
-const START_WOOD := 60
-const AGE_UP_GOLD := 50
-const AGE_UP_WOOD := 30
-const SUPPLY_GOLD := 50
-const SUPPLY_WOOD := 25
+const START_FOOD := 100
+const START_GOLD := 80
+const START_WOOD := 120
+## 升时代只耗黄金。
+const AGE_UP_GOLD := 60
+const AGE_UP_WOOD := 0
+const SUPPLY_FOOD := 40
+const SUPPLY_GOLD := 25
+const SUPPLY_WOOD := 30
 
 
 var seed_value: int = 0
+var food: int = START_FOOD
 var gold: int = START_GOLD
 var wood: int = START_WOOD
 var age: int = Age.DARK
@@ -30,6 +34,7 @@ var army_snapshot: Array = []
 
 func setup(p_seed: int) -> void:
 	seed_value = p_seed
+	food = START_FOOD
 	gold = START_GOLD
 	wood = START_WOOD
 	age = Age.DARK
@@ -77,19 +82,19 @@ func can_build_kind(kind: EntityDef.Kind) -> bool:
 
 
 func can_age_up() -> bool:
-	return age < Age.FEUDAL and gold >= AGE_UP_GOLD and wood >= AGE_UP_WOOD
+	return age < Age.FEUDAL and gold >= AGE_UP_GOLD
 
 
 func try_age_up() -> bool:
 	if not can_age_up():
 		return false
 	gold -= AGE_UP_GOLD
-	wood -= AGE_UP_WOOD
 	age = Age.FEUDAL
 	return true
 
 
 func apply_supply() -> void:
+	food += SUPPLY_FOOD
 	gold += SUPPLY_GOLD
 	wood += SUPPLY_WOOD
 
@@ -134,7 +139,8 @@ func fail_run(reason: String) -> void:
 	status_text = reason if not reason.is_empty() else "远征失败"
 
 
-func sync_resources_from_match(match_gold: int, match_wood: int, match_age: int) -> void:
+func sync_resources_from_match(match_food: int, match_gold: int, match_wood: int, match_age: int) -> void:
+	food = match_food
 	gold = match_gold
 	wood = match_wood
 	age = match_age

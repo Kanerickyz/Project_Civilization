@@ -5,6 +5,7 @@ extends RefCounted
 
 const DIR := "res://assets/icons/aoe4/"
 
+const FOOD := DIR + "food.png"
 const GOLD := DIR + "gold.png"
 const WOOD := DIR + "wood.png"
 
