@@ -13,6 +13,7 @@ static func run_all() -> bool:
 	ok = _test_economy_building_income() and ok
 	ok = _test_continue_turn_income_and_squad_reset() and ok
 	ok = _test_node_enter_resets_military_squads() and ok
+	ok = _test_node_enter_preserves_building_hp() and ok
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_reduced() and ok
@@ -175,7 +176,11 @@ static func _test_node_enter_resets_military_squads() -> bool:
 	state.age = MatchState.Age.DARK
 	state.from_run = true
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	var barracks := state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	if barracks == null:
+		push_error("MatchGoalTest: barracks spawn failed")
+		return false
+	barracks.hp = 9
 	## 模拟旧快照残留的残血矛兵；节点开局应清掉再满编。
 	var remnant := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	if remnant == null:
@@ -188,6 +193,9 @@ static func _test_node_enter_resets_military_squads() -> bool:
 		return false
 	if military.size() != 1 or military[0].def.kind != EntityDef.Kind.BARRACKS:
 		push_error("MatchGoalTest: node enter should keep barracks for rebuild")
+		return false
+	if military[0].hp != 9:
+		push_error("MatchGoalTest: barracks hp must stay damaged got %d" % military[0].hp)
 		return false
 	for unit_kind in ContentCatalog.squad_for_building(EntityDef.Kind.BARRACKS, state.age):
 		var spawned := state.spawn_at_pos(
@@ -204,6 +212,9 @@ static func _test_node_enter_resets_military_squads() -> bool:
 	for entity in state.entities:
 		if entity == null or not entity.alive:
 			continue
+		if entity.def.kind == EntityDef.Kind.BARRACKS and entity.hp != 9:
+			push_error("MatchGoalTest: barracks hp changed after squad rebuild")
+			return false
 		if entity.def.kind != EntityDef.Kind.SPEARMAN:
 			continue
 		if entity.hp != entity.def.max_hp:
@@ -213,6 +224,44 @@ static func _test_node_enter_resets_military_squads() -> bool:
 			)
 			return false
 	print("MatchGoalTest: node_enter_resets_military_squads OK")
+	return true
+
+
+## 胜局导出只带建筑且保留残血；机动单位不入快照（下一节点满员重建）。
+static func _test_node_enter_preserves_building_hp() -> bool:
+	var state := MatchState.new()
+	state.age = MatchState.Age.DARK
+	var hall := state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var barracks := state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	var house := state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(4, 0))
+	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	if hall == null or barracks == null or house == null:
+		push_error("MatchGoalTest: preserve-hp setup spawn failed")
+		return false
+	hall.hp = 17
+	barracks.hp = 9
+	house.hp = 5
+	var snap := state.export_player_army_snapshot()
+	if snap.size() != 3:
+		push_error("MatchGoalTest: export should be buildings only size=3 got %d" % snap.size())
+		return false
+	var by_kind := {}
+	for entry in snap:
+		var kind := int(entry.get("kind", -1))
+		by_kind[kind] = int(entry.get("hp", -1))
+		if kind == int(EntityDef.Kind.SPEARMAN):
+			push_error("MatchGoalTest: export must not include mobile units")
+			return false
+	if int(by_kind.get(int(EntityDef.Kind.TOWN_HALL), -1)) != 17:
+		push_error("MatchGoalTest: town hall hp not preserved in export")
+		return false
+	if int(by_kind.get(int(EntityDef.Kind.BARRACKS), -1)) != 9:
+		push_error("MatchGoalTest: barracks hp not preserved in export")
+		return false
+	if int(by_kind.get(int(EntityDef.Kind.HOUSE), -1)) != 5:
+		push_error("MatchGoalTest: house hp not preserved in export")
+		return false
+	print("MatchGoalTest: node_enter_preserves_building_hp OK")
 	return true
 
 
@@ -331,24 +380,25 @@ static func _test_army_snapshot_export() -> bool:
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(3, 2))
 	state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(1, 7))
 	var snap := state.export_player_army_snapshot()
-	if snap.size() != 3:
-		push_error("MatchGoalTest: expected 3 player entries, got %d" % snap.size())
+	## 只导出建筑；机动单位由下一节点满员重建。
+	if snap.size() != 2:
+		push_error("MatchGoalTest: expected 2 building entries, got %d" % snap.size())
 		return false
 	var kinds := {}
 	for entry in snap:
 		kinds[int(entry.get("kind", -1))] = true
 		var cell := Vector2i(int(entry.get("cell_x", -1)), int(entry.get("cell_y", -1)))
-		if not state.is_player_half(cell) and int(entry.get("kind", -1)) != int(EntityDef.Kind.TOWN_HALL):
-			## 主城固定半场；其余也应在半场
-			pass
 		if cell.y > MatchState.PLAYER_MAX_ROW:
 			push_error("MatchGoalTest: snapshot cell outside player half %s" % str(cell))
 			return false
 	if not kinds.has(int(EntityDef.Kind.TOWN_HALL)):
 		push_error("MatchGoalTest: snapshot missing town hall")
 		return false
-	if not kinds.has(int(EntityDef.Kind.SPEARMAN)) or not kinds.has(int(EntityDef.Kind.GOLD_MINE)):
-		push_error("MatchGoalTest: snapshot missing army/building")
+	if kinds.has(int(EntityDef.Kind.SPEARMAN)):
+		push_error("MatchGoalTest: snapshot must not include mobile units")
+		return false
+	if not kinds.has(int(EntityDef.Kind.GOLD_MINE)):
+		push_error("MatchGoalTest: snapshot missing building")
 		return false
 	print("MatchGoalTest: army_snapshot_export OK")
 	return true

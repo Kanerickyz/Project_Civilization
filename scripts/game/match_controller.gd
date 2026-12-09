@@ -78,7 +78,7 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_fixed_structures()
 	else:
 		_place_from_army_snapshot(snapshot)
-		## 新战斗节点：建筑持久化，按存活军事建筑满员重建绑定小队（不沿用上一节点战损兵力）。
+		## 新战斗节点：建筑存在与残血持久化；仅按存活军事建筑满员重建小队（不回满建筑血）。
 		_reset_military_squads_for_new_turn()
 	state_changed.emit()
 
