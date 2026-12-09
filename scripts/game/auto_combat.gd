@@ -3,9 +3,9 @@ extends RefCounted
 ## 自动战：连续世界坐标移动（类帝国时代），开战一次部署有限敌军，大军对冲。
 
 
-## 开战一次刷入的敌军规模（有限兵力，战斗中不再刷新）。
-const OUTPOST_RAIDERS_PER_OUTPOST := 7
-const WAVE_ARMY_COUNT := 14
+## 开战一次刷入的敌军规模（有限兵力，战斗中不再刷新；偏可胜）。
+const OUTPOST_RAIDERS_PER_OUTPOST := 3
+const WAVE_ARMY_COUNT := 6
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军已一次性部署完毕。

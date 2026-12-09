@@ -34,7 +34,7 @@ var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
 var result_text: String = ""
 var next_entity_id: int = 1
 var entities: Array[BoardEntity] = []
-var occupancy: Dictionary = {} # Vector2i -> entity id（部署/建筑占用）
+var occupancy: Dictionary = {} # Vector2i -> entity id（仅建筑占格；机动单位不占格）
 var spawned_wave_mask: int = 0
 var from_run: bool = false
 var run_node_title: String = ""
@@ -51,6 +51,11 @@ static func cell_center(cell: Vector2i) -> Vector2:
 
 static func pos_to_cell(pos: Vector2) -> Vector2i:
 	return Vector2i(int(floor(pos.x)), int(floor(pos.y)))
+
+
+## 格子只服务建筑落点；机动单位连续坐标自由站位，不占格。
+static func claims_cell(def: EntityDef) -> bool:
+	return def != null and def.is_building
 
 
 func reset_board() -> void:
@@ -109,13 +114,16 @@ func living_of_faction(faction: int) -> Array[BoardEntity]:
 
 
 func spawn(def: EntityDef, faction: int, cell: Vector2i) -> BoardEntity:
-	if not in_bounds(cell) or occupancy.has(cell):
+	if not in_bounds(cell):
+		return null
+	if claims_cell(def) and occupancy.has(cell):
 		return null
 	var entity := BoardEntity.new()
 	entity.setup(next_entity_id, def, faction, cell)
 	next_entity_id += 1
 	entities.append(entity)
-	occupancy[cell] = entity.id
+	if claims_cell(def):
+		occupancy[cell] = entity.id
 	if faction == Faction.PLAYER and def.kind != EntityDef.Kind.TOWN_HALL:
 		population += def.population_cost
 	return entity
@@ -128,10 +136,11 @@ func spawn_at_pos(def: EntityDef, faction: int, world_pos: Vector2) -> BoardEnti
 	entity.sync_cell_from_pos()
 	next_entity_id += 1
 	entities.append(entity)
-	# 移动单位战斗中不锁格；建筑仍占格
-	if def.is_building or def.move_speed <= 0:
-		if in_bounds(entity.cell) and not occupancy.has(entity.cell):
-			occupancy[entity.cell] = entity.id
+	# 仅建筑占格；机动单位自由站位。
+	if claims_cell(def) and in_bounds(entity.cell) and not occupancy.has(entity.cell):
+		occupancy[entity.cell] = entity.id
+	if faction == Faction.PLAYER and def.kind != EntityDef.Kind.TOWN_HALL:
+		population += def.population_cost
 	return entity
 
 
@@ -139,14 +148,15 @@ func remove_dead_from_occupancy() -> void:
 	var stale: Array[Vector2i] = []
 	for cell in occupancy.keys():
 		var entity := get_entity(int(occupancy[cell]))
-		if entity == null or not entity.alive:
+		if entity == null or not entity.alive or not claims_cell(entity.def):
 			stale.append(cell)
 	for cell in stale:
 		occupancy.erase(cell)
 
 
 func move_entity(entity: BoardEntity, to_cell: Vector2i) -> bool:
-	if entity == null or not entity.alive:
+	## 仅建筑格间迁移（机动单位请用 move_entity_world）。
+	if entity == null or not entity.alive or not claims_cell(entity.def):
 		return false
 	if not in_bounds(to_cell) or occupancy.has(to_cell):
 		return false
@@ -157,48 +167,29 @@ func move_entity(entity: BoardEntity, to_cell: Vector2i) -> bool:
 	return true
 
 
-## 连续移动：更新世界坐标；移动单位释放格占用。
+## 连续移动：更新世界坐标；机动单位永不占格。
 func move_entity_world(entity: BoardEntity, to_pos: Vector2) -> void:
 	if entity == null or not entity.alive:
 		return
-	if occupancy.has(entity.cell) and int(occupancy[entity.cell]) == entity.id:
-		if entity.def.move_speed > 0 and not entity.def.is_building:
+	if not claims_cell(entity.def):
+		if occupancy.has(entity.cell) and int(occupancy[entity.cell]) == entity.id:
 			occupancy.erase(entity.cell)
 	entity.pos = clamp_world_pos(to_pos)
 	entity.sync_cell_from_pos()
 
 
 func snap_mobile_units_to_grid() -> void:
-	## 战后把存活机动单位吸附到空格，便于下回合部署。
+	## 战后：建筑对齐格心并占格；机动单位保持连续坐标，不抢格。
 	for entity in living_entities():
-		if entity.def.is_building or entity.def.move_speed <= 0:
+		if claims_cell(entity.def):
 			entity.pos = cell_center(entity.cell)
 			if not occupancy.has(entity.cell):
 				occupancy[entity.cell] = entity.id
 			continue
 		if occupancy.has(entity.cell) and int(occupancy[entity.cell]) == entity.id:
 			occupancy.erase(entity.cell)
-		var target := _nearest_empty_cell(entity.pos)
-		if target.x < 0:
-			continue
-		entity.cell = target
-		entity.pos = cell_center(target)
-		occupancy[target] = entity.id
-
-
-func _nearest_empty_cell(from_pos: Vector2) -> Vector2i:
-	var best := Vector2i(-1, -1)
-	var best_d := 1e9
-	for y in ROWS:
-		for x in COLS:
-			var cell := Vector2i(x, y)
-			if occupancy.has(cell):
-				continue
-			var d := cell_center(cell).distance_squared_to(from_pos)
-			if d < best_d:
-				best_d = d
-				best = cell
-	return best
+		entity.pos = clamp_world_pos(entity.pos)
+		entity.sync_cell_from_pos()
 
 
 func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) -> int:
@@ -316,7 +307,8 @@ func count_living_raiders() -> int:
 	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
 
 
-## 导出存活己方单位/建筑，供远征跨节点携带（格点钳到己方半场）。
+## 导出存活己方单位/建筑，供远征跨节点携带。
+## 建筑独占格；机动单位只记近似格（可与其他单位重叠，恢复时用连续坐标）。
 func export_player_army_snapshot() -> Array:
 	var living := living_of_faction(Faction.PLAYER)
 	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
@@ -331,21 +323,32 @@ func export_player_army_snapshot() -> Array:
 		return a.id < b.id
 	)
 	var entries: Array = []
-	var reserved: Dictionary = {} # Vector2i -> true
+	var reserved: Dictionary = {} # Vector2i -> true（仅建筑）
 	for entity in living:
-		var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
-		if entity.def.kind != EntityDef.Kind.TOWN_HALL:
-			if not is_player_half(cell) or reserved.has(cell):
-				cell = _nearest_free_player_cell(entity.pos, reserved)
-		elif reserved.has(cell):
-			cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
-		if cell.x < 0:
+		if claims_cell(entity.def):
+			var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
+			if entity.def.kind != EntityDef.Kind.TOWN_HALL:
+				if not is_player_half(cell) or reserved.has(cell):
+					cell = _nearest_free_player_cell(entity.pos, reserved)
+			elif reserved.has(cell):
+				cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
+			if cell.x < 0:
+				continue
+			reserved[cell] = true
+			entries.append({
+				"kind": int(entity.def.kind),
+				"cell_x": cell.x,
+				"cell_y": cell.y,
+				"hp": entity.hp,
+			})
 			continue
-		reserved[cell] = true
+		var hint := pos_to_cell(entity.pos)
+		hint.x = clampi(hint.x, 0, COLS - 1)
+		hint.y = clampi(hint.y, 0, PLAYER_MAX_ROW)
 		entries.append({
 			"kind": int(entity.def.kind),
-			"cell_x": cell.x,
-			"cell_y": cell.y,
+			"cell_x": hint.x,
+			"cell_y": hint.y,
 			"hp": entity.hp,
 		})
 	return entries
