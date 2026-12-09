@@ -78,6 +78,8 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_fixed_structures()
 	else:
 		_place_from_army_snapshot(snapshot)
+		## 新战斗节点：建筑持久化，按存活军事建筑满员重建绑定小队（不沿用上一节点战损兵力）。
+		_reset_military_squads_for_new_turn()
 	state_changed.emit()
 
 
@@ -247,7 +249,6 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 	_preserve_run_meta_and_reset_board()
 	var has_hall := false
 	var pop := 0
-	var unit_i := 0
 	for entry in snapshot:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -256,23 +257,16 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		var def := def_for_kind(kind)
 		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
 			continue
-		var spawned: BoardEntity = null
-		if MatchState.claims_cell(def):
-			if kind == EntityDef.Kind.TOWN_HALL:
-				cell = Vector2i(2, 0)
-			elif not state.is_player_half(cell) or state.occupancy.has(cell):
-				cell = _find_free_player_cell(cell)
-			if cell.x < 0:
-				continue
-			spawned = state.spawn(def, MatchState.Faction.PLAYER, cell)
-		else:
-			cell.x = clampi(cell.x, 0, MatchState.COLS - 1)
-			cell.y = clampi(cell.y, 0, MatchState.PLAYER_MAX_ROW)
-			var angle := float(unit_i) * 0.9
-			unit_i += 1
-			var jitter := Vector2(cos(angle), sin(angle)) * 0.28
-			var spawn_pos := state.clamp_world_pos(MatchState.cell_center(cell) + jitter)
-			spawned = state.spawn_at_pos(def, MatchState.Faction.PLAYER, spawn_pos)
+		## 机动单位不从快照还原：新节点由军事建筑满员刷兵（见 start_from_run_config）。
+		if not MatchState.claims_cell(def):
+			continue
+		if kind == EntityDef.Kind.TOWN_HALL:
+			cell = Vector2i(2, 0)
+		elif not state.is_player_half(cell) or state.occupancy.has(cell):
+			cell = _find_free_player_cell(cell)
+		if cell.x < 0:
+			continue
+		var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
 		if spawned == null:
 			continue
 		var hp := int(entry.get("hp", def.max_hp))

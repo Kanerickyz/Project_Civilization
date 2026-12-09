@@ -12,6 +12,7 @@ static func run_all() -> bool:
 	ok = _test_army_snapshot_export() and ok
 	ok = _test_economy_building_income() and ok
 	ok = _test_continue_turn_income_and_squad_reset() and ok
+	ok = _test_node_enter_resets_military_squads() and ok
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_reduced() and ok
@@ -162,6 +163,56 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 		push_error("MatchGoalTest: rebuilt barracks squad should be 3 spears")
 		return false
 	print("MatchGoalTest: continue_turn_income_and_squad_reset OK")
+	return true
+
+
+## 新战斗节点开局契约：只保留建筑、丢掉战损机动单位，再按军事建筑满员刷兵。
+## （MatchController.start_from_run_config 在还原快照后调用同一套 prepare + 重建。）
+static func _test_node_enter_resets_military_squads() -> bool:
+	var state := MatchState.new()
+	state.gold = 100
+	state.wood = 40
+	state.age = MatchState.Age.DARK
+	state.from_run = true
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	## 模拟旧快照残留的残血矛兵；节点开局应清掉再满编。
+	var remnant := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	if remnant == null:
+		push_error("MatchGoalTest: remnant spear spawn failed")
+		return false
+	remnant.hp = 2
+	var military := state.prepare_new_turn_buildings()
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, false) != 0:
+		push_error("MatchGoalTest: node enter should drop remnant mobiles")
+		return false
+	if military.size() != 1 or military[0].def.kind != EntityDef.Kind.BARRACKS:
+		push_error("MatchGoalTest: node enter should keep barracks for rebuild")
+		return false
+	for unit_kind in ContentCatalog.squad_for_building(EntityDef.Kind.BARRACKS, state.age):
+		var spawned := state.spawn_at_pos(
+			ContentCatalog.def_for_kind(unit_kind),
+			MatchState.Faction.PLAYER,
+			MatchState.cell_center(military[0].cell) + Vector2(0.35, 0.4)
+		)
+		if spawned == null:
+			push_error("MatchGoalTest: node enter squad spawn failed")
+			return false
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 3:
+		push_error("MatchGoalTest: node enter barracks squad want 3 spears")
+		return false
+	for entity in state.entities:
+		if entity == null or not entity.alive:
+			continue
+		if entity.def.kind != EntityDef.Kind.SPEARMAN:
+			continue
+		if entity.hp != entity.def.max_hp:
+			push_error(
+				"MatchGoalTest: node-enter spear should be full hp got %d/%d"
+				% [entity.hp, entity.def.max_hp]
+			)
+			return false
+	print("MatchGoalTest: node_enter_resets_military_squads OK")
 	return true
 
 
