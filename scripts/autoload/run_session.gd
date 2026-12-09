@@ -84,26 +84,13 @@ func complete_pending_battle(
 	pending_node_id = -1
 	active.sync_resources_from_match(match_food, match_gold, match_wood, match_age)
 	if won:
+		if node_id >= 0:
+			var node := active.graph.get_node(node_id)
+			if node != null and node.has_rewards():
+				active.apply_node_rewards(node.reward_food, node.reward_gold, node.reward_wood)
 		active.set_army_snapshot(army_snapshot)
 		if node_id >= 0:
 			active.mark_completed(node_id)
 	else:
 		active.clear_army_snapshot()
 		active.fail_run(fail_reason if not fail_reason.is_empty() else "远征失败：主城被毁")
-
-
-func complete_economy_node(node_id: int, chose_age_up: bool) -> bool:
-	if not is_ongoing():
-		return false
-	var node := active.graph.get_node(node_id)
-	if node == null or node.type != RunGraph.NodeType.ECONOMY:
-		return false
-	if not active.is_reachable(node_id):
-		return false
-	if chose_age_up:
-		if not active.try_age_up():
-			return false
-	else:
-		active.apply_supply()
-	active.mark_completed(node_id)
-	return true
