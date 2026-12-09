@@ -282,11 +282,18 @@ func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 	var name := building.def.display_name
 	if ContentCatalog.is_military_producer(building.def.kind):
 		var slots := ContentCatalog.max_roster_slots(building.def.kind)
-		return "%s · %s 花名册 %d/%d：%s · 下方招募/升级" % [
+		if slots > 0:
+			return "%s · %s 花名册 %d/%d：%s · 下方招募/升级" % [
+				_match.goal_hint(),
+				name,
+				building.roster.size(),
+				slots,
+				ContentCatalog.roster_summary(building.roster),
+			]
+		return "%s · %s 花名册 %d：%s · 可持续招募（食/高级食+金）" % [
 			_match.goal_hint(),
 			name,
 			building.roster.size(),
-			slots,
 			ContentCatalog.roster_summary(building.roster),
 		]
 	if ContentCatalog.is_resource_workplace(building.def.kind):
@@ -334,7 +341,7 @@ func _rebuild_manage_row(st: MatchState) -> void:
 		for unit_kind in ContentCatalog.trainable_kinds_for_building(building, st.age):
 			var unit_def := ContentCatalog.def_for_kind(unit_kind)
 			var btn := Button.new()
-			btn.text = "招·%s" % unit_def.display_name
+			btn.text = "招·%s %s" % [unit_def.display_name, _cost_text(unit_def)]
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.custom_minimum_size = Vector2(0, 44)
 			btn.disabled = not _can_recruit(st, building, unit_def)
@@ -387,7 +394,8 @@ func _rebuild_manage_row(st: MatchState) -> void:
 
 
 func _can_recruit(st: MatchState, building: BoardEntity, unit_def: EntityDef) -> bool:
-	if building.roster.size() >= ContentCatalog.max_roster_slots(building.def.kind):
+	var slots := ContentCatalog.max_roster_slots(building.def.kind)
+	if slots > 0 and building.roster.size() >= slots:
 		return false
 	if st.population + unit_def.population_cost > st.population_cap():
 		return false

@@ -21,6 +21,7 @@
 |----------|----------|----------|
 | `spearman.png` | 矛兵 | https://data.aoe4world.com/images/units/spearman-1.png |
 | `archer.png` | 弓箭手 | https://data.aoe4world.com/images/units/archer-2.png |
+| `crossbowman.png` | 弩手 | https://data.aoe4world.com/images/units/crossbowman-2.png |
 | `man_at_arms.png` | 甲胄兵 | https://data.aoe4world.com/images/units/man-at-arms-1.png |
 | `horseman.png` | 骑手 | https://data.aoe4world.com/images/units/horseman-1.png |
 | `battering_ram.png` | 冲车 | https://data.aoe4world.com/images/units/battering-ram-1.png |
