@@ -90,6 +90,8 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_from_army_snapshot(snapshot)
 		## 新战斗节点：建筑/花名册/派工持久化；按花名册重建小队（不回满建筑血）。
 		_reset_military_squads_for_new_turn()
+		## 跨节点推进：保留村民存量后再 +1（与「每回合经营 +1」对齐）。
+		state.try_produce_villager()
 	selected_building_id = -1
 	state_changed.emit()
 
@@ -198,8 +200,9 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 	var trainable := ContentCatalog.trainable_kinds_for_building(building, state.age)
 	if not trainable.has(unit_kind):
 		return false
+	## 席位上限 0 = 可持续招兵；仅当配置了正数席位时才封顶。
 	var slots := ContentCatalog.max_roster_slots(building.def.kind)
-	if building.roster.size() >= slots:
+	if slots > 0 and building.roster.size() >= slots:
 		return false
 	var unit_def := def_for_kind(unit_kind)
 	if state.gold < unit_def.gold_cost or state.wood < unit_def.wood_cost:

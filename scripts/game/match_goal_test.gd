@@ -18,6 +18,9 @@ static func run_all() -> bool:
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_and_damage() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
+	ok = _test_continuous_recruit_costs() and ok
+	ok = _test_archery_range_crossbow_upgrade() and ok
+	ok = _test_villagers_persist_and_grow_across_nodes() and ok
 	return ok
 
 
@@ -594,4 +597,143 @@ static func _test_recruit_and_villager_assignment() -> bool:
 		push_error("MatchGoalTest: produce villager idle want 2 got %d" % state.idle_villagers)
 		return false
 	print("MatchGoalTest: recruit_and_villager_assignment OK")
+	return true
+
+
+## 可持续招兵：无席位上限；基础耗食、高级食+金。
+static func _test_continuous_recruit_costs() -> bool:
+	if ContentCatalog.max_roster_slots(EntityDef.Kind.BARRACKS) != 0:
+		push_error("MatchGoalTest: barracks roster slots should be unlimited (0)")
+		return false
+	if ContentCatalog.max_roster_slots(EntityDef.Kind.ARCHERY_RANGE) != 0:
+		push_error("MatchGoalTest: archery roster slots should be unlimited (0)")
+		return false
+	var spear := ContentCatalog.spearman()
+	var archer := ContentCatalog.archer()
+	var maa := ContentCatalog.man_at_arms()
+	var horse := ContentCatalog.horseman()
+	var ram := ContentCatalog.battering_ram()
+	if spear.food_cost <= 0 or spear.gold_cost != 0 or spear.wood_cost != 0:
+		push_error("MatchGoalTest: spearman should cost food only")
+		return false
+	if archer.food_cost <= 0 or archer.gold_cost != 0 or archer.wood_cost != 0:
+		push_error("MatchGoalTest: archer should cost food only")
+		return false
+	if maa.food_cost <= 0 or maa.gold_cost <= 0:
+		push_error("MatchGoalTest: man-at-arms should cost food+gold")
+		return false
+	if horse.food_cost <= 0 or horse.gold_cost <= 0:
+		push_error("MatchGoalTest: horseman should cost food+gold")
+		return false
+	if ram.food_cost <= 0 or ram.gold_cost <= 0:
+		push_error("MatchGoalTest: battering ram should cost food+gold")
+		return false
+	var crossbow := ContentCatalog.crossbowman()
+	if crossbow.food_cost <= 0 or crossbow.gold_cost <= 0:
+		push_error("MatchGoalTest: crossbowman should cost food+gold")
+		return false
+	## 模拟花名册超过旧席位上限（兵营曾为 3）仍可继续写入。
+	var barracks := BoardEntity.new()
+	barracks.def = ContentCatalog.barracks()
+	barracks.roster = [
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+		int(EntityDef.Kind.SPEARMAN),
+	]
+	var slots := ContentCatalog.max_roster_slots(barracks.def.kind)
+	if slots > 0 and barracks.roster.size() >= slots:
+		push_error("MatchGoalTest: continuous recruit blocked by slot cap")
+		return false
+	if barracks.roster.size() < 4:
+		push_error("MatchGoalTest: expected roster past old 3-slot cap")
+		return false
+	print("MatchGoalTest: continuous_recruit_costs OK")
+	return true
+
+
+## 靶场可研究升级并招募弩手（封建）。
+static func _test_archery_range_crossbow_upgrade() -> bool:
+	var state := MatchState.new()
+	state.age = MatchState.Age.FEUDAL
+	var range_b := state.spawn(
+		ContentCatalog.archery_range(), MatchState.Faction.PLAYER, Vector2i(0, 1)
+	)
+	if range_b == null:
+		push_error("MatchGoalTest: archery range spawn failed")
+		return false
+	range_b.unlocked_kinds = [int(EntityDef.Kind.ARCHER)]
+	var upgrade := ContentCatalog.building_unit_upgrade(EntityDef.Kind.ARCHERY_RANGE)
+	if upgrade.is_empty() or int(upgrade.get("unit_kind", -1)) != int(EntityDef.Kind.CROSSBOWMAN):
+		push_error("MatchGoalTest: archery range should unlock crossbowman upgrade")
+		return false
+	range_b.unlocked_kinds.append(int(EntityDef.Kind.CROSSBOWMAN))
+	var trainable := ContentCatalog.trainable_kinds_for_building(range_b, state.age)
+	if not trainable.has(EntityDef.Kind.ARCHER) or not trainable.has(EntityDef.Kind.CROSSBOWMAN):
+		push_error("MatchGoalTest: feudal archery should train archer+crossbowman")
+		return false
+	state.age = MatchState.Age.DARK
+	var dark_trainable := ContentCatalog.trainable_kinds_for_building(range_b, state.age)
+	if dark_trainable.has(EntityDef.Kind.CROSSBOWMAN):
+		push_error("MatchGoalTest: dark age must not train crossbowman")
+		return false
+	print("MatchGoalTest: archery_range_crossbow_upgrade OK")
+	return true
+
+
+## 跨节点：闲置+在岗村民不得丢；进新节点模拟再 +1。
+static func _test_villagers_persist_and_grow_across_nodes() -> bool:
+	var state := MatchState.new()
+	state.idle_villagers = 2
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var farm := state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	var lumber := state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	if farm == null or lumber == null:
+		push_error("MatchGoalTest: villager persist setup failed")
+		return false
+	farm.assigned_villagers = 3
+	lumber.assigned_villagers = 1
+	var before_total := state.villager_total()
+	if before_total != 6:
+		push_error("MatchGoalTest: setup villager total want 6 got %d" % before_total)
+		return false
+	var snap := state.export_player_army_snapshot()
+	var restored_idle := -1
+	var restored_assigned := 0
+	for entry in snap:
+		if str(entry.get("meta", "")) == "villagers":
+			restored_idle = int(entry.get("idle_villagers", -1))
+			continue
+		restored_assigned += maxi(int(entry.get("assigned_villagers", 0)), 0)
+	if restored_idle != 2:
+		push_error("MatchGoalTest: export idle villagers want 2 got %d" % restored_idle)
+		return false
+	if restored_assigned != 4:
+		push_error("MatchGoalTest: export assigned villagers want 4 got %d" % restored_assigned)
+		return false
+	## 模拟下一节点还原后再 +1（MatchController.start_from_run_config 契约）。
+	var next := MatchState.new()
+	next.idle_villagers = restored_idle
+	next.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var farm2 := next.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	var lumber2 := next.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	farm2.assigned_villagers = 3
+	lumber2.assigned_villagers = 1
+	var after_restore := next.villager_total()
+	if after_restore != before_total:
+		push_error(
+			"MatchGoalTest: node enter must keep villager stock want %d got %d"
+			% [before_total, after_restore]
+		)
+		return false
+	if not next.try_produce_villager():
+		push_error("MatchGoalTest: node-enter produce villager failed")
+		return false
+	if next.villager_total() != before_total + 1 or next.idle_villagers != 3:
+		push_error(
+			"MatchGoalTest: node-enter grow want total %d idle 3 got total %d idle %d"
+			% [before_total + 1, next.villager_total(), next.idle_villagers]
+		)
+		return false
+	print("MatchGoalTest: villagers_persist_and_grow_across_nodes OK")
 	return true

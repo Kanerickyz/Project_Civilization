@@ -19,6 +19,8 @@ static func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return raider()
 		EntityDef.Kind.ARCHER:
 			return archer()
+		EntityDef.Kind.CROSSBOWMAN:
+			return crossbowman()
 		EntityDef.Kind.MAN_AT_ARMS:
 			return man_at_arms()
 		EntityDef.Kind.HORSEMAN:
@@ -118,17 +120,12 @@ static func is_resource_workplace(kind: EntityDef.Kind) -> bool:
 			return false
 
 
-## 花名册席位上限（旧自动小队规模）。
+## 花名册席位上限。0 = 无上限（可持续招兵，仅受人口与资源约束）。
+## 旧自动小队规模仍见 squad_for_building。
 static func max_roster_slots(kind: EntityDef.Kind) -> int:
-	match kind:
-		EntityDef.Kind.BARRACKS, EntityDef.Kind.ARCHERY_RANGE:
-			return 3
-		EntityDef.Kind.STABLE, EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL:
-			return 2
-		EntityDef.Kind.SIEGE_WORKSHOP, EntityDef.Kind.KEEP:
-			return 1
-		_:
-			return 0
+	if is_military_producer(kind):
+		return 0
+	return 0
 
 
 ## 建筑默认解锁的可训兵种（不含需升级解锁的进阶兵）。
@@ -168,6 +165,15 @@ static func building_unit_upgrade(kind: EntityDef.Kind) -> Dictionary:
 				"wood_cost": 0,
 				"min_age": 2,
 			}
+		EntityDef.Kind.ARCHERY_RANGE:
+			return {
+				"unit_kind": EntityDef.Kind.CROSSBOWMAN,
+				"label": "升级·弩手",
+				"food_cost": 50,
+				"gold_cost": 40,
+				"wood_cost": 0,
+				"min_age": 2,
+			}
 		_:
 			return {}
 
@@ -189,8 +195,10 @@ static func trainable_kinds_for_building(building: BoardEntity, age: int) -> Arr
 		var key2 := int(unit_kind)
 		if seen.has(key2):
 			continue
-		## 甲胄兵等仍需封建时代。
-		if unit_kind == EntityDef.Kind.MAN_AT_ARMS and age < 2:
+		## 甲胄兵 / 弩手等仍需封建时代。
+		if (
+			unit_kind == EntityDef.Kind.MAN_AT_ARMS or unit_kind == EntityDef.Kind.CROSSBOWMAN
+		) and age < 2:
 			continue
 		seen[key2] = true
 		out.append(unit_kind)
@@ -238,16 +246,13 @@ static func squad_population_cost(kind: EntityDef.Kind, age: int) -> int:
 static func squad_summary(kind: EntityDef.Kind, age: int) -> String:
 	if not is_military_producer(kind):
 		return ""
-	var slots := max_roster_slots(kind)
 	var unlock := default_unlocked_kinds(kind, age)
-	if unlock.is_empty() and slots <= 0:
-		return ""
+	if unlock.is_empty():
+		return "可招募"
 	var names: PackedStringArray = []
 	for unit_kind in unlock:
 		names.append(def_for_kind(unit_kind).display_name)
-	if names.is_empty():
-		return "可招募·席%d" % slots
-	return "可招募 %s·席%d" % ["/".join(names), slots]
+	return "可招募 %s" % "/".join(names)
 
 
 static func roster_summary(roster: Array) -> String:
@@ -545,6 +550,22 @@ static func archer() -> EntityDef:
 	return _with_icon(def)
 
 
+static func crossbowman() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.CROSSBOWMAN
+	def.display_name = "弩手"
+	def.short_label = "弩"
+	def.max_hp = 12
+	def.attack = 4
+	def.attack_range = 3.2
+	def.move_speed = 1.35
+	## 高级远程：食 + 金。
+	def.food_cost = 30
+	def.gold_cost = 25
+	def.population_cost = 1
+	return _with_icon(def)
+
+
 static func man_at_arms() -> EntityDef:
 	var def := EntityDef.new()
 	def.kind = EntityDef.Kind.MAN_AT_ARMS
@@ -554,7 +575,9 @@ static func man_at_arms() -> EntityDef:
 	def.attack = 4
 	def.attack_range = 0.9
 	def.move_speed = 1.5
+	## 高级兵：食 + 金。
 	def.food_cost = 28
+	def.gold_cost = 20
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -568,7 +591,9 @@ static func horseman() -> EntityDef:
 	def.attack = 4
 	def.attack_range = 0.9
 	def.move_speed = 2.4
+	## 高级兵：食 + 金。
 	def.food_cost = 35
+	def.gold_cost = 25
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -582,7 +607,9 @@ static func battering_ram() -> EntityDef:
 	def.attack = 5
 	def.attack_range = 0.85
 	def.move_speed = 0.95
+	## 高级兵：食 + 金。
 	def.food_cost = 40
+	def.gold_cost = 30
 	def.population_cost = 2
 	return _with_icon(def)
 
