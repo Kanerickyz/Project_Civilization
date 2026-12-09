@@ -244,6 +244,58 @@ func apply_economy_income() -> void:
 	]
 
 
+## 胜局结算文案：先入账经营收入，再拼进结果条。
+func settle_victory_with_economy_income(base_result: String) -> String:
+	apply_economy_income()
+	return "%s · %s" % [base_result, last_income_note]
+
+
+## 去掉敌方机动单位（据点等建筑保留）。
+func purge_enemy_mobile_units() -> void:
+	var kept: Array[BoardEntity] = []
+	for entity in entities:
+		if entity == null:
+			continue
+		if entity.faction == Faction.ENEMY and not claims_cell(entity.def):
+			continue
+		kept.append(entity)
+	entities = kept
+	remove_dead_from_occupancy()
+
+
+## 新回合准备：清敌军机动单位与己方旧机动单位，保留存活建筑；返回需重建小队的军事建筑。
+func prepare_new_turn_buildings() -> Array[BoardEntity]:
+	purge_enemy_mobile_units()
+	var kept: Array[BoardEntity] = []
+	var military: Array[BoardEntity] = []
+	for entity in entities:
+		if entity == null:
+			continue
+		if entity.faction == Faction.ENEMY:
+			if entity.alive and claims_cell(entity.def):
+				kept.append(entity)
+			continue
+		if not entity.alive:
+			continue
+		if claims_cell(entity.def):
+			kept.append(entity)
+			if not ContentCatalog.squad_for_building(entity.def.kind, age).is_empty():
+				military.append(entity)
+	entities = kept
+	occupancy.clear()
+	for entity in kept:
+		if claims_cell(entity.def) and in_bounds(entity.cell):
+			occupancy[entity.cell] = entity.id
+	population = 0
+	for entity in kept:
+		if entity.faction != Faction.PLAYER:
+			continue
+		if entity.def.kind == EntityDef.Kind.TOWN_HALL:
+			continue
+		population += entity.def.population_cost
+	return military
+
+
 func can_afford(def: EntityDef) -> bool:
 	return gold >= def.gold_cost and wood >= def.wood_cost
 
