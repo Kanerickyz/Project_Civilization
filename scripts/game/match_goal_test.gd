@@ -103,13 +103,13 @@ static func _test_aoe4_military_stat_ratios() -> bool:
 
 
 static func _test_enemy_army_size_and_damage() -> bool:
-	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 6:
+	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 4:
 		push_error(
-			"MatchGoalTest: outpost raiders expected 6 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
+			"MatchGoalTest: outpost raiders expected 4 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
 		)
 		return false
-	if AutoCombat.WAVE_ARMY_COUNT != 12:
-		push_error("MatchGoalTest: wave army expected 12 got %d" % AutoCombat.WAVE_ARMY_COUNT)
+	if AutoCombat.WAVE_ARMY_COUNT != 8:
+		push_error("MatchGoalTest: wave army expected 8 got %d" % AutoCombat.WAVE_ARMY_COUNT)
 		return false
 	var raider_def := ContentCatalog.raider()
 	if raider_def.attack != 6 or raider_def.max_hp != 18:
@@ -142,7 +142,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_raiders]
 		)
 		return false
-	## 后期难度应显著加压（人数远高于前期，且单体加强）。
+	## 后期难度应显著加压（人数远高于前期，且单体轻加强）。
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
@@ -162,10 +162,27 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [hard_count, wave_raiders]
 		)
 		return false
+	if expect_hard > AutoCombat.WAVE_ARMY_CAP:
+		push_error("MatchGoalTest: hard wave exceeds cap")
+		return false
+	var mid := AutoCombat.wave_army_count(4)
+	if mid <= wave_raiders or mid >= expect_hard:
+		push_error(
+			"MatchGoalTest: mid curve should sit between early and late (%d / %d / %d)"
+			% [wave_raiders, mid, expect_hard]
+		)
+		return false
 	var scaled := AutoCombat.scaled_raider_def(raider_def, 8)
 	if scaled.max_hp <= raider_def.max_hp or scaled.attack <= raider_def.attack:
 		push_error(
 			"MatchGoalTest: late raider should be stronger (hp %d→%d atk %d→%d)"
+			% [raider_def.max_hp, scaled.max_hp, raider_def.attack, scaled.attack]
+		)
+		return false
+	## AOE4 基线已强：终局加幅应克制（血 ≤+8、攻 ≤+3）。
+	if scaled.max_hp > raider_def.max_hp + 8 or scaled.attack > raider_def.attack + 3:
+		push_error(
+			"MatchGoalTest: late scale too steep (hp %d→%d atk %d→%d)"
 			% [raider_def.max_hp, scaled.max_hp, raider_def.attack, scaled.attack]
 		)
 		return false
@@ -183,8 +200,16 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		push_error("MatchGoalTest: spawned hard raider missing scaled stats")
 		return false
 	print(
-		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d→%d)"
-		% [raiders, wave_raiders, hard_count, raider_def.attack, scaled.attack]
+		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d→%d hp=%d→%d)"
+		% [
+			raiders,
+			wave_raiders,
+			hard_count,
+			raider_def.attack,
+			scaled.attack,
+			raider_def.max_hp,
+			scaled.max_hp,
+		]
 	)
 	return true
 
