@@ -103,20 +103,13 @@ static func _test_aoe4_military_stat_ratios() -> bool:
 
 
 static func _test_enemy_army_size_and_damage() -> bool:
-	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 4:
+	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 7:
 		push_error(
-			"MatchGoalTest: outpost raiders expected 4 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
+			"MatchGoalTest: outpost baseline expected 7 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
 		)
 		return false
-	if AutoCombat.WAVE_ARMY_COUNT != 8:
-		push_error("MatchGoalTest: wave army expected 8 got %d" % AutoCombat.WAVE_ARMY_COUNT)
-		return false
-	var raider_def := ContentCatalog.raider()
-	if raider_def.attack != 6 or raider_def.max_hp != 18:
-		push_error(
-			"MatchGoalTest: raider AOE stats expected hp18/atk6 got hp%d/atk%d"
-			% [raider_def.max_hp, raider_def.attack]
-		)
+	if AutoCombat.WAVE_ARMY_COUNT != 14:
+		push_error("MatchGoalTest: wave baseline expected 14 got %d" % AutoCombat.WAVE_ARMY_COUNT)
 		return false
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
@@ -124,94 +117,109 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(3, 7))
-	AutoCombat.spawn_enemy_army(state, raider_def)
-	var raiders := state.count_living_raiders()
-	var expect := AutoCombat.outpost_raider_count(0) * 2
-	if raiders != expect:
-		push_error("MatchGoalTest: expected %d raiders got %d" % [expect, raiders])
+	AutoCombat.spawn_enemy_army(state, ContentCatalog.raider())
+	var early_outpost := state.count_living_raiders()
+	var expect_outpost := AutoCombat.outpost_raider_count(0) * 2
+	if early_outpost != expect_outpost:
+		push_error("MatchGoalTest: expected %d early outpost army got %d" % [expect_outpost, early_outpost])
+		return false
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.ENEMY, true) != early_outpost:
+		push_error("MatchGoalTest: early outpost army should be all spearmen")
 		return false
 	var wave_state := MatchState.new()
 	wave_state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	wave_state.difficulty = 0
 	wave_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	AutoCombat.spawn_enemy_army(wave_state, raider_def)
-	var wave_raiders := wave_state.count_living_raiders()
-	if wave_raiders != AutoCombat.wave_army_count(0):
+	AutoCombat.spawn_enemy_army(wave_state, ContentCatalog.raider())
+	var wave_early := wave_state.count_living_raiders()
+	if wave_early != AutoCombat.wave_army_count(0):
 		push_error(
-			"MatchGoalTest: expected %d wave raiders got %d"
-			% [AutoCombat.wave_army_count(0), wave_raiders]
+			"MatchGoalTest: expected %d early wave got %d"
+			% [AutoCombat.wave_army_count(0), wave_early]
 		)
 		return false
-	## 后期难度应显著加压（人数远高于前期，且单体轻加强）。
+	## 后期：人数受控，编制变复杂（不应再靠人数翻倍加压）。
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
 	hard.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	AutoCombat.spawn_enemy_army(hard, raider_def)
+	AutoCombat.spawn_enemy_army(hard, ContentCatalog.raider())
 	var hard_count := hard.count_living_raiders()
 	var expect_hard := AutoCombat.wave_army_count(8)
 	if hard_count != expect_hard:
 		push_error(
 			"MatchGoalTest: hard wave want %d got %d (early=%d)"
-			% [expect_hard, hard_count, wave_raiders]
+			% [expect_hard, hard_count, wave_early]
 		)
 		return false
-	if hard_count < wave_raiders * 2:
-		push_error(
-			"MatchGoalTest: hard wave should at least double early (%d vs %d)"
-			% [hard_count, wave_raiders]
-		)
-		return false
-	if expect_hard > AutoCombat.WAVE_ARMY_CAP:
+	if hard_count > AutoCombat.WAVE_ARMY_CAP:
 		push_error("MatchGoalTest: hard wave exceeds cap")
 		return false
-	var mid := AutoCombat.wave_army_count(4)
-	if mid <= wave_raiders or mid >= expect_hard:
+	## 早期低质略多或持平；中期混编人数应 ≤ 早期矛潮。
+	var mid_n := AutoCombat.wave_army_count(4)
+	if mid_n > wave_early:
 		push_error(
-			"MatchGoalTest: mid curve should sit between early and late (%d / %d / %d)"
-			% [wave_raiders, mid, expect_hard]
+			"MatchGoalTest: mid count should not exceed early spear tide (%d > %d)"
+			% [mid_n, wave_early]
 		)
 		return false
-	var scaled := AutoCombat.scaled_raider_def(raider_def, 8)
-	if scaled.max_hp <= raider_def.max_hp or scaled.attack <= raider_def.attack:
+	if hard_count > wave_early + 2:
 		push_error(
-			"MatchGoalTest: late raider should be stronger (hp %d→%d atk %d→%d)"
-			% [raider_def.max_hp, scaled.max_hp, raider_def.attack, scaled.attack]
+			"MatchGoalTest: late count should stay controlled vs early (%d vs %d)"
+			% [hard_count, wave_early]
 		)
 		return false
-	## AOE4 基线已强：终局加幅应克制（血 ≤+8、攻 ≤+3）。
-	if scaled.max_hp > raider_def.max_hp + 8 or scaled.attack > raider_def.attack + 3:
-		push_error(
-			"MatchGoalTest: late scale too steep (hp %d→%d atk %d→%d)"
-			% [raider_def.max_hp, scaled.max_hp, raider_def.attack, scaled.attack]
-		)
+	var kinds_early := _enemy_kind_set(wave_state)
+	var kinds_mid := _kind_list_set(AutoCombat.build_enemy_kind_list(4, 11))
+	var kinds_hard := _enemy_kind_set(hard)
+	if not kinds_early.has(int(EntityDef.Kind.SPEARMAN)) or kinds_early.size() != 1:
+		push_error("MatchGoalTest: early roster should be spear-only, got %s" % str(kinds_early.keys()))
 		return false
-	var early_scaled := AutoCombat.scaled_raider_def(raider_def, 1)
-	if early_scaled.max_hp != raider_def.max_hp or early_scaled.attack != raider_def.attack:
-		push_error("MatchGoalTest: early raider strength must stay at baseline")
+	if (
+		not kinds_mid.has(int(EntityDef.Kind.CROSSBOWMAN))
+		or not kinds_mid.has(int(EntityDef.Kind.MAN_AT_ARMS))
+	):
+		push_error("MatchGoalTest: mid roster missing xbow/maa, got %s" % str(kinds_mid.keys()))
 		return false
-	## 抽样一只后期兵确认刷兵用了缩放定义。
-	var sample: BoardEntity = null
+	if (
+		not kinds_hard.has(int(EntityDef.Kind.HORSEMAN))
+		or not kinds_hard.has(int(EntityDef.Kind.BATTERING_RAM))
+		or not kinds_hard.has(int(EntityDef.Kind.CROSSBOWMAN))
+	):
+		push_error("MatchGoalTest: late roster should mix horse/ram/xbow, got %s" % str(kinds_hard.keys()))
+		return false
+	## 波次胜负应统计全部敌方机动编制，而非仅掠夺者。
+	hard.spawned_wave_mask = AutoCombat.ARMY_SPAWNED_BIT
 	for ent in hard.entities:
-		if ent != null and ent.alive and ent.def.kind == EntityDef.Kind.RAIDER:
-			sample = ent
-			break
-	if sample == null or sample.hp != scaled.max_hp or sample.def.attack != scaled.attack:
-		push_error("MatchGoalTest: spawned hard raider missing scaled stats")
+		if ent != null and ent.alive and ent.faction == MatchState.Faction.ENEMY and not ent.def.is_building:
+			ent.alive = false
+	var win := AutoCombat.evaluate_result(hard)
+	if not win.begins_with("胜利"):
+		push_error("MatchGoalTest: clearing mixed army should win waves, got %s" % win)
 		return false
 	print(
-		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d→%d hp=%d→%d)"
-		% [
-			raiders,
-			wave_raiders,
-			hard_count,
-			raider_def.attack,
-			scaled.attack,
-			raider_def.max_hp,
-			scaled.max_hp,
-		]
+		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d kinds_hard=%d)"
+		% [early_outpost, wave_early, hard_count, kinds_hard.size()]
 	)
 	return true
+
+
+static func _enemy_kind_set(state: MatchState) -> Dictionary:
+	var kinds: Dictionary = {}
+	for ent in state.entities:
+		if ent == null or not ent.alive:
+			continue
+		if ent.faction != MatchState.Faction.ENEMY or ent.def == null or ent.def.is_building:
+			continue
+		kinds[int(ent.def.kind)] = true
+	return kinds
+
+
+static func _kind_list_set(kind_list: Array) -> Dictionary:
+	var kinds: Dictionary = {}
+	for raw in kind_list:
+		kinds[int(raw)] = true
+	return kinds
 
 
 static func _test_economy_building_income() -> bool:
