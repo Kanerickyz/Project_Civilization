@@ -4,8 +4,11 @@ extends RefCounted
 
 
 ## 开战一次刷入的敌军规模基线（有限兵力；随节点 difficulty 加压）。
+## 前期基线不变；中后期相对 depth 显著抬升人数上限。
 const OUTPOST_RAIDERS_PER_OUTPOST := 6
 const WAVE_ARMY_COUNT := 12
+const OUTPOST_RAIDERS_CAP := 28
+const WAVE_ARMY_CAP := 48
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军已一次性部署完毕。
@@ -13,13 +16,29 @@ const ARMY_SPAWNED_BIT := 1
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 前期 ~6，终局深度约 +难度加成（封顶 14）。
-	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + maxi(difficulty - 1, 0), 4, 14)
+	## 前期 ~6；难度≤2 轻加压；中后期每档 +3（封顶 28）。
+	var d := maxi(difficulty, 0)
+	var bonus := maxi(d - 1, 0) if d <= 2 else 1 + (d - 2) * 3
+	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + bonus, 4, OUTPOST_RAIDERS_CAP)
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 前期 12，中后期每层 +2（封顶 26）。
-	return clampi(WAVE_ARMY_COUNT + maxi(difficulty - 1, 0) * 2, 8, 26)
+	## 前期 12；难度≤2 轻加压；中后期每档 +5（封顶 48）。
+	var d := maxi(difficulty, 0)
+	var bonus := maxi(d - 1, 0) * 2 if d <= 2 else 2 + (d - 2) * 5
+	return clampi(WAVE_ARMY_COUNT + bonus, 8, WAVE_ARMY_CAP)
+
+
+## 掠夺者单体强度：前期保持基础；中后期随难度加血/加攻。
+static func scaled_raider_def(base: EntityDef, difficulty: int) -> EntityDef:
+	var d := maxi(difficulty, 0)
+	if base == null or d <= 2:
+		return base
+	var def := base.duplicate(true) as EntityDef
+	var extra := d - 2
+	def.max_hp = base.max_hp + extra * 2
+	def.attack = base.attack + int(extra / 2)
+	return def
 
 
 ## 推进一帧自动战；返回本帧命中事件（供表现层震动/闪白/投掷物，不改结算时机）。
@@ -41,8 +60,9 @@ static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
 	var difficulty := state.difficulty
 	if state.run_is_final:
 		difficulty = maxi(difficulty, 8)
+	var scaled := scaled_raider_def(raider_def, difficulty)
 	if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-		_spawn_map_raiders(state, raider_def, wave_army_count(difficulty))
+		_spawn_map_raiders(state, scaled, wave_army_count(difficulty))
 		return
 	var per_outpost := outpost_raider_count(difficulty)
 	var spawned_any := false
@@ -55,9 +75,9 @@ static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
 			var row := int(j / 4)
 			var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
 			var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
-			state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
+			state.spawn_at_pos(scaled, MatchState.Faction.ENEMY, spawn_pos)
 	if not spawned_any:
-		_spawn_map_raiders(state, raider_def, wave_army_count(difficulty))
+		_spawn_map_raiders(state, scaled, wave_army_count(difficulty))
 
 
 static func evaluate_result(state: MatchState) -> String:
@@ -78,12 +98,14 @@ static func evaluate_result(state: MatchState) -> String:
 
 
 static func _spawn_map_raiders(state: MatchState, raider_def: EntityDef, count: int) -> void:
-	var cols := 5
+	## 中后期编制更大：加宽列数并收紧行距，避免堆出视野。
+	var cols := 6 if count > 26 else 5
+	var row_gap := 0.36 if count > 26 else 0.45
 	for j in count:
 		var col := j % cols
 		var row := int(j / cols)
-		var x := 0.55 + float(col) * ((float(MatchState.COLS) - 1.1) / float(maxi(cols - 1, 1)))
-		var y := float(MatchState.ROWS) - 0.55 - float(row) * 0.45
+		var x := 0.45 + float(col) * ((float(MatchState.COLS) - 0.9) / float(maxi(cols - 1, 1)))
+		var y := float(MatchState.ROWS) - 0.50 - float(row) * row_gap
 		var spawn_pos := state.clamp_world_pos(Vector2(x, y))
 		state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
 

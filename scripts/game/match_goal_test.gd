@@ -142,22 +142,49 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_raiders]
 		)
 		return false
-	## 后期难度应明显加压。
+	## 后期难度应显著加压（人数远高于前期，且单体加强）。
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
 	hard.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	AutoCombat.spawn_enemy_army(hard, raider_def)
 	var hard_count := hard.count_living_raiders()
-	if hard_count <= wave_raiders:
+	var expect_hard := AutoCombat.wave_army_count(8)
+	if hard_count != expect_hard:
 		push_error(
-			"MatchGoalTest: hard wave should exceed early wave (%d vs %d)"
+			"MatchGoalTest: hard wave want %d got %d (early=%d)"
+			% [expect_hard, hard_count, wave_raiders]
+		)
+		return false
+	if hard_count < wave_raiders * 2:
+		push_error(
+			"MatchGoalTest: hard wave should at least double early (%d vs %d)"
 			% [hard_count, wave_raiders]
 		)
 		return false
+	var scaled := AutoCombat.scaled_raider_def(raider_def, 8)
+	if scaled.max_hp <= raider_def.max_hp or scaled.attack <= raider_def.attack:
+		push_error(
+			"MatchGoalTest: late raider should be stronger (hp %d→%d atk %d→%d)"
+			% [raider_def.max_hp, scaled.max_hp, raider_def.attack, scaled.attack]
+		)
+		return false
+	var early_scaled := AutoCombat.scaled_raider_def(raider_def, 1)
+	if early_scaled.max_hp != raider_def.max_hp or early_scaled.attack != raider_def.attack:
+		push_error("MatchGoalTest: early raider strength must stay at baseline")
+		return false
+	## 抽样一只后期兵确认刷兵用了缩放定义。
+	var sample: BoardEntity = null
+	for ent in hard.entities:
+		if ent != null and ent.alive and ent.def.kind == EntityDef.Kind.RAIDER:
+			sample = ent
+			break
+	if sample == null or sample.hp != scaled.max_hp or sample.def.attack != scaled.attack:
+		push_error("MatchGoalTest: spawned hard raider missing scaled stats")
+		return false
 	print(
-		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d)"
-		% [raiders, wave_raiders, hard_count, raider_def.attack]
+		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d atk=%d→%d)"
+		% [raiders, wave_raiders, hard_count, raider_def.attack, scaled.attack]
 	)
 	return true
 
