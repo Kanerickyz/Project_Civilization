@@ -54,8 +54,9 @@ func _run() -> void:
 		push_error("pc132 capture: expected denser enemy army, got %d raiders" % raiders)
 		quit(1)
 		return
-	if atk != 1:
-		push_error("pc132 capture: expected raider attack 1, got %d" % atk)
+	## PC-140：掠夺者对齐 AOE4 desert-raider 比例（攻 6）；编制仍为加倍。
+	if atk != 6:
+		push_error("pc132 capture: expected raider attack 6 (AOE4 ratio), got %d" % atk)
 		quit(1)
 		return
 	if not _save_shot(OUT):
