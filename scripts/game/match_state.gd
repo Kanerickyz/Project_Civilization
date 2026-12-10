@@ -439,8 +439,19 @@ func refund_spend(def: EntityDef, extra_food: int = 0) -> void:
 	food += def.food_cost + maxi(extra_food, 0)
 
 
+func count_living_enemy_army() -> int:
+	## 存活敌方机动编制（不含前哨等建筑）。
+	var n := 0
+	for entity in living_of_faction(Faction.ENEMY):
+		if entity.def == null or entity.def.is_building:
+			continue
+		n += 1
+	return n
+
+
 func count_living_raiders() -> int:
-	return count_kind(EntityDef.Kind.RAIDER, Faction.ENEMY, true)
+	## 兼容旧名：等同 count_living_enemy_army（混编后不再只计掠夺者）。
+	return count_living_enemy_army()
 
 
 ## 导出存活己方建筑，供远征跨节点携带（含剩余 HP / 花名册 / 派工）。

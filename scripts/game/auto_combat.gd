@@ -3,13 +3,13 @@ extends RefCounted
 ## 自动战：连续世界坐标移动（类帝国时代），开战一次部署有限敌军，大军对冲。
 
 
-## 开战一次刷入的敌军规模基线（有限兵力；随节点 difficulty 加压）。
-## AOE4 掠夺者基线（血 18 / 攻 6）已偏强：前期人数下调保证可玩；
-## 中后期仍沿用 #151 陡升形态，但步长/封顶与单体缩放按玩家人口≈16 重标定。
-const OUTPOST_RAIDERS_PER_OUTPOST := 4
-const WAVE_ARMY_COUNT := 8
-const OUTPOST_RAIDERS_CAP := 16
-const WAVE_ARMY_CAP := 28
+## 开战一次刷入的敌军规模基线（有限兵力）。
+## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合；人数与编制强度匹配：
+## 早期低质可略多，后期强兵混合控数量（不再靠人数陡升）。
+const OUTPOST_RAIDERS_PER_OUTPOST := 7
+const WAVE_ARMY_COUNT := 14
+const OUTPOST_RAIDERS_CAP := 8
+const WAVE_ARMY_CAP := 16
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军已一次性部署完毕。
@@ -17,26 +17,168 @@ const ARMY_SPAWNED_BIT := 1
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 前期 ~4；难度≤2 轻加压；中后期每档 +2（封顶 16）。
+	## 早期低质略多；中期混编制略收；终局强兵控数量（封顶 8）。
 	var d := maxi(difficulty, 0)
-	var bonus := maxi(d - 1, 0) if d <= 2 else 1 + (d - 2) * 2
-	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + bonus, 3, OUTPOST_RAIDERS_CAP)
+	var n := OUTPOST_RAIDERS_PER_OUTPOST
+	if d <= 1:
+		n = 7
+	elif d == 2:
+		n = 6
+	elif d <= 4:
+		n = 5
+	elif d <= 6:
+		n = 6
+	else:
+		n = 7
+	return clampi(n, 4, OUTPOST_RAIDERS_CAP)
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 前期 8；难度≤2 轻加压；中后期每档 +3（封顶 28）。
+	## 早期矛兵潮约 14；中期混编收一点；终局强混编约 14（封顶 16）。
 	var d := maxi(difficulty, 0)
-	var bonus := maxi(d - 1, 0) * 2 if d <= 2 else 2 + (d - 2) * 3
-	return clampi(WAVE_ARMY_COUNT + bonus, 6, WAVE_ARMY_CAP)
+	var n := WAVE_ARMY_COUNT
+	if d <= 1:
+		n = 14
+	elif d == 2:
+		n = 13
+	elif d <= 4:
+		n = 11
+	elif d <= 6:
+		n = 12
+	else:
+		n = 14
+	return clampi(n, 8, WAVE_ARMY_CAP)
 
 
-## 掠夺者单体强度：前期保持 AOE4 基线；中后期轻量加血/偶加攻（基线已强，不再陡加）。
+## 难度 → 编制权重（AOE 兵种）。确定性按权重摊派，不掷骰。
+static func enemy_roster_weights(difficulty: int) -> Array:
+	var d := maxi(difficulty, 0)
+	if d <= 1:
+		return [{"kind": EntityDef.Kind.SPEARMAN, "w": 10}]
+	if d == 2:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 7},
+			{"kind": EntityDef.Kind.ARCHER, "w": 3},
+		]
+	if d == 3:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 5},
+			{"kind": EntityDef.Kind.ARCHER, "w": 3},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+		]
+	if d == 4:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 4},
+			{"kind": EntityDef.Kind.ARCHER, "w": 2},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+		]
+	if d == 5:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 3},
+			{"kind": EntityDef.Kind.ARCHER, "w": 2},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
+		]
+	if d == 6:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 2},
+			{"kind": EntityDef.Kind.ARCHER, "w": 2},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
+			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
+		]
+	if d == 7:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 2},
+			{"kind": EntityDef.Kind.ARCHER, "w": 1},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 3},
+			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
+		]
+	## d >= 8：终局复杂混编。
+	return [
+		{"kind": EntityDef.Kind.SPEARMAN, "w": 1},
+		{"kind": EntityDef.Kind.ARCHER, "w": 1},
+		{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+		{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+		{"kind": EntityDef.Kind.HORSEMAN, "w": 3},
+		{"kind": EntityDef.Kind.BATTERING_RAM, "w": 2},
+	]
+
+
+## 按权重摊派 count 个兵种；最大余数法补齐，结果稳定可测。
+static func build_enemy_kind_list(difficulty: int, count: int) -> Array:
+	var out: Array = []
+	var n := maxi(count, 0)
+	if n <= 0:
+		return out
+	var weights: Array = enemy_roster_weights(difficulty)
+	var total_w := 0
+	for entry in weights:
+		total_w += int(entry.get("w", 0))
+	if total_w <= 0:
+		for _i in n:
+			out.append(EntityDef.Kind.SPEARMAN)
+		return out
+	var assigned := 0
+	var remainders: Array = []
+	for i in weights.size():
+		var entry: Dictionary = weights[i]
+		var w := int(entry.get("w", 0))
+		var exact := float(n) * float(w) / float(total_w)
+		var base_n := int(floor(exact))
+		remainders.append({"i": i, "frac": exact - float(base_n), "kind": entry.get("kind")})
+		for _j in base_n:
+			out.append(entry.get("kind"))
+			assigned += 1
+	remainders.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["frac"]), float(b["frac"])):
+			return float(a["frac"]) > float(b["frac"])
+		return int(a["i"]) < int(b["i"])
+	)
+	var idx := 0
+	while assigned < n and not remainders.is_empty():
+		out.append(remainders[idx % remainders.size()]["kind"])
+		assigned += 1
+		idx += 1
+	## 近战靠前、远程/攻城靠后，便于据点旁近战先顶上。
+	out.sort_custom(func(a, b) -> bool:
+		return _roster_sort_key(a as EntityDef.Kind) < _roster_sort_key(b as EntityDef.Kind)
+	)
+	return out
+
+
+static func _roster_sort_key(kind: EntityDef.Kind) -> int:
+	match kind:
+		EntityDef.Kind.SPEARMAN:
+			return 0
+		EntityDef.Kind.MAN_AT_ARMS:
+			return 1
+		EntityDef.Kind.HORSEMAN:
+			return 2
+		EntityDef.Kind.RAIDER:
+			return 3
+		EntityDef.Kind.ARCHER:
+			return 4
+		EntityDef.Kind.CROSSBOWMAN:
+			return 5
+		EntityDef.Kind.BATTERING_RAM:
+			return 6
+		_:
+			return 9
+
+
+## 兼容旧接口：仅对掠夺者做轻度终局缩放；混编主力不再叠加强化。
 static func scaled_raider_def(base: EntityDef, difficulty: int) -> EntityDef:
 	var d := maxi(difficulty, 0)
-	if base == null or d <= 2:
+	if base == null or base.kind != EntityDef.Kind.RAIDER or d <= 5:
 		return base
 	var def := base.duplicate(true) as EntityDef
-	var extra := d - 2
+	var extra := d - 5
 	def.max_hp = base.max_hp + extra
 	def.attack = base.attack + int(extra / 3)
 	return def
@@ -54,16 +196,16 @@ static func process_battle(state: MatchState, delta: float, _raider_def: EntityD
 
 
 ## 开战时一次性部署节点规模敌军；战斗中不再刷兵。
-static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
+## raider_def 保留签名兼容；实际按难度编制刷 AOE 兵种。
+static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return
 	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
 	var difficulty := state.difficulty
 	if state.run_is_final:
 		difficulty = maxi(difficulty, 8)
-	var scaled := scaled_raider_def(raider_def, difficulty)
 	if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-		_spawn_map_raiders(state, scaled, wave_army_count(difficulty))
+		_spawn_map_army(state, difficulty, wave_army_count(difficulty))
 		return
 	var per_outpost := outpost_raider_count(difficulty)
 	var spawned_any := false
@@ -71,14 +213,16 @@ static func spawn_enemy_army(state: MatchState, raider_def: EntityDef) -> void:
 		if outpost.def.kind != EntityDef.Kind.OUTPOST:
 			continue
 		spawned_any = true
-		for j in per_outpost:
+		var kinds: Array = build_enemy_kind_list(difficulty, per_outpost)
+		for j in kinds.size():
 			var col := j % 4
 			var row := int(j / 4)
 			var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
 			var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
-			state.spawn_at_pos(scaled, MatchState.Faction.ENEMY, spawn_pos)
+			var def := ContentCatalog.def_for_kind(kinds[j] as EntityDef.Kind)
+			state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
 	if not spawned_any:
-		_spawn_map_raiders(state, scaled, wave_army_count(difficulty))
+		_spawn_map_army(state, difficulty, wave_army_count(difficulty))
 
 
 static func evaluate_result(state: MatchState) -> String:
@@ -98,17 +242,19 @@ static func evaluate_result(state: MatchState) -> String:
 	return ""
 
 
-static func _spawn_map_raiders(state: MatchState, raider_def: EntityDef, count: int) -> void:
-	## 中后期编制更大：加宽列数并收紧行距，避免堆出视野。
-	var cols := 6 if count > 20 else 5
-	var row_gap := 0.38 if count > 20 else 0.45
-	for j in count:
+static func _spawn_map_army(state: MatchState, difficulty: int, count: int) -> void:
+	var kinds: Array = build_enemy_kind_list(difficulty, count)
+	## 编制更大时加宽列数并收紧行距，避免堆出视野。
+	var cols := 6 if kinds.size() > 12 else 5
+	var row_gap := 0.38 if kinds.size() > 12 else 0.45
+	for j in kinds.size():
 		var col := j % cols
 		var row := int(j / cols)
 		var x := 0.45 + float(col) * ((float(MatchState.COLS) - 0.9) / float(maxi(cols - 1, 1)))
 		var y := float(MatchState.ROWS) - 0.50 - float(row) * row_gap
 		var spawn_pos := state.clamp_world_pos(Vector2(x, y))
-		state.spawn_at_pos(raider_def, MatchState.Faction.ENEMY, spawn_pos)
+		var def := ContentCatalog.def_for_kind(kinds[j] as EntityDef.Kind)
+		state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
 
 
 static func _tick_cooldowns(state: MatchState, delta: float) -> void:
@@ -154,7 +300,8 @@ static func _resolve_attacks(state: MatchState) -> Array:
 
 static func _projectile_kind(kind: EntityDef.Kind) -> String:
 	match kind:
-		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHER, EntityDef.Kind.KEEP:
+		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHER, EntityDef.Kind.CROSSBOWMAN, \
+		EntityDef.Kind.KEEP:
 			return "arrow"
 		EntityDef.Kind.TOWN_HALL:
 			return "bolt"
