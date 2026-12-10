@@ -4,11 +4,12 @@ extends RefCounted
 
 
 ## 开战一次刷入的敌军规模基线（有限兵力；随节点 difficulty 加压）。
-## 前期基线不变；中后期相对 depth 显著抬升人数上限。
-const OUTPOST_RAIDERS_PER_OUTPOST := 6
-const WAVE_ARMY_COUNT := 12
-const OUTPOST_RAIDERS_CAP := 28
-const WAVE_ARMY_CAP := 48
+## AOE4 掠夺者基线（血 18 / 攻 6）已偏强：前期人数下调保证可玩；
+## 中后期仍沿用 #151 陡升形态，但步长/封顶与单体缩放按玩家人口≈16 重标定。
+const OUTPOST_RAIDERS_PER_OUTPOST := 4
+const WAVE_ARMY_COUNT := 8
+const OUTPOST_RAIDERS_CAP := 16
+const WAVE_ARMY_CAP := 28
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军已一次性部署完毕。
@@ -16,28 +17,28 @@ const ARMY_SPAWNED_BIT := 1
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 前期 ~6；难度≤2 轻加压；中后期每档 +3（封顶 28）。
+	## 前期 ~4；难度≤2 轻加压；中后期每档 +2（封顶 16）。
 	var d := maxi(difficulty, 0)
-	var bonus := maxi(d - 1, 0) if d <= 2 else 1 + (d - 2) * 3
-	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + bonus, 4, OUTPOST_RAIDERS_CAP)
+	var bonus := maxi(d - 1, 0) if d <= 2 else 1 + (d - 2) * 2
+	return clampi(OUTPOST_RAIDERS_PER_OUTPOST + bonus, 3, OUTPOST_RAIDERS_CAP)
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 前期 12；难度≤2 轻加压；中后期每档 +5（封顶 48）。
+	## 前期 8；难度≤2 轻加压；中后期每档 +3（封顶 28）。
 	var d := maxi(difficulty, 0)
-	var bonus := maxi(d - 1, 0) * 2 if d <= 2 else 2 + (d - 2) * 5
-	return clampi(WAVE_ARMY_COUNT + bonus, 8, WAVE_ARMY_CAP)
+	var bonus := maxi(d - 1, 0) * 2 if d <= 2 else 2 + (d - 2) * 3
+	return clampi(WAVE_ARMY_COUNT + bonus, 6, WAVE_ARMY_CAP)
 
 
-## 掠夺者单体强度：前期保持基础；中后期随难度加血/加攻。
+## 掠夺者单体强度：前期保持 AOE4 基线；中后期轻量加血/偶加攻（基线已强，不再陡加）。
 static func scaled_raider_def(base: EntityDef, difficulty: int) -> EntityDef:
 	var d := maxi(difficulty, 0)
 	if base == null or d <= 2:
 		return base
 	var def := base.duplicate(true) as EntityDef
 	var extra := d - 2
-	def.max_hp = base.max_hp + extra * 2
-	def.attack = base.attack + int(extra / 2)
+	def.max_hp = base.max_hp + extra
+	def.attack = base.attack + int(extra / 3)
 	return def
 
 
@@ -99,8 +100,8 @@ static func evaluate_result(state: MatchState) -> String:
 
 static func _spawn_map_raiders(state: MatchState, raider_def: EntityDef, count: int) -> void:
 	## 中后期编制更大：加宽列数并收紧行距，避免堆出视野。
-	var cols := 6 if count > 26 else 5
-	var row_gap := 0.36 if count > 26 else 0.45
+	var cols := 6 if count > 20 else 5
+	var row_gap := 0.38 if count > 20 else 0.45
 	for j in count:
 		var col := j % cols
 		var row := int(j / cols)
