@@ -522,11 +522,15 @@ static func landmark_cavalry_school() -> EntityDef:
 	return _with_icon(def)
 
 
+## 军事单位战斗数值对齐 AOE4（aoe4world/data）比例。
+## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/1.85；射程按棋盘压缩（近战≈0.9，远程≈3.5）。
+## 冲车攻城伤官方 200 对 5×8 盘过猛，HP 按比例、攻击压缩，仍靠对建筑双倍。
 static func spearman() -> EntityDef:
 	var def := EntityDef.new()
 	def.kind = EntityDef.Kind.SPEARMAN
 	def.display_name = "矛兵"
 	def.short_label = "矛"
+	## AOE4 French spearman-1：80/7/0.295/1.25
 	def.max_hp = 12
 	def.attack = 3
 	def.attack_range = 0.9
@@ -541,10 +545,11 @@ static func archer() -> EntityDef:
 	def.kind = EntityDef.Kind.ARCHER
 	def.display_name = "弓箭手"
 	def.short_label = "弓"
-	def.max_hp = 9
+	## AOE4 French archer-2：70/5/5/1.25 → HP·攻相对矛兵 70/80、5/7
+	def.max_hp = 11
 	def.attack = 2
-	def.attack_range = 3.1
-	def.move_speed = 1.55
+	def.attack_range = 3.5
+	def.move_speed = 1.85
 	def.food_cost = 18
 	def.population_cost = 1
 	return _with_icon(def)
@@ -555,10 +560,11 @@ static func crossbowman() -> EntityDef:
 	def.kind = EntityDef.Kind.CROSSBOWMAN
 	def.display_name = "弩手"
 	def.short_label = "弩"
+	## AOE4 English/Abbasid crossbowman-3：80/11/5/1.125
 	def.max_hp = 12
-	def.attack = 4
-	def.attack_range = 3.2
-	def.move_speed = 1.35
+	def.attack = 5
+	def.attack_range = 3.5
+	def.move_speed = 1.67
 	## 高级远程：食 + 金。
 	def.food_cost = 30
 	def.gold_cost = 25
@@ -571,10 +577,11 @@ static func man_at_arms() -> EntityDef:
 	def.kind = EntityDef.Kind.MAN_AT_ARMS
 	def.display_name = "甲胄兵"
 	def.short_label = "甲"
+	## AOE4 English man-at-arms-2（封建）：120/10/0.295/1.125
 	def.max_hp = 18
 	def.attack = 4
 	def.attack_range = 0.9
-	def.move_speed = 1.5
+	def.move_speed = 1.67
 	## 高级兵：食 + 金。
 	def.food_cost = 28
 	def.gold_cost = 20
@@ -587,10 +594,11 @@ static func horseman() -> EntityDef:
 	def.kind = EntityDef.Kind.HORSEMAN
 	def.display_name = "骑手"
 	def.short_label = "骑"
-	def.max_hp = 14
+	## AOE4 French horseman-2：125/9/0.375/1.875
+	def.max_hp = 19
 	def.attack = 4
-	def.attack_range = 0.9
-	def.move_speed = 2.4
+	def.attack_range = 1.05
+	def.move_speed = 2.78
 	## 高级兵：食 + 金。
 	def.food_cost = 35
 	def.gold_cost = 25
@@ -603,10 +611,11 @@ static func battering_ram() -> EntityDef:
 	def.kind = EntityDef.Kind.BATTERING_RAM
 	def.display_name = "冲车"
 	def.short_label = "车"
-	def.max_hp = 28
-	def.attack = 5
-	def.attack_range = 0.85
-	def.move_speed = 0.95
+	## AOE4 French battering-ram-2：410 HP / 0.5375 距 / 0.75 速；攻城伤压缩
+	def.max_hp = 62
+	def.attack = 8
+	def.attack_range = 1.2
+	def.move_speed = 1.11
 	## 高级兵：食 + 金。
 	def.food_cost = 40
 	def.gold_cost = 30
@@ -619,10 +628,11 @@ static func raider() -> EntityDef:
 	def.kind = EntityDef.Kind.RAIDER
 	def.display_name = "掠夺者"
 	def.short_label = "掠"
-	def.max_hp = 8
-	def.attack = 1
-	def.attack_range = 0.85
-	def.move_speed = 2.05
+	## AOE4 Ayyubids desert-raider-2：120 HP；近战剑 13 / 移速 1.625（棋盘仍作近战）
+	def.max_hp = 18
+	def.attack = 6
+	def.attack_range = 0.9
+	def.move_speed = 2.41
 	def.population_cost = 0
 	return _with_icon(def)
 
@@ -633,7 +643,8 @@ static func villager() -> EntityDef:
 	def.kind = EntityDef.Kind.VILLAGER
 	def.display_name = "村民"
 	def.short_label = "民"
-	def.max_hp = 6
+	## AOE4 French villager-1：50 HP（不参战，攻保持 0）
+	def.max_hp = 8
 	def.attack = 0
 	def.attack_range = 0.0
 	def.move_speed = 0.0

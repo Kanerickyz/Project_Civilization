@@ -17,6 +17,7 @@ static func run_all() -> bool:
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_and_damage() and ok
+	ok = _test_aoe4_military_stat_ratios() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
 	ok = _test_continuous_recruit_costs() and ok
 	ok = _test_archery_range_crossbow_upgrade() and ok
@@ -54,6 +55,53 @@ static func _test_units_do_not_occupy_cells() -> bool:
 	return true
 
 
+static func _test_aoe4_military_stat_ratios() -> bool:
+	## 相对黑暗矛兵的 AOE4 比例（血/攻）；冲车攻城伤已压缩。
+	var spear := ContentCatalog.spearman()
+	var archer := ContentCatalog.archer()
+	var xbow := ContentCatalog.crossbowman()
+	var maa := ContentCatalog.man_at_arms()
+	var horse := ContentCatalog.horseman()
+	var ram := ContentCatalog.battering_ram()
+	var raider := ContentCatalog.raider()
+	var expect := {
+		"spear": [12, 3],
+		"archer": [11, 2],
+		"xbow": [12, 5],
+		"maa": [18, 4],
+		"horse": [19, 4],
+		"ram": [62, 8],
+		"raider": [18, 6],
+	}
+	var got := {
+		"spear": [spear.max_hp, spear.attack],
+		"archer": [archer.max_hp, archer.attack],
+		"xbow": [xbow.max_hp, xbow.attack],
+		"maa": [maa.max_hp, maa.attack],
+		"horse": [horse.max_hp, horse.attack],
+		"ram": [ram.max_hp, ram.attack],
+		"raider": [raider.max_hp, raider.attack],
+	}
+	for key in expect.keys():
+		if got[key][0] != expect[key][0] or got[key][1] != expect[key][1]:
+			push_error(
+				"MatchGoalTest: AOE4 %s expected hp%d/atk%d got hp%d/atk%d"
+				% [key, expect[key][0], expect[key][1], got[key][0], got[key][1]]
+			)
+			return false
+	if archer.attack_range < 3.0 or xbow.attack_range < 3.0:
+		push_error("MatchGoalTest: ranged units should keep long board range")
+		return false
+	if horse.move_speed <= spear.move_speed:
+		push_error("MatchGoalTest: horseman should outpace spearman")
+		return false
+	if ram.move_speed >= spear.move_speed:
+		push_error("MatchGoalTest: battering ram should be slower than spearman")
+		return false
+	print("MatchGoalTest: aoe4_military_stat_ratios OK")
+	return true
+
+
 static func _test_enemy_army_size_and_damage() -> bool:
 	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 6:
 		push_error(
@@ -64,8 +112,11 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		push_error("MatchGoalTest: wave army expected 12 got %d" % AutoCombat.WAVE_ARMY_COUNT)
 		return false
 	var raider_def := ContentCatalog.raider()
-	if raider_def.attack != 1:
-		push_error("MatchGoalTest: raider attack expected 1 got %d" % raider_def.attack)
+	if raider_def.attack != 6 or raider_def.max_hp != 18:
+		push_error(
+			"MatchGoalTest: raider AOE stats expected hp18/atk6 got hp%d/atk%d"
+			% [raider_def.max_hp, raider_def.attack]
+		)
 		return false
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
