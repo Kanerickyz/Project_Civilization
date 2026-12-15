@@ -10,10 +10,10 @@
 - **提出需求时先问验收方式**（见 [Documents/DEVELOPMENT_WORKFLOW.md](Documents/DEVELOPMENT_WORKFLOW.md)「验收方式」）：**轻量** = `bash tools/run_light_verify.sh` 加载通过即可，效果由用户验；**完全** = 现行 runner + 按 L 级 QA/GUI。未指定先问再做。
 
 ## 游戏约束
-- 现行主环是**类吸血鬼幸存者的军队构筑 PvE**：招募军队 → 击杀赚金币 → 再招募；战场**连续刷怪 / 一局长图**（非节点图一场场打）；重点是带队而非个人幸存者。见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md) 与 [Documents/Features/ARMY_SURVIVOR_LOOP.md](Documents/Features/ARMY_SURVIVOR_LOOP.md)。
-- 入口：主菜单「开始征战」直进 `scenes/main/match.tscn`。主城被毁失败；未做永久成长 / 多文明 / 备战席，勿写成已完成。
+- 现行主环是**类吸血鬼幸存者的军队构筑 PvE**：招募军队 → 击杀赚金币 → 再招募；战场**连续刷怪 / 一局长图**（非节点图一场场打）；**虚拟摇杆控制军团整体移动**（土豆兄弟式），重点是带队而非个人幸存者。见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md) 与 [Documents/Features/ARMY_SURVIVOR_LOOP.md](Documents/Features/ARMY_SURVIVOR_LOOP.md)。
+- 入口：主菜单「开始征战」直进 `scenes/main/match.tscn`。**无主城**；己方机动军队全灭失败；未做永久成长 / 多文明 / 备战席，勿写成已完成。
 - **战场表现**：竖屏纯 2D **俯视方格**（参考皇室战争），**不是**斜 45°；可复用现有 AOE 兵种与打击感。
-- **不是**：大地图 4X、长科技树、宗教/文化胜利、世界议会；也不是对称镜像自走棋运营或个人幸存者走位。
+- **不是**：大地图 4X、长科技树、宗教/文化胜利、世界议会；也不是对称镜像自走棋运营或个人幸存者单英雄走位。
 - 旧战术战棋 / 过渡沙盘已从工作树拆除。节点图经营部署代码可保留作历史入口，但**不是现行主环**。完整历史见备份分支 `backup/pre-greenfield-pve-20261207` 与 `backup/pre-pve-autochess-20261207`。
 - 正式数值优先放 `resources/` 下的 `.tres`；当前最小数值在 `scripts/game/content_catalog.gd`，后续切片再资源化。
 - 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。UI/UX 与视觉原则见 [Documents/Features/SUPERCELL_UIUX.md](Documents/Features/SUPERCELL_UIUX.md)。

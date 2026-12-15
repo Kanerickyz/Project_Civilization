@@ -104,7 +104,7 @@ func start_from_run_config(config: Dictionary) -> void:
 	state_changed.emit()
 
 
-## 军队幸存者：主城 + 起始小队，立刻进入连续刷怪；击杀掉金局内招兵。
+## 军队幸存者：无主城，起始小队 + 摇杆控军；立刻连续刷怪；击杀掉金局内招兵。
 func start_survivor_match(config: Dictionary = {}) -> void:
 	_running_battle = false
 	_ui_emit_accum = 0.0
@@ -123,6 +123,7 @@ func start_survivor_match(config: Dictionary = {}) -> void:
 	state.run_node_title = str(config.get("title", "军队征战"))
 	state.run_is_final = false
 	state.idle_villagers = 0
+	state.army_move_dir = Vector2.ZERO
 	_place_survivor_start()
 	selected_building_id = -1
 	state.battle_time = 0.0
@@ -138,15 +139,16 @@ func _place_survivor_start() -> void:
 	state.reset_board()
 	state.survivor_mode = true
 	state.battle_goal = MatchState.BattleGoal.SURVIVE
-	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
-	## 起始军队：3 矛兵，强调「带队」而非个人幸存者。
+	state.army_move_dir = Vector2.ZERO
+	## 无主城：起始军队 3 矛兵，强调「带队」而非守城。
+	var origin := Vector2i(2, 1)
 	for i in 3:
-		_spawn_roster_unit(Vector2i(2, 0), EntityDef.Kind.SPEARMAN, i)
+		_spawn_roster_unit(origin, EntityDef.Kind.SPEARMAN, i)
 	state.population = 3
 	state.idle_villagers = 0
 
 
-## 幸存者局内用金币招兵（不经建筑花名册）。
+## 幸存者局内用金币招兵（不经建筑花名册）；出生在军团重心附近。
 func try_recruit_survivor(unit_kind: EntityDef.Kind) -> bool:
 	if not state.survivor_mode or state.phase != MatchState.Phase.BATTLE:
 		return false
@@ -159,14 +161,20 @@ func try_recruit_survivor(unit_kind: EntityDef.Kind) -> bool:
 	if state.population + unit_def.population_cost > state.population_cap():
 		return false
 	state.gold -= cost
-	var hall_cell := Vector2i(2, 0)
-	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
-		if entity.def != null and entity.def.kind == EntityDef.Kind.TOWN_HALL:
-			hall_cell = entity.cell
-			break
-	_spawn_roster_unit(hall_cell, unit_kind, state.population)
+	var origin_cell := MatchState.pos_to_cell(state.player_army_centroid())
+	_spawn_roster_unit(origin_cell, unit_kind, state.population)
 	state_changed.emit()
 	return true
+
+
+## 虚拟摇杆 / WASD 写入军团整体移动方向。
+func set_army_move_dir(dir: Vector2) -> void:
+	if not state.survivor_mode:
+		return
+	if dir.length_squared() <= 1.0:
+		state.army_move_dir = dir
+	else:
+		state.army_move_dir = dir.normalized()
 
 
 func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
@@ -468,13 +476,13 @@ func phase_label() -> String:
 
 func goal_hint() -> String:
 	if state.survivor_mode:
-		return "招兵杀敌赚金 · 守住主城"
+		return "摇杆带队 · 招兵杀敌赚金 · 全灭失败"
 	var diff_txt := ""
 	if state.from_run and state.difficulty > 0:
 		diff_txt = " · 难度%d" % state.difficulty
 	match state.battle_goal:
 		MatchState.BattleGoal.SURVIVE:
-			return "目标：存活并构筑军队"
+			return "目标：摇杆带队构筑军队"
 		MatchState.BattleGoal.CLEAR_WAVES:
 			return "目标：歼灭敌军（有限兵力）%s" % diff_txt
 		_:

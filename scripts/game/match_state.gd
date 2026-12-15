@@ -49,10 +49,12 @@ var spawned_wave_mask: int = 0
 var from_run: bool = false
 var run_node_title: String = ""
 var run_is_final: bool = false
-## 军队幸存者：连续刷怪 · 击杀掉金 · 局内招兵。
+## 军队幸存者：连续刷怪 · 击杀掉金 · 局内招兵 · 摇杆控军。
 var survivor_mode: bool = false
 var kill_count: int = 0
 var spawn_timer: float = 0.0
+## 虚拟摇杆/键盘输入的归一化军团移动方向；零向量=停住开火。
+var army_move_dir: Vector2 = Vector2.ZERO
 ## 已结算击杀掉金的敌军实体 id，避免重复发奖。
 var claimed_kill_ids: Dictionary = {}
 ## 最近一次经营收入（基础 + 建筑）；供 HUD 展示。
@@ -459,6 +461,29 @@ func count_living_enemy_army() -> int:
 			continue
 		n += 1
 	return n
+
+
+func count_living_player_army() -> int:
+	## 存活己方机动单位（幸存者全灭判负用；不含建筑）。
+	var n := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		if entity.def == null or entity.def.is_building:
+			continue
+		n += 1
+	return n
+
+
+func player_army_centroid() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		if entity.def == null or entity.def.is_building:
+			continue
+		sum += entity.pos
+		n += 1
+	if n <= 0:
+		return Vector2(float(COLS) * 0.5, 1.4)
+	return sum / float(n)
 
 
 func count_living_raiders() -> int:

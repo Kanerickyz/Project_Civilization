@@ -232,15 +232,15 @@ static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
 
 
 static func evaluate_result(state: MatchState) -> String:
+	if state.survivor_mode or state.battle_goal == MatchState.BattleGoal.SURVIVE:
+		## 无主城：己方机动军队全灭即失败；一局长图无通关胜利。
+		if state.count_living_player_army() <= 0:
+			return "失败：军队全灭 · 存活 %.0fs · 击杀 %d" % [state.battle_time, state.kill_count]
+		return ""
 	var halls := state.count_kind(EntityDef.Kind.TOWN_HALL, MatchState.Faction.PLAYER, true)
 	if halls <= 0:
-		if state.survivor_mode:
-			return "失败：主城被毁 · 存活 %.0fs · 击杀 %d" % [state.battle_time, state.kill_count]
 		return "失败：主城被毁"
 	match state.battle_goal:
-		MatchState.BattleGoal.SURVIVE:
-			## 一局长图：仅主城被毁失败；无通关胜利。
-			return ""
 		MatchState.BattleGoal.CLEAR_WAVES:
 			if state.enemy_army_spawned() and state.count_living_raiders() <= 0:
 				return "胜利：敌军已歼灭"
@@ -368,6 +368,10 @@ static func _projectile_kind(kind: EntityDef.Kind) -> String:
 			return "bolt"
 
 
+## 幸存者军团整体移速（土豆兄弟式：摇杆控队，单位不各自追敌）。
+const SURVIVOR_ARMY_SPEED := 2.45
+
+
 static func _resolve_moves(state: MatchState, delta: float) -> void:
 	var actors := state.living_entities()
 	actors.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool: return a.id < b.id)
@@ -375,6 +379,9 @@ static func _resolve_moves(state: MatchState, delta: float) -> void:
 		if not actor.alive:
 			continue
 		if actor.def.is_building or actor.def.move_speed <= 0:
+			continue
+		if state.survivor_mode and actor.faction == MatchState.Faction.PLAYER:
+			_move_survivor_army_unit(state, actor, delta)
 			continue
 		var target := _nearest_enemy(state, actor)
 		if target == null:
@@ -394,6 +401,17 @@ static func _resolve_moves(state: MatchState, delta: float) -> void:
 		var next := actor.pos + dir * desired
 		next = _apply_separation(state, actor, next)
 		state.move_entity_world(actor, next)
+
+
+static func _move_survivor_army_unit(state: MatchState, actor: BoardEntity, delta: float) -> void:
+	var stick := state.army_move_dir
+	if stick.length_squared() < 0.0001:
+		## 松杆停走；仍可由 _resolve_attacks 就近开火。
+		return
+	var dir := stick.normalized()
+	var next := actor.pos + dir * (SURVIVOR_ARMY_SPEED * delta)
+	next = _apply_separation(state, actor, next)
+	state.move_entity_world(actor, next)
 
 
 static func _apply_separation(state: MatchState, actor: BoardEntity, proposed: Vector2) -> Vector2:
