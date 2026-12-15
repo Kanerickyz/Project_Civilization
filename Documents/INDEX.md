@@ -12,7 +12,7 @@
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
 | [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | **设计指导（已批准）** · Supercell/CR UIUX 与视觉原则 |
-| [Features/ARMY_SURVIVOR_LOOP.md](./Features/ARMY_SURVIVOR_LOOP.md) | **已实现（本切片）** · 招兵杀敌赚金 · 连续刷怪 |
+| [Features/ARMY_SURVIVOR_LOOP.md](./Features/ARMY_SURVIVOR_LOOP.md) | **已实现** · 摇杆控军 · 招兵杀敌赚金 · 无主城全灭失败 |
 | [Features/FLAT_BOARD.md](./Features/FLAT_BOARD.md) | **已实现** · 俯视平面格 |
 | [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | 历史：肉鸽节点图（非现行主环） |
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | 历史：经营→部署→自动战（非现行主环） |

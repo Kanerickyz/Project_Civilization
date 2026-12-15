@@ -1,6 +1,9 @@
 extends Control
 ## 对局 HUD：军队幸存者招兵杀敌；远征节点经营/部署/自动战仍可用。
-## 幸存者：局内金币招兵；远征：选中军事建筑招募/升级，资源建筑派工。
+## 幸存者：虚拟摇杆控军团 + 局内金币招兵；远征：选中军事建筑招募/升级，资源建筑派工。
+
+
+const VirtualJoystickScript := preload("res://scripts/ui/virtual_joystick.gd")
 
 
 @onready var _board: FlatBoardView = %FlatBoardView
@@ -34,6 +37,8 @@ var _drag_active: bool = false
 var _ghost: TextureRect = null
 var _building_buttons: Dictionary = {} # Kind -> Button
 var _manage_signature: String = ""
+var _joystick: Control = null
+var _keyboard_dir: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -52,6 +57,7 @@ func _ready() -> void:
 	_build_building_buttons()
 	_style_action_buttons()
 	_apply_icons()
+	_setup_survivor_joystick()
 	_board.cell_pressed.connect(_on_cell_pressed)
 	_match.state_changed.connect(_refresh)
 	_match.battle_tick_advanced.connect(_refresh)
@@ -64,6 +70,55 @@ func _ready() -> void:
 	_btn_return.pressed.connect(_on_return_pressed)
 	_btn_menu.pressed.connect(_on_menu_pressed)
 	_refresh()
+
+
+func _setup_survivor_joystick() -> void:
+	_joystick = VirtualJoystickScript.new()
+	_joystick.name = "SurvivorJoystick"
+	_joystick.visible = false
+	_joystick.z_index = 20
+	_joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_joystick.offset_left = 12.0
+	_joystick.offset_bottom = -168.0
+	_joystick.offset_top = _joystick.offset_bottom - 128.0
+	_joystick.offset_right = 140.0
+	_joystick.direction_changed.connect(_on_joystick_direction)
+	add_child(_joystick)
+
+
+func _on_joystick_direction(dir: Vector2) -> void:
+	if _match == null or not _match.state.survivor_mode:
+		return
+	## 摇杆优先；无摇杆时仍可用键盘。
+	if dir.length_squared() > 0.0001:
+		_match.set_army_move_dir(dir)
+	else:
+		_match.set_army_move_dir(_keyboard_dir)
+
+
+func _process(_delta: float) -> void:
+	if _match == null or not _match.state.survivor_mode:
+		return
+	if _match.state.phase != MatchState.Phase.BATTLE:
+		return
+	var key := Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		key.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		key.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		key.y += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		key.y -= 1.0
+	if key.length_squared() > 1.0:
+		key = key.normalized()
+	if not key.is_equal_approx(_keyboard_dir):
+		_keyboard_dir = key
+		var stick := Vector2.ZERO
+		if _joystick != null and _joystick.has_method("get_direction"):
+			stick = _joystick.call("get_direction") as Vector2
+		if stick.length_squared() < 0.0001:
+			_match.set_army_move_dir(_keyboard_dir)
 
 
 func _style_action_buttons() -> void:
@@ -209,6 +264,8 @@ func _refresh() -> void:
 	if st.survivor_mode:
 		_refresh_survivor(st)
 		return
+	if _joystick != null:
+		_joystick.visible = false
 	var title := st.run_node_title if st.from_run and not st.run_node_title.is_empty() else "战斗"
 	_phase_label.text = "%s · 第 %d 回合 · %s · %s" % [
 		title, st.round_index, _match.phase_label(), st.age_label()
@@ -254,13 +311,14 @@ func _refresh() -> void:
 
 func _refresh_survivor(st: MatchState) -> void:
 	var title := st.run_node_title if not st.run_node_title.is_empty() else "军队征战"
+	var living := st.count_living_player_army()
 	_phase_label.text = "%s · %s · %.0fs · 击杀 %d" % [
 		title, _match.phase_label(), st.battle_time, st.kill_count
 	]
 	_food_label.text = "—"
 	_gold_label.text = str(st.gold)
 	_wood_label.text = "—"
-	_pop_label.text = "军队 %d/%d" % [st.population, st.population_cap()]
+	_pop_label.text = "存活 %d · 编制 %d/%d" % [living, st.population, st.population_cap()]
 	_refresh_hint(st)
 	_rebuild_survivor_recruit_row(st)
 	_result_label.text = st.result_text
@@ -277,6 +335,9 @@ func _refresh_survivor(st: MatchState) -> void:
 	_btn_battle.visible = false
 	_btn_next.visible = false
 	_btn_return.visible = false
+	var fighting := st.phase == MatchState.Phase.BATTLE
+	if _joystick != null:
+		_joystick.visible = fighting
 	var lost := st.phase == MatchState.Phase.RESULT and st.result_text.begins_with("失败")
 	_btn_restart.visible = lost
 	_btn_restart.text = "再来一局"
@@ -290,7 +351,7 @@ func _refresh_hint(st: MatchState) -> void:
 		if st.phase == MatchState.Phase.RESULT:
 			_hint_label.text = st.result_text
 		else:
-			_hint_label.text = "%s · 下方花金招兵 · 难度 %d" % [
+			_hint_label.text = "%s · 左下摇杆/WASD · 难度 %d" % [
 				_match.goal_hint(), st.difficulty
 			]
 		return
