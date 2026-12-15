@@ -8,7 +8,7 @@ signal battle_tick_advanced
 signal combat_hits(hits: Array)
 signal match_finished(result_text: String)
 
-## 经营/部署阶段：有经济+军事建筑时按间隔自动出兵。
+## 经营/部署阶段：经济建筑按间隔自动收获；有经济+军事时按间隔自动出兵。
 const AUTO_PRODUCE_INTERVAL := 1.25
 
 var state: MatchState = MatchState.new()
@@ -210,22 +210,24 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 	return true
 
 
-## 经营/部署：有经济+军事建筑时按间隔自动出兵（资源够则持续）。
+## 经营/部署：经济建筑按间隔自动收获；有经济+军事时再自动出兵（资源够则持续）。
 func _tick_auto_production(delta: float) -> void:
 	_auto_produce_accum += delta
 	if _auto_produce_accum < AUTO_PRODUCE_INTERVAL:
 		return
 	_auto_produce_accum = 0.0
-	if not player_has_economy_and_military():
-		return
 	var any := false
-	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
-		if entity == null or entity.def == null:
-			continue
-		if not ContentCatalog.is_military_producer(entity.def.kind):
-			continue
-		if _try_auto_recruit_from(entity):
-			any = true
+	## #159 漏路径：经济建筑须走同一节拍，不依赖军事门控。
+	if state.apply_economy_building_tick():
+		any = true
+	if player_has_economy_and_military():
+		for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+			if entity == null or entity.def == null:
+				continue
+			if not ContentCatalog.is_military_producer(entity.def.kind):
+				continue
+			if _try_auto_recruit_from(entity):
+				any = true
 	if any:
 		state_changed.emit()
 

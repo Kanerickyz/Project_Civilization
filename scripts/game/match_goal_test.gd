@@ -707,7 +707,7 @@ static func _test_recruit_and_villager_assignment() -> bool:
 	return true
 
 
-## 自动收获倍率 + 经济/军事同时存在才开自动出兵门控。
+## 自动收获倍率 + 经营节拍入账 + 经济/军事同时存在才开自动出兵门控。
 static func _test_auto_economy_harvest_and_military_gate() -> bool:
 	if not ContentCatalog.is_economy_building(EntityDef.Kind.FARM):
 		push_error("MatchGoalTest: farm should count as economy building")
@@ -725,6 +725,31 @@ static func _test_auto_economy_harvest_and_military_gate() -> bool:
 		push_error("MatchGoalTest: auto-harvest farm spawn failed")
 		return false
 	farm.assigned_villagers = 0
+	## 经营节拍：仅建筑产量、不含回合基础（#159 漏路径补齐）。
+	if not state.apply_economy_building_tick():
+		push_error("MatchGoalTest: economy building tick should yield with farm")
+		return false
+	if state.food != 55 or state.last_income_food != 5:
+		push_error(
+			"MatchGoalTest: farm tick food want 55/+5 got food=%d last=%d"
+			% [state.food, state.last_income_food]
+		)
+		return false
+	var lumber := state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	if lumber == null:
+		push_error("MatchGoalTest: lumber tick spawn failed")
+		return false
+	lumber.assigned_villagers = 0
+	if not state.apply_economy_building_tick():
+		push_error("MatchGoalTest: farm+lumber tick should yield")
+		return false
+	if state.food != 60 or state.wood != 80 or state.last_income_wood != 30:
+		push_error(
+			"MatchGoalTest: farm+lumber tick want food60 wood80 wood+30 got food=%d wood=%d last_wood=%d"
+			% [state.food, state.wood, state.last_income_wood]
+		)
+		return false
+	state.food = 50
 	state.apply_economy_income()
 	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 5:
 		push_error(
