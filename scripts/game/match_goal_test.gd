@@ -19,6 +19,7 @@ static func run_all() -> bool:
 	ok = _test_enemy_army_size_and_damage() and ok
 	ok = _test_aoe4_military_stat_ratios() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
+	ok = _test_auto_economy_harvest_and_military_gate() and ok
 	ok = _test_continuous_recruit_costs() and ok
 	ok = _test_archery_range_crossbow_upgrade() and ok
 	ok = _test_villagers_persist_and_grow_across_nodes() and ok
@@ -234,12 +235,7 @@ static func _test_economy_building_income() -> bool:
 	state.spawn(ContentCatalog.gold_mine(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(3, 0))
 	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
-	## 资源建筑需村民：各派 1 人；市场仍为固定贸易金。
-	for entity in state.entities:
-		if entity == null or entity.def == null:
-			continue
-		if ContentCatalog.is_resource_workplace(entity.def.kind):
-			entity.assigned_villagers = 1
+	## 经济建筑自动收获（0 村民也按 1×）；市场仍为固定贸易金。
 	state.idle_villagers = 0
 	## 农田5+磨坊8食；采矿12+市场6金；伐木30木。
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
@@ -288,8 +284,6 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	if farm == null or lumber == null or barracks == null:
 		push_error("MatchGoalTest: continue-turn setup spawn failed")
 		return false
-	farm.assigned_villagers = 1
-	lumber.assigned_villagers = 1
 	barracks.roster = [
 		int(EntityDef.Kind.SPEARMAN),
 		int(EntityDef.Kind.SPEARMAN),
@@ -484,8 +478,6 @@ static func _test_victory_settles_economy_income() -> bool:
 	if farm == null or mill == null:
 		push_error("MatchGoalTest: victory income setup failed")
 		return false
-	farm.assigned_villagers = 1
-	mill.assigned_villagers = 1
 	var food_before := state.food
 	var text := state.settle_victory_with_economy_income("胜利：据点已拆除")
 	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
@@ -698,8 +690,12 @@ static func _test_recruit_and_villager_assignment() -> bool:
 	farm.assigned_villagers = 0
 	state.food = 10
 	state.apply_economy_income()
-	if state.last_income_food != MatchState.BASE_FOOD_INCOME:
-		push_error("MatchGoalTest: farm with 0 villagers should yield 0 building food")
+	## 自动收获：0 村民仍按 1× 基础产量。
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 5:
+		push_error(
+			"MatchGoalTest: farm with 0 villagers should still auto-harvest +5 food got %d"
+			% state.last_income_food
+		)
 		return false
 	if not state.try_produce_villager():
 		push_error("MatchGoalTest: produce villager failed")
@@ -709,6 +705,73 @@ static func _test_recruit_and_villager_assignment() -> bool:
 		return false
 	print("MatchGoalTest: recruit_and_villager_assignment OK")
 	return true
+
+
+## 自动收获倍率 + 经济/军事同时存在才开自动出兵门控。
+static func _test_auto_economy_harvest_and_military_gate() -> bool:
+	if not ContentCatalog.is_economy_building(EntityDef.Kind.FARM):
+		push_error("MatchGoalTest: farm should count as economy building")
+		return false
+	if ContentCatalog.is_economy_building(EntityDef.Kind.HOUSE):
+		push_error("MatchGoalTest: house should not count as economy building")
+		return false
+	var state := MatchState.new()
+	state.food = 50
+	state.gold = 50
+	state.wood = 50
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	var farm := state.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(0, 0))
+	if farm == null:
+		push_error("MatchGoalTest: auto-harvest farm spawn failed")
+		return false
+	farm.assigned_villagers = 0
+	state.apply_economy_income()
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 5:
+		push_error(
+			"MatchGoalTest: auto-harvest farm food want %d got %d"
+			% [MatchState.BASE_FOOD_INCOME + 5, state.last_income_food]
+		)
+		return false
+	farm.assigned_villagers = 3
+	state.food = 50
+	state.apply_economy_income()
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 15:
+		push_error(
+			"MatchGoalTest: farm×3 villagers food want %d got %d"
+			% [MatchState.BASE_FOOD_INCOME + 15, state.last_income_food]
+		)
+		return false
+	## 门控：仅有军事不够；经济+军事才开。
+	var only_mil := MatchState.new()
+	only_mil.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	only_mil.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	if _state_has_economy_and_military(only_mil):
+		push_error("MatchGoalTest: barracks alone must not open auto-produce gate")
+		return false
+	var both := MatchState.new()
+	both.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	both.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	both.spawn(ContentCatalog.farm(), MatchState.Faction.PLAYER, Vector2i(1, 0))
+	if not _state_has_economy_and_military(both):
+		push_error("MatchGoalTest: farm+barracks should open auto-produce gate")
+		return false
+	print("MatchGoalTest: auto_economy_harvest_and_military_gate OK")
+	return true
+
+
+static func _state_has_economy_and_military(state: MatchState) -> bool:
+	var has_economy := false
+	var has_military := false
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if ContentCatalog.is_economy_building(entity.def.kind):
+			has_economy = true
+		if ContentCatalog.is_military_producer(entity.def.kind):
+			has_military = true
+		if has_economy and has_military:
+			return true
+	return false
 
 
 ## 可持续招兵：无席位上限；基础耗食、高级食+金。

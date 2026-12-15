@@ -213,8 +213,9 @@ func count_kind(kind: EntityDef.Kind, faction: int, living_only: bool = true) ->
 func _building_yield_multiplier(entity: BoardEntity) -> int:
 	if entity == null or entity.def == null:
 		return 0
+	## 经济资源点自动收获：至少按 1× 基础产量；在岗村民可继续倍增。
 	if ContentCatalog.is_resource_workplace(entity.def.kind):
-		return maxi(entity.assigned_villagers, 0)
+		return maxi(entity.assigned_villagers, 1)
 	return 1
 
 
