@@ -73,6 +73,53 @@ static func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return spearman()
 
 
+## 军队幸存者局内可招兵种（金币招募，侧重军队构筑）。
+static func survivor_recruit_kinds() -> Array[EntityDef.Kind]:
+	return [
+		EntityDef.Kind.SPEARMAN,
+		EntityDef.Kind.ARCHER,
+		EntityDef.Kind.MAN_AT_ARMS,
+		EntityDef.Kind.HORSEMAN,
+		EntityDef.Kind.CROSSBOWMAN,
+	]
+
+
+## 幸存者招募仅耗金（折合原食/金成本，便于局内循环）。
+static func survivor_gold_cost(kind: EntityDef.Kind) -> int:
+	match kind:
+		EntityDef.Kind.SPEARMAN:
+			return 8
+		EntityDef.Kind.ARCHER:
+			return 12
+		EntityDef.Kind.MAN_AT_ARMS:
+			return 18
+		EntityDef.Kind.HORSEMAN:
+			return 22
+		EntityDef.Kind.CROSSBOWMAN:
+			return 24
+		EntityDef.Kind.BATTERING_RAM:
+			return 30
+		_:
+			return 10
+
+
+## 击杀敌军掉落金币。
+static func survivor_kill_gold(kind: EntityDef.Kind) -> int:
+	match kind:
+		EntityDef.Kind.SPEARMAN, EntityDef.Kind.RAIDER:
+			return 4
+		EntityDef.Kind.ARCHER:
+			return 5
+		EntityDef.Kind.MAN_AT_ARMS, EntityDef.Kind.CROSSBOWMAN:
+			return 6
+		EntityDef.Kind.HORSEMAN:
+			return 7
+		EntityDef.Kind.BATTERING_RAM:
+			return 10
+		_:
+			return 4
+
+
 ## 经营栏可建造建筑（不含兵种、主城、敌方前哨）。军事单位在建筑内招募。
 static func buildable_building_kinds() -> Array[EntityDef.Kind]:
 	return [

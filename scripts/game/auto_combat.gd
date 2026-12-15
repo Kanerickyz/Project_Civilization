@@ -190,14 +190,20 @@ static func process_battle(state: MatchState, delta: float, _raider_def: EntityD
 	state.battle_tick = int(floor(state.battle_time / 0.35))
 	_tick_cooldowns(state, delta)
 	var hits := _resolve_attacks(state)
+	if state.survivor_mode:
+		_collect_survivor_kills(state)
+		_tick_survivor_spawns(state, delta)
 	_resolve_moves(state, delta)
 	state.remove_dead_from_occupancy()
 	return hits
 
 
 ## 开战时一次性部署节点规模敌军；战斗中不再刷兵。
+## 幸存者模式跳过：改由 _tick_survivor_spawns 连续刷怪。
 ## raider_def 保留签名兼容；实际按难度编制刷 AOE 兵种。
 static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
+	if state.survivor_mode or state.battle_goal == MatchState.BattleGoal.SURVIVE:
+		return
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return
 	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
@@ -228,8 +234,13 @@ static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
 static func evaluate_result(state: MatchState) -> String:
 	var halls := state.count_kind(EntityDef.Kind.TOWN_HALL, MatchState.Faction.PLAYER, true)
 	if halls <= 0:
+		if state.survivor_mode:
+			return "失败：主城被毁 · 存活 %.0fs · 击杀 %d" % [state.battle_time, state.kill_count]
 		return "失败：主城被毁"
 	match state.battle_goal:
+		MatchState.BattleGoal.SURVIVE:
+			## 一局长图：仅主城被毁失败；无通关胜利。
+			return ""
 		MatchState.BattleGoal.CLEAR_WAVES:
 			if state.enemy_army_spawned() and state.count_living_raiders() <= 0:
 				return "胜利：敌军已歼灭"
@@ -240,6 +251,54 @@ static func evaluate_result(state: MatchState) -> String:
 	if state.battle_time >= MatchState.BATTLE_TIME_LIMIT:
 		return ""
 	return ""
+
+
+## 击杀掉金：敌军机动单位死亡时发奖一次。
+static func _collect_survivor_kills(state: MatchState) -> void:
+	for entity in state.entities:
+		if entity == null or entity.alive:
+			continue
+		if entity.faction != MatchState.Faction.ENEMY:
+			continue
+		if entity.def == null or entity.def.is_building:
+			continue
+		if state.claimed_kill_ids.has(entity.id):
+			continue
+		state.claimed_kill_ids[entity.id] = true
+		state.gold += ContentCatalog.survivor_kill_gold(entity.def.kind)
+		state.kill_count += 1
+
+
+## 连续刷怪：间隔随存活时间缩短；编制随难度演进；场上敌军封顶。
+static func _tick_survivor_spawns(state: MatchState, delta: float) -> void:
+	state.difficulty = clampi(int(state.battle_time / 18.0), 0, 8)
+	var living_enemies := 0
+	for entity in state.living_of_faction(MatchState.Faction.ENEMY):
+		if entity.def != null and not entity.def.is_building:
+			living_enemies += 1
+	if living_enemies >= 22:
+		return
+	var interval := maxf(0.55, 2.15 - state.battle_time * 0.022)
+	state.spawn_timer += delta
+	while state.spawn_timer >= interval:
+		state.spawn_timer -= interval
+		var batch := 1 + int(state.battle_time / 50.0)
+		batch = clampi(batch, 1, 3)
+		batch = mini(batch, 22 - living_enemies)
+		if batch <= 0:
+			return
+		spawn_survivor_batch(state, state.difficulty, batch)
+		living_enemies += batch
+
+
+static func spawn_survivor_batch(state: MatchState, difficulty: int, count: int) -> void:
+	var kinds: Array = build_enemy_kind_list(difficulty, count)
+	for j in kinds.size():
+		var x := 0.55 + float(j % 5) * 0.9 + float((j * 17) % 7) * 0.05
+		var y := float(MatchState.ROWS) - 0.45 - float(int(j / 5)) * 0.35
+		var spawn_pos := state.clamp_world_pos(Vector2(x, y))
+		var def := ContentCatalog.def_for_kind(kinds[j] as EntityDef.Kind)
+		state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
 
 
 static func _spawn_map_army(state: MatchState, difficulty: int, count: int) -> void:

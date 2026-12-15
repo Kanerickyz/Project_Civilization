@@ -1,6 +1,6 @@
 class_name MatchController
 extends Node
-## 经营 → 部署 → 自动战 状态机（可接入远征节点目标）。
+## 对局状态机：远征节点经营→部署→自动战；或军队幸存者连续刷怪招兵。
 
 
 signal state_changed
@@ -41,6 +41,11 @@ func _process(delta: float) -> void:
 		battle_tick_advanced.emit()
 		state_changed.emit()
 	var result := AutoCombat.evaluate_result(state)
+	if state.survivor_mode:
+		if result.is_empty():
+			return
+		_finish_battle(result)
+		return
 	if result.is_empty() and state.battle_time < MatchState.BATTLE_TIME_LIMIT:
 		return
 	_finish_battle(result)
@@ -68,6 +73,9 @@ func start_new_match() -> void:
 
 
 func start_from_run_config(config: Dictionary) -> void:
+	if bool(config.get("survivor", false)):
+		start_survivor_match(config)
+		return
 	_running_battle = false
 	_ui_emit_accum = 0.0
 	state = MatchState.new()
@@ -94,6 +102,71 @@ func start_from_run_config(config: Dictionary) -> void:
 		state.try_produce_villager()
 	selected_building_id = -1
 	state_changed.emit()
+
+
+## 军队幸存者：主城 + 起始小队，立刻进入连续刷怪；击杀掉金局内招兵。
+func start_survivor_match(config: Dictionary = {}) -> void:
+	_running_battle = false
+	_ui_emit_accum = 0.0
+	state = MatchState.new()
+	state.survivor_mode = true
+	state.battle_goal = MatchState.BattleGoal.SURVIVE
+	state.phase = MatchState.Phase.BATTLE
+	state.round_index = 1
+	state.food = 0
+	state.gold = int(config.get("gold", MatchState.SURVIVOR_START_GOLD))
+	state.wood = 0
+	state.age = MatchState.Age.DARK
+	state.outpost_count = 0
+	state.difficulty = 0
+	state.from_run = false
+	state.run_node_title = str(config.get("title", "军队征战"))
+	state.run_is_final = false
+	state.idle_villagers = 0
+	_place_survivor_start()
+	selected_building_id = -1
+	state.battle_time = 0.0
+	state.battle_tick = 0
+	state.spawned_wave_mask = 0
+	## 首波立刻落下，避免空场。
+	AutoCombat.spawn_survivor_batch(state, 0, 4)
+	_running_battle = true
+	state_changed.emit()
+
+
+func _place_survivor_start() -> void:
+	state.reset_board()
+	state.survivor_mode = true
+	state.battle_goal = MatchState.BattleGoal.SURVIVE
+	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+	## 起始军队：3 矛兵，强调「带队」而非个人幸存者。
+	for i in 3:
+		_spawn_roster_unit(Vector2i(2, 0), EntityDef.Kind.SPEARMAN, i)
+	state.population = 3
+	state.idle_villagers = 0
+
+
+## 幸存者局内用金币招兵（不经建筑花名册）。
+func try_recruit_survivor(unit_kind: EntityDef.Kind) -> bool:
+	if not state.survivor_mode or state.phase != MatchState.Phase.BATTLE:
+		return false
+	if not ContentCatalog.survivor_recruit_kinds().has(unit_kind):
+		return false
+	var unit_def := def_for_kind(unit_kind)
+	var cost := ContentCatalog.survivor_gold_cost(unit_kind)
+	if state.gold < cost:
+		return false
+	if state.population + unit_def.population_cost > state.population_cap():
+		return false
+	state.gold -= cost
+	var hall_cell := Vector2i(2, 0)
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity.def != null and entity.def.kind == EntityDef.Kind.TOWN_HALL:
+			hall_cell = entity.cell
+			break
+	_spawn_roster_unit(hall_cell, unit_kind, state.population)
+	state_changed.emit()
+	return true
 
 
 func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
@@ -358,6 +431,9 @@ func continue_after_battle() -> void:
 
 
 func restart_match() -> void:
+	if state.survivor_mode:
+		start_survivor_match()
+		return
 	if state.from_run:
 		RunSession.begin_run()
 		get_tree().change_scene_to_file(RunSession.RUN_MAP_SCENE)
@@ -370,6 +446,14 @@ func return_to_run_map() -> void:
 
 
 func phase_label() -> String:
+	if state.survivor_mode:
+		match state.phase:
+			MatchState.Phase.BATTLE:
+				return "征战"
+			MatchState.Phase.RESULT:
+				return "结算"
+			_:
+				return "征战"
 	match state.phase:
 		MatchState.Phase.ECONOMY:
 			return "经营"
@@ -383,10 +467,14 @@ func phase_label() -> String:
 
 
 func goal_hint() -> String:
+	if state.survivor_mode:
+		return "招兵杀敌赚金 · 守住主城"
 	var diff_txt := ""
 	if state.from_run and state.difficulty > 0:
 		diff_txt = " · 难度%d" % state.difficulty
 	match state.battle_goal:
+		MatchState.BattleGoal.SURVIVE:
+			return "目标：存活并构筑军队"
 		MatchState.BattleGoal.CLEAR_WAVES:
 			return "目标：歼灭敌军（有限兵力）%s" % diff_txt
 		_:

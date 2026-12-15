@@ -64,7 +64,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "肉鸽节点图 · 帝国循环 · PvE"
+text = "招兵杀敌 · 连续刷怪 · 军队构筑"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -72,7 +72,7 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "随机节点 · 时代/建筑 · 败则整局重开"
+text = "击杀掉金再招兵 · 守住主城撑住一局长图"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -94,7 +94,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-text = "开始远征"
+text = "开始征战"
 
 [node name="ExitButton" type="Button" parent="BottomActions"]
 unique_name_in_owner = true
