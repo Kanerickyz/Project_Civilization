@@ -301,6 +301,24 @@ func population_cap() -> int:
 	return cap
 
 
+## 经营/部署节拍：仅按存活经济建筑产量入账（不含回合基础收入）。
+## 返回是否有产出；供 MatchController 自动收获调用。
+func apply_economy_building_tick() -> bool:
+	var from_food := food_building_income()
+	var from_gold := gold_building_income()
+	var from_wood := wood_building_income()
+	if from_food == 0 and from_gold == 0 and from_wood == 0:
+		return false
+	food += from_food
+	gold += from_gold
+	wood += from_wood
+	last_income_food = from_food
+	last_income_gold = from_gold
+	last_income_wood = from_wood
+	last_income_note = "自动收获 +食%d +金%d +木%d" % [from_food, from_gold, from_wood]
+	return true
+
+
 ## 回合末经营收入：基础食/金/木 + 存活经济建筑产出。
 func apply_economy_income() -> void:
 	var from_buildings_food := food_building_income()
