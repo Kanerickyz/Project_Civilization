@@ -1,6 +1,6 @@
 # 据点自走棋 — 文档索引
 
-> 帝国循环 · 回合制肉鸽自走棋 · PvE 据点 · Godot 4.6 · **纯 2D 俯视方格**（非斜 45°）
+> 军队幸存者 · 招兵杀敌赚金 · Godot 4.6 · **纯 2D 俯视方格**（非斜 45°）
 
 玩法方向与已实现范围以 [GAME_VISION.md](./GAME_VISION.md) 为准。Features 里标明「已实现」的才可当作可玩功能。
 
@@ -12,12 +12,13 @@
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
 | [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | **设计指导（已批准）** · Supercell/CR UIUX 与视觉原则 |
-| [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | **已实现（最小）** · 肉鸽节点图与回图 |
-| [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **已实现（最小）** · 经营→部署→自动战 |
-| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与有限敌军 |
-| [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | **已实现（最小）** · 己方下半场放置 |
+| [Features/ARMY_SURVIVOR_LOOP.md](./Features/ARMY_SURVIVOR_LOOP.md) | **已实现（本切片）** · 招兵杀敌赚金 · 连续刷怪 |
 | [Features/FLAT_BOARD.md](./Features/FLAT_BOARD.md) | **已实现** · 俯视平面格 |
-| [Features/ECONOMY_BUILDINGS.md](./Features/ECONOMY_BUILDINGS.md) | **已实现（最小）** · 金木、AOE4 建筑名册、矛弓甲骑车、时代 |
+| [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | 历史：肉鸽节点图（非现行主环） |
+| [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | 历史：经营→部署→自动战（非现行主环） |
+| [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | 历史：双前哨与有限敌军 |
+| [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | 历史：己方下半场放置 |
+| [Features/ECONOMY_BUILDINGS.md](./Features/ECONOMY_BUILDINGS.md) | 历史：金木建筑与时代 |
 
 ## 仓库里有什么
 
@@ -25,9 +26,9 @@
 据点自走棋/
 ├── Documents/
 ├── scenes/main/main_menu.tscn
-├── scenes/main/run_map.tscn        # 肉鸽节点图
-├── scenes/main/match.tscn          # 战斗节点对局
-├── scripts/game/                   # run / match / 自动战
+├── scenes/main/match.tscn          # 军队幸存者征战（主环）
+├── scenes/main/run_map.tscn        # 历史节点图入口（保留）
+├── scripts/game/                   # match / auto_combat / 幸存者循环
 ├── scripts/map/flat_board_view.gd  # 俯视格
 ├── scripts/autoload/               # GameSettings / RunSession
 ├── assets/fonts/                   # 中文 UI 字体
@@ -41,9 +42,8 @@
 | 路径 | 职责 | 状态 |
 |------|------|------|
 | `scenes/main/main_menu.tscn` | 主菜单 | **已有** |
-| `scenes/main/run_map.tscn` | 远征节点图 | **已有** |
-| `scenes/main/match.tscn` | 战斗节点：经营/部署/自动战 | **已有** |
-| `scripts/game/` | Run / Match / AutoCombat | **已有** |
+| `scenes/main/match.tscn` | 军队征战主环 | **已有** |
+| `scripts/game/` | Match / AutoCombat / 幸存者 | **已有** |
 | `scripts/map/flat_board_view.gd` | 俯视棋盘绘制 | **已有** |
 | `scripts/core/project_load_smoke_test*.gd` | 轻量加载烟测 | **已有** |
 | `assets/fonts/` | 中文 UI 字体 | **已有** |
@@ -65,9 +65,8 @@
 | 模块 | 状态 | 说明 |
 |------|------|------|
 | 绿场拆除旧战术沙盘 | **已完成** | 旧实现见备份分支 |
-| 最小可玩 PvE 循环 | **已完成** | 金木、建筑、单位、据点/波次、自动战胜负 |
-| 最小可玩肉鸽节点图 | **本切片** | 随机图、回图、败重开、时代一层 |
-| 备战席 / 更多时代 / 数值 `.tres` 化 | 未做 | |
+| 军队幸存者招兵杀敌循环 | **本切片** | 连续刷怪、击杀掉金、局内招兵 |
+| 永久成长 / 多文明 / 备战席 | 未做 | |
 
 ## 备份分支
 
