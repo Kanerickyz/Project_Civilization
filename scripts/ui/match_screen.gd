@@ -1,9 +1,6 @@
 extends Control
-## 对局 HUD：军队幸存者招兵杀敌；远征节点经营/部署/自动战仍可用。
-## 幸存者：虚拟摇杆控军团 + 局内金币招兵；远征：选中军事建筑招募/升级，资源建筑派工。
-
-
-const VirtualJoystickScript := preload("res://scripts/ui/virtual_joystick.gd")
+## 战斗节点 HUD：经营/部署/自动战；远征胜负回图。
+## 选中军事建筑招募/升级；选中资源建筑派工村民。
 
 
 @onready var _board: FlatBoardView = %FlatBoardView
@@ -18,10 +15,7 @@ const VirtualJoystickScript := preload("res://scripts/ui/virtual_joystick.gd")
 @onready var _hint_label: Label = %HintLabel
 @onready var _result_label: Label = %ResultLabel
 @onready var _unit_row: HBoxContainer = $RootVBox/UnitRow
-@onready var _build_scroll: ScrollContainer = %BuildScroll
 @onready var _build_grid: GridContainer = %BuildGrid
-@onready var _age_row: HBoxContainer = $RootVBox/AgeRow
-@onready var _action_row: HBoxContainer = $RootVBox/ActionRow
 @onready var _btn_age: Button = %AgeUp
 @onready var _btn_deploy: Button = %ToDeploy
 @onready var _btn_battle: Button = %StartBattle
@@ -37,8 +31,6 @@ var _drag_active: bool = false
 var _ghost: TextureRect = null
 var _building_buttons: Dictionary = {} # Kind -> Button
 var _manage_signature: String = ""
-var _joystick: Control = null
-var _keyboard_dir: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -57,7 +49,6 @@ func _ready() -> void:
 	_build_building_buttons()
 	_style_action_buttons()
 	_apply_icons()
-	_setup_survivor_joystick()
 	_board.cell_pressed.connect(_on_cell_pressed)
 	_match.state_changed.connect(_refresh)
 	_match.battle_tick_advanced.connect(_refresh)
@@ -70,55 +61,6 @@ func _ready() -> void:
 	_btn_return.pressed.connect(_on_return_pressed)
 	_btn_menu.pressed.connect(_on_menu_pressed)
 	_refresh()
-
-
-func _setup_survivor_joystick() -> void:
-	_joystick = VirtualJoystickScript.new()
-	_joystick.name = "SurvivorJoystick"
-	_joystick.visible = false
-	_joystick.z_index = 20
-	_joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_joystick.offset_left = 12.0
-	_joystick.offset_bottom = -168.0
-	_joystick.offset_top = _joystick.offset_bottom - 128.0
-	_joystick.offset_right = 140.0
-	_joystick.direction_changed.connect(_on_joystick_direction)
-	add_child(_joystick)
-
-
-func _on_joystick_direction(dir: Vector2) -> void:
-	if _match == null or not _match.state.survivor_mode:
-		return
-	## 摇杆优先；无摇杆时仍可用键盘。
-	if dir.length_squared() > 0.0001:
-		_match.set_army_move_dir(dir)
-	else:
-		_match.set_army_move_dir(_keyboard_dir)
-
-
-func _process(_delta: float) -> void:
-	if _match == null or not _match.state.survivor_mode:
-		return
-	if _match.state.phase != MatchState.Phase.BATTLE:
-		return
-	var key := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		key.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		key.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		key.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		key.y -= 1.0
-	if key.length_squared() > 1.0:
-		key = key.normalized()
-	if not key.is_equal_approx(_keyboard_dir):
-		_keyboard_dir = key
-		var stick := Vector2.ZERO
-		if _joystick != null and _joystick.has_method("get_direction"):
-			stick = _joystick.call("get_direction") as Vector2
-		if stick.length_squared() < 0.0001:
-			_match.set_army_move_dir(_keyboard_dir)
 
 
 func _style_action_buttons() -> void:
@@ -261,11 +203,6 @@ func _board_cell_under_pointer() -> Vector2i:
 func _refresh() -> void:
 	_board.set_match_state(_match.state)
 	var st := _match.state
-	if st.survivor_mode:
-		_refresh_survivor(st)
-		return
-	if _joystick != null:
-		_joystick.visible = false
 	var title := st.run_node_title if st.from_run and not st.run_node_title.is_empty() else "战斗"
 	_phase_label.text = "%s · 第 %d 回合 · %s · %s" % [
 		title, st.round_index, _match.phase_label(), st.age_label()
@@ -309,52 +246,7 @@ func _refresh() -> void:
 		_btn_restart.text = "整局重开"
 
 
-func _refresh_survivor(st: MatchState) -> void:
-	var title := st.run_node_title if not st.run_node_title.is_empty() else "军队征战"
-	var living := st.count_living_player_army()
-	_phase_label.text = "%s · %s · %.0fs · 击杀 %d" % [
-		title, _match.phase_label(), st.battle_time, st.kill_count
-	]
-	_food_label.text = "—"
-	_gold_label.text = str(st.gold)
-	_wood_label.text = "—"
-	_pop_label.text = "存活 %d · 编制 %d/%d" % [living, st.population, st.population_cap()]
-	_refresh_hint(st)
-	_rebuild_survivor_recruit_row(st)
-	_result_label.text = st.result_text
-	_build_scroll.visible = false
-	_build_grid.visible = false
-	_age_row.visible = false
-	_action_row.visible = false
-	for kind in _building_buttons.keys():
-		var btn := _building_buttons[kind] as Button
-		btn.visible = false
-		btn.disabled = true
-	_btn_age.visible = false
-	_btn_deploy.visible = false
-	_btn_battle.visible = false
-	_btn_next.visible = false
-	_btn_return.visible = false
-	var fighting := st.phase == MatchState.Phase.BATTLE
-	if _joystick != null:
-		_joystick.visible = fighting
-	var lost := st.phase == MatchState.Phase.RESULT and st.result_text.begins_with("失败")
-	_btn_restart.visible = lost
-	_btn_restart.text = "再来一局"
-	_food_icon.modulate = Color(1, 1, 1, 0.35)
-	_wood_icon.modulate = Color(1, 1, 1, 0.35)
-	_gold_icon.modulate = Color(1, 1, 1, 1)
-
-
 func _refresh_hint(st: MatchState) -> void:
-	if st.survivor_mode:
-		if st.phase == MatchState.Phase.RESULT:
-			_hint_label.text = st.result_text
-		else:
-			_hint_label.text = "%s · 左下摇杆/WASD · 难度 %d" % [
-				_match.goal_hint(), st.difficulty
-			]
-		return
 	var building := _match.selected_building()
 	if st.phase == MatchState.Phase.BATTLE:
 		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
@@ -417,46 +309,6 @@ func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 			_match.goal_hint(), st.idle_villagers, st.assigned_villager_total()
 		]
 	return "%s · 已选 %s" % [_match.goal_hint(), name]
-
-
-func _rebuild_survivor_recruit_row(st: MatchState) -> void:
-	var fighting := st.phase == MatchState.Phase.BATTLE
-	var signature := "survivor:%d:%d:%d" % [st.gold, st.population, int(fighting)]
-	if signature == _manage_signature and _unit_row.get_child_count() > 0:
-		_unit_row.visible = fighting
-		for child in _unit_row.get_children():
-			if child is Button:
-				var kind: EntityDef.Kind = child.get_meta("recruit_kind", EntityDef.Kind.SPEARMAN)
-				var cost := ContentCatalog.survivor_gold_cost(kind)
-				var unit_def := ContentCatalog.def_for_kind(kind)
-				(child as Button).disabled = (
-					not fighting
-					or st.gold < cost
-					or st.population + unit_def.population_cost > st.population_cap()
-				)
-		return
-	_manage_signature = signature
-	for child in _unit_row.get_children():
-		child.queue_free()
-	_unit_row.visible = fighting
-	if not fighting:
-		return
-	for unit_kind in ContentCatalog.survivor_recruit_kinds():
-		var unit_def := ContentCatalog.def_for_kind(unit_kind)
-		var cost := ContentCatalog.survivor_gold_cost(unit_kind)
-		var btn := Button.new()
-		btn.text = "%s 金%d" % [unit_def.display_name, cost]
-		btn.set_meta("recruit_kind", unit_kind)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 44)
-		btn.disabled = (
-			st.gold < cost
-			or st.population + unit_def.population_cost > st.population_cap()
-		)
-		_set_button_icon(btn, unit_kind)
-		UiTheme.style_button(btn, UiTheme.Role.PRIMARY, 44.0)
-		btn.pressed.connect(_match.try_recruit_survivor.bind(unit_kind))
-		_unit_row.add_child(btn)
 
 
 func _rebuild_manage_row(st: MatchState) -> void:

@@ -5,25 +5,22 @@ extends RefCounted
 
 enum Faction { PLAYER = 0, ENEMY = 1 }
 enum Phase { ECONOMY, DEPLOY, BATTLE, RESULT }
-enum BattleGoal { OUTPOSTS = 0, CLEAR_WAVES = 1, SURVIVE = 2 }
+enum BattleGoal { OUTPOSTS = 0, CLEAR_WAVES = 1 }
 enum Age { DARK = 1, FEUDAL = 2 }
 
 const COLS := 5
 const ROWS := 8
 const PLAYER_MAX_ROW := 3
 const POPULATION_CAP := 16
-## 军队幸存者模式人口上限（军队构筑）。
-const SURVIVOR_POP_CAP := 36
 const BASE_FOOD_INCOME := 20
 const BASE_GOLD_INCOME := 15
 const BASE_WOOD_INCOME := 15
-## 自动战最长秒数（连续移动 · 大军对冲）。幸存者模式不套用。
+## 自动战最长秒数（连续移动 · 大军对冲）。
 const BATTLE_TIME_LIMIT := 40.0
 const UNIT_RADIUS := 0.22
 ## 升时代只耗黄金。
 const AGE_UP_GOLD := 60
 const AGE_UP_WOOD := 0
-const SURVIVOR_START_GOLD := 50
 
 
 var phase: Phase = Phase.ECONOMY
@@ -37,7 +34,7 @@ var idle_villagers: int = 1
 var age: int = Age.DARK
 var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
 var outpost_count: int = 2
-## 节点深度难度（0=起点邻接，越大敌军越多）。幸存者模式随存活时间抬升。
+## 节点深度难度（0=起点邻接，越大敌军越多）。
 var difficulty: int = 0
 var battle_time: float = 0.0
 var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
@@ -49,14 +46,6 @@ var spawned_wave_mask: int = 0
 var from_run: bool = false
 var run_node_title: String = ""
 var run_is_final: bool = false
-## 军队幸存者：连续刷怪 · 击杀掉金 · 局内招兵 · 摇杆控军。
-var survivor_mode: bool = false
-var kill_count: int = 0
-var spawn_timer: float = 0.0
-## 虚拟摇杆/键盘输入的归一化军团移动方向；零向量=停住开火。
-var army_move_dir: Vector2 = Vector2.ZERO
-## 已结算击杀掉金的敌军实体 id，避免重复发奖。
-var claimed_kill_ids: Dictionary = {}
 ## 最近一次经营收入（基础 + 建筑）；供 HUD 展示。
 var last_income_food: int = 0
 var last_income_gold: int = 0
@@ -86,9 +75,6 @@ func reset_board() -> void:
 	result_text = ""
 	next_entity_id = 1
 	spawned_wave_mask = 0
-	kill_count = 0
-	spawn_timer = 0.0
-	claimed_kill_ids.clear()
 
 
 func in_bounds(cell: Vector2i) -> bool:
@@ -308,7 +294,7 @@ func gold_mine_income() -> int:
 
 
 func population_cap() -> int:
-	var cap := SURVIVOR_POP_CAP if survivor_mode else POPULATION_CAP
+	var cap := POPULATION_CAP
 	for entity in living_of_faction(Faction.PLAYER):
 		cap += entity.def.population_bonus
 	return cap
@@ -461,29 +447,6 @@ func count_living_enemy_army() -> int:
 			continue
 		n += 1
 	return n
-
-
-func count_living_player_army() -> int:
-	## 存活己方机动单位（幸存者全灭判负用；不含建筑）。
-	var n := 0
-	for entity in living_of_faction(Faction.PLAYER):
-		if entity.def == null or entity.def.is_building:
-			continue
-		n += 1
-	return n
-
-
-func player_army_centroid() -> Vector2:
-	var sum := Vector2.ZERO
-	var n := 0
-	for entity in living_of_faction(Faction.PLAYER):
-		if entity.def == null or entity.def.is_building:
-			continue
-		sum += entity.pos
-		n += 1
-	if n <= 0:
-		return Vector2(float(COLS) * 0.5, 1.4)
-	return sum / float(n)
 
 
 func count_living_raiders() -> int:

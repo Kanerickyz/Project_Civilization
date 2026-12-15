@@ -1,5 +1,5 @@
 extends Node
-## 会话：军队幸存者直进对局；远征节点图仍可经旧入口进入。
+## 远征会话：在节点图与战斗场景之间传递 run 状态。
 
 
 const RUN_MAP_SCENE := "res://scenes/main/run_map.tscn"
@@ -8,8 +8,6 @@ const MENU_SCENE := "res://scenes/main/main_menu.tscn"
 
 var active: RunState = null
 var pending_node_id: int = -1
-## 主菜单「开始征战」：直进幸存者对局，不经节点图。
-var pending_survivor: bool = false
 
 
 func begin_run(p_seed: int = -1) -> RunState:
@@ -19,21 +17,12 @@ func begin_run(p_seed: int = -1) -> RunState:
 	active = RunState.new()
 	active.setup(seed_value)
 	pending_node_id = -1
-	pending_survivor = false
 	return active
-
-
-## 军队幸存者一局长图：清空远征态，标记 pending 供 match 读取。
-func begin_survivor() -> void:
-	active = null
-	pending_node_id = -1
-	pending_survivor = true
 
 
 func clear_run() -> void:
 	active = null
 	pending_node_id = -1
-	pending_survivor = false
 
 
 func has_active_run() -> bool:
@@ -53,19 +42,10 @@ func enter_battle_node(node_id: int) -> bool:
 	if not active.is_reachable(node_id):
 		return false
 	pending_node_id = node_id
-	pending_survivor = false
 	return true
 
 
 func take_pending_battle_config() -> Dictionary:
-	if pending_survivor:
-		pending_survivor = false
-		return {
-			"survivor": true,
-			"title": "军队征战",
-			"gold": MatchState.SURVIVOR_START_GOLD,
-			"goal": MatchState.BattleGoal.SURVIVE,
-		}
 	if active == null or pending_node_id < 0:
 		return {}
 	var node := active.graph.get_node(pending_node_id)
