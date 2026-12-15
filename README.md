@@ -1,6 +1,6 @@
 # 据点自走棋（Project_Civilization）
 
-**军队幸存者**：招兵杀敌赚金 → 再招兵；连续刷怪一局长图。Godot 4.6。竖屏纯 2D 俯视格。
+帝国时代 4 核心循环 → 回合制自走棋化 → **PvE 据点**。Godot 4.6。竖屏纯 2D 俯视格。
 
 方向与已实现范围见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。
 
@@ -14,7 +14,7 @@ bash tools/run_light_verify.sh
 godot --path .
 ```
 
-主菜单「开始征战」进入连续刷怪征战（摇杆带队、花金招兵、军队全灭失败）。
+主菜单「开始对局」进入经营 → 部署 → 自动战。
 
 ## 文档
 
