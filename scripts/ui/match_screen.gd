@@ -266,14 +266,14 @@ func _refresh_hint(st: MatchState) -> void:
 				_match.goal_hint(), selected.display_name, cost_txt
 			]
 		else:
-			_hint_label.text = "%s · 选中：%s（%s）· %s · 点建筑派工" % [
+			_hint_label.text = "%s · 选中：%s（%s）· %s · 建成后自动收获" % [
 				_match.goal_hint(),
 				selected.display_name,
 				cost_txt,
 				income_txt,
 			]
 	else:
-		_hint_label.text = "%s · 选中：%s（%s）· %s · 建成后点建筑招募" % [
+		_hint_label.text = "%s · 选中：%s（%s）· %s · 有经济建筑时自动出兵" % [
 			_match.goal_hint(), selected.display_name, cost_txt, squad_txt
 		]
 
@@ -281,27 +281,30 @@ func _refresh_hint(st: MatchState) -> void:
 func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 	var name := building.def.display_name
 	if ContentCatalog.is_military_producer(building.def.kind):
+		var auto_note := "自动出兵中" if _match.player_has_economy_and_military() else "需再建经济建筑才自动出兵"
 		var slots := ContentCatalog.max_roster_slots(building.def.kind)
 		if slots > 0:
-			return "%s · %s 花名册 %d/%d：%s · 下方招募/升级" % [
+			return "%s · %s 花名册 %d/%d：%s · %s · 可手动加招/升级" % [
 				_match.goal_hint(),
 				name,
 				building.roster.size(),
 				slots,
 				ContentCatalog.roster_summary(building.roster),
+				auto_note,
 			]
-		return "%s · %s 花名册 %d：%s · 可持续招募（食/高级食+金）" % [
+		return "%s · %s 花名册 %d：%s · %s（食/高级食+金）" % [
 			_match.goal_hint(),
 			name,
 			building.roster.size(),
 			ContentCatalog.roster_summary(building.roster),
+			auto_note,
 		]
 	if ContentCatalog.is_resource_workplace(building.def.kind):
-		var mult := maxi(building.assigned_villagers, 0)
+		var mult := maxi(building.assigned_villagers, 1)
 		var food_y := building.def.food_income * mult
 		var gold_y := building.def.gold_income * mult
 		var wood_y := building.def.wood_income * mult
-		return "%s · %s 在岗村民 %d · 产出 食%d 金%d 木%d（基础×村民）· 闲置%d" % [
+		return "%s · %s 自动收获×%d · 产出 食%d 金%d 木%d · 闲置村民%d" % [
 			_match.goal_hint(), name, mult, food_y, gold_y, wood_y, st.idle_villagers
 		]
 	if building.def.kind == EntityDef.Kind.TOWN_HALL:

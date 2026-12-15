@@ -8,12 +8,16 @@ signal battle_tick_advanced
 signal combat_hits(hits: Array)
 signal match_finished(result_text: String)
 
+## 经营/部署阶段：有经济+军事建筑时按间隔自动出兵。
+const AUTO_PRODUCE_INTERVAL := 1.25
+
 var state: MatchState = MatchState.new()
 var selected_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
 ## 棋盘上选中的己方建筑（招募 / 派工）；-1 表示未选。
 var selected_building_id: int = -1
 var _running_battle: bool = false
 var _ui_emit_accum: float = 0.0
+var _auto_produce_accum: float = 0.0
 var _defs: Dictionary = {}
 
 var town_hall_def: EntityDef = ContentCatalog.town_hall()
@@ -30,6 +34,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if state.phase == MatchState.Phase.ECONOMY or state.phase == MatchState.Phase.DEPLOY:
+		_tick_auto_production(delta)
+		return
 	if not _running_battle:
 		return
 	var hits := AutoCombat.process_battle(state, delta, raider_def)
@@ -49,6 +56,7 @@ func _process(delta: float) -> void:
 func start_new_match() -> void:
 	_running_battle = false
 	_ui_emit_accum = 0.0
+	_auto_produce_accum = 0.0
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
@@ -70,6 +78,7 @@ func start_new_match() -> void:
 func start_from_run_config(config: Dictionary) -> void:
 	_running_battle = false
 	_ui_emit_accum = 0.0
+	_auto_produce_accum = 0.0
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
@@ -195,7 +204,61 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
 		return false
 	var building := selected_building()
-	if building == null or not ContentCatalog.is_military_producer(building.def.kind):
+	if not _recruit_unit_at(building, unit_kind):
+		return false
+	state_changed.emit()
+	return true
+
+
+## 经营/部署：有经济+军事建筑时按间隔自动出兵（资源够则持续）。
+func _tick_auto_production(delta: float) -> void:
+	_auto_produce_accum += delta
+	if _auto_produce_accum < AUTO_PRODUCE_INTERVAL:
+		return
+	_auto_produce_accum = 0.0
+	if not player_has_economy_and_military():
+		return
+	var any := false
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if not ContentCatalog.is_military_producer(entity.def.kind):
+			continue
+		if _try_auto_recruit_from(entity):
+			any = true
+	if any:
+		state_changed.emit()
+
+
+func player_has_economy_and_military() -> bool:
+	var has_economy := false
+	var has_military := false
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if ContentCatalog.is_economy_building(entity.def.kind):
+			has_economy = true
+		if ContentCatalog.is_military_producer(entity.def.kind):
+			has_military = true
+		if has_economy and has_military:
+			return true
+	return false
+
+
+## 每个军事建筑优先自动招默认解锁兵种（列表首位）。
+func _try_auto_recruit_from(building: BoardEntity) -> bool:
+	if building == null or not building.alive or building.def == null:
+		return false
+	var trainable := ContentCatalog.trainable_kinds_for_building(building, state.age)
+	if trainable.is_empty():
+		return false
+	return _recruit_unit_at(building, trainable[0])
+
+
+func _recruit_unit_at(building: BoardEntity, unit_kind: EntityDef.Kind) -> bool:
+	if building == null or not building.alive or building.def == null:
+		return false
+	if not ContentCatalog.is_military_producer(building.def.kind):
 		return false
 	var trainable := ContentCatalog.trainable_kinds_for_building(building, state.age)
 	if not trainable.has(unit_kind):
@@ -216,7 +279,6 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 	state.wood -= unit_def.wood_cost
 	building.roster.append(int(unit_kind))
 	_spawn_roster_unit(building.cell, unit_kind, building.roster.size() - 1)
-	state_changed.emit()
 	return true
 
 
@@ -352,6 +414,7 @@ func continue_after_battle() -> void:
 	## 每回合生产 1 名村民。
 	state.try_produce_villager()
 	selected_building_id = -1
+	_auto_produce_accum = 0.0
 	state.phase = MatchState.Phase.ECONOMY
 	## 结算条展示本回合建筑收入，直到进入部署/开战。
 	state_changed.emit()

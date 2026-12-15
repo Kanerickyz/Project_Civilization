@@ -101,7 +101,7 @@ static func buildable_building_kinds() -> Array[EntityDef.Kind]:
 	]
 
 
-## 军事生产建筑（选中后可招募 / 升级）。
+## 军事生产建筑（自动出兵；仍可选中升级 / 手动加招）。
 static func is_military_producer(kind: EntityDef.Kind) -> bool:
 	match kind:
 		EntityDef.Kind.BARRACKS, EntityDef.Kind.ARCHERY_RANGE, EntityDef.Kind.STABLE, \
@@ -111,7 +111,18 @@ static func is_military_producer(kind: EntityDef.Kind) -> bool:
 			return false
 
 
-## 需要村民派工的资源建筑；产出 = 基础产量 × 在岗村民。
+## 经济建筑：自动收获资源（农田/磨坊/伐木/采矿 + 贸易建筑）。
+static func is_economy_building(kind: EntityDef.Kind) -> bool:
+	if is_resource_workplace(kind):
+		return true
+	match kind:
+		EntityDef.Kind.MARKET, EntityDef.Kind.LANDMARK_CHAMBER:
+			return true
+		_:
+			return false
+
+
+## 资源工作点：自动收获基础产量；额外村民仍可倍增。
 static func is_resource_workplace(kind: EntityDef.Kind) -> bool:
 	match kind:
 		EntityDef.Kind.FARM, EntityDef.Kind.MILL, EntityDef.Kind.LUMBER_CAMP, EntityDef.Kind.GOLD_MINE:
@@ -248,11 +259,11 @@ static func squad_summary(kind: EntityDef.Kind, age: int) -> String:
 		return ""
 	var unlock := default_unlocked_kinds(kind, age)
 	if unlock.is_empty():
-		return "可招募"
+		return "自动出兵"
 	var names: PackedStringArray = []
 	for unit_kind in unlock:
 		names.append(def_for_kind(unit_kind).display_name)
-	return "可招募 %s" % "/".join(names)
+	return "自动出兵 %s" % "/".join(names)
 
 
 static func roster_summary(roster: Array) -> String:
