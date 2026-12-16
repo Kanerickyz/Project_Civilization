@@ -481,8 +481,8 @@ func count_living_raiders() -> int:
 	return count_living_enemy_army()
 
 
-## 导出存活己方建筑与机动单位，供远征跨节点携带。
-## 建筑含剩余 HP / 花名册 / 派工；机动单位含剩余 HP 与站位。
+## 导出存活己方建筑，供远征跨节点携带（含剩余 HP / 花名册 / 派工）。
+## 机动单位不入快照：下一战斗节点按建筑花名册重建小队。
 func export_player_army_snapshot() -> Array:
 	var living := living_of_faction(Faction.PLAYER)
 	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
@@ -490,54 +490,36 @@ func export_player_army_snapshot() -> Array:
 		var b_hall := 1 if b.def.kind == EntityDef.Kind.TOWN_HALL else 0
 		if a_hall != b_hall:
 			return a_hall > b_hall
-		var a_build := 1 if claims_cell(a.def) else 0
-		var b_build := 1 if claims_cell(b.def) else 0
-		if a_build != b_build:
-			return a_build > b_build
 		return a.id < b.id
 	)
 	var entries: Array = []
 	var reserved: Dictionary = {} # Vector2i -> true
 	for entity in living:
-		if claims_cell(entity.def):
-			var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
-			if entity.def.kind != EntityDef.Kind.TOWN_HALL:
-				if not is_player_half(cell) or reserved.has(cell):
-					cell = _nearest_free_player_cell(entity.pos, reserved)
-			elif reserved.has(cell):
-				cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
-			if cell.x < 0:
-				continue
-			reserved[cell] = true
-			var roster_copy: Array = []
-			for raw in entity.roster:
-				roster_copy.append(int(raw))
-			var unlocked_copy: Array = []
-			for raw2 in entity.unlocked_kinds:
-				unlocked_copy.append(int(raw2))
-			entries.append({
-				"kind": int(entity.def.kind),
-				"cell_x": cell.x,
-				"cell_y": cell.y,
-				"hp": entity.hp,
-				"roster": roster_copy,
-				"unlocked_kinds": unlocked_copy,
-				"assigned_villagers": int(entity.assigned_villagers),
-			})
+		if not claims_cell(entity.def):
 			continue
-		## 机动单位：带世界坐标与残血，下一节点原样还原（不按花名册满员重置）。
-		var mobile_pos := clamp_world_pos(entity.pos)
-		if mobile_pos.y > float(PLAYER_MAX_ROW) + 0.95:
-			mobile_pos.y = float(PLAYER_MAX_ROW) + 0.55
-			mobile_pos = clamp_world_pos(mobile_pos)
-		var mobile_cell := pos_to_cell(mobile_pos)
+		var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
+		if entity.def.kind != EntityDef.Kind.TOWN_HALL:
+			if not is_player_half(cell) or reserved.has(cell):
+				cell = _nearest_free_player_cell(entity.pos, reserved)
+		elif reserved.has(cell):
+			cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
+		if cell.x < 0:
+			continue
+		reserved[cell] = true
+		var roster_copy: Array = []
+		for raw in entity.roster:
+			roster_copy.append(int(raw))
+		var unlocked_copy: Array = []
+		for raw2 in entity.unlocked_kinds:
+			unlocked_copy.append(int(raw2))
 		entries.append({
 			"kind": int(entity.def.kind),
-			"cell_x": mobile_cell.x,
-			"cell_y": mobile_cell.y,
-			"pos_x": mobile_pos.x,
-			"pos_y": mobile_pos.y,
+			"cell_x": cell.x,
+			"cell_y": cell.y,
 			"hp": entity.hp,
+			"roster": roster_copy,
+			"unlocked_kinds": unlocked_copy,
+			"assigned_villagers": int(entity.assigned_villagers),
 		})
 	## 闲置村民挂在快照元条目，还原时读出。
 	entries.append({
