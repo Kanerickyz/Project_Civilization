@@ -20,6 +20,7 @@ static func run_all() -> bool:
 	ok = _test_enemy_gradual_spawn() and ok
 	ok = _test_late_spawn_pressure() and ok
 	ok = _test_aoe4_military_stat_ratios() and ok
+	ok = _test_enemy_splash_units() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
 	ok = _test_auto_economy_harvest_and_military_gate() and ok
 	ok = _test_continuous_recruit_costs() and ok
@@ -103,6 +104,66 @@ static func _test_aoe4_military_stat_ratios() -> bool:
 		push_error("MatchGoalTest: battering ram should be slower than spearman")
 		return false
 	print("MatchGoalTest: aoe4_military_stat_ratios OK")
+	return true
+
+
+static func _test_enemy_splash_units() -> bool:
+	var mangonel := ContentCatalog.mangonel()
+	var nest := ContentCatalog.nest_of_bees()
+	if mangonel.splash_radius <= 0.0 or nest.splash_radius <= 0.0:
+		push_error("MatchGoalTest: splash units need splash_radius > 0")
+		return false
+	if mangonel.splash_ratio <= 0.0 or nest.splash_ratio <= 0.0:
+		push_error("MatchGoalTest: splash units need splash_ratio > 0")
+		return false
+	var mid_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(4, 20))
+	if not mid_kinds.has(int(EntityDef.Kind.MANGONEL)):
+		push_error("MatchGoalTest: mid roster should include mangonel, got %s" % str(mid_kinds.keys()))
+		return false
+	var late_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(8, 24))
+	if (
+		not late_kinds.has(int(EntityDef.Kind.MANGONEL))
+		or not late_kinds.has(int(EntityDef.Kind.NEST_OF_BEES))
+	):
+		push_error("MatchGoalTest: late roster should include splash siege, got %s" % str(late_kinds.keys()))
+		return false
+	## 溅射：主目标满伤，邻格友军吃 splash_ratio×attack。
+	var state := MatchState.new()
+	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	var siege := state.spawn_at_pos(ContentCatalog.mangonel(), MatchState.Faction.ENEMY, Vector2(2.0, 6.0))
+	## primary 必须是最近目标，邻兵在溅射半径内、远兵在外。
+	var primary := state.spawn_at_pos(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.0, 4.0))
+	var splash_victim := state.spawn_at_pos(
+		ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.9, 4.0)
+	)
+	var far := state.spawn_at_pos(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(0.2, 1.0))
+	siege.attack_cooldown = 0.0
+	var hits: Array = AutoCombat._resolve_attacks(state)
+	var expect_primary_hp := 12 - mangonel.attack
+	var expect_splash := maxi(1, int(round(float(mangonel.attack) * mangonel.splash_ratio)))
+	if primary.hp != expect_primary_hp:
+		push_error("MatchGoalTest: primary want hp %d got %d" % [expect_primary_hp, primary.hp])
+		return false
+	if splash_victim.hp != 12 - expect_splash:
+		push_error(
+			"MatchGoalTest: splash victim want hp %d got %d"
+			% [12 - expect_splash, splash_victim.hp]
+		)
+		return false
+	if far.hp != 12:
+		push_error("MatchGoalTest: far unit should be untouched, hp=%d" % far.hp)
+		return false
+	var splash_hit_n := 0
+	for raw in hits:
+		if typeof(raw) == TYPE_DICTIONARY and bool(raw.get("splash", false)):
+			splash_hit_n += 1
+	if splash_hit_n < 1:
+		push_error("MatchGoalTest: expected splash hit events")
+		return false
+	print(
+		"MatchGoalTest: enemy_splash_units OK (splash_dmg=%d hits=%d)"
+		% [expect_splash, hits.size()]
+	)
 	return true
 
 
@@ -208,8 +269,13 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		not kinds_hard.has(int(EntityDef.Kind.HORSEMAN))
 		or not kinds_hard.has(int(EntityDef.Kind.BATTERING_RAM))
 		or not kinds_hard.has(int(EntityDef.Kind.CROSSBOWMAN))
+		or not kinds_hard.has(int(EntityDef.Kind.MANGONEL))
+		or not kinds_hard.has(int(EntityDef.Kind.NEST_OF_BEES))
 	):
-		push_error("MatchGoalTest: late roster should mix horse/ram/xbow, got %s" % str(kinds_hard.keys()))
+		push_error(
+			"MatchGoalTest: late roster should mix horse/ram/xbow/splash, got %s"
+			% str(kinds_hard.keys())
+		)
 		return false
 	## 波次胜负应统计全部敌方机动编制，而非仅掠夺者。
 	hard.spawned_wave_mask = AutoCombat.ARMY_SPAWNED_BIT

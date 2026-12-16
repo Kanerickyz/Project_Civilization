@@ -27,6 +27,10 @@ static func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 			return horseman()
 		EntityDef.Kind.BATTERING_RAM:
 			return battering_ram()
+		EntityDef.Kind.MANGONEL:
+			return mangonel()
+		EntityDef.Kind.NEST_OF_BEES:
+			return nest_of_bees()
 		EntityDef.Kind.HOUSE:
 			return house()
 		EntityDef.Kind.FARM:
@@ -644,6 +648,40 @@ static func raider() -> EntityDef:
 	def.attack = 6
 	def.attack_range = 0.9
 	def.move_speed = 2.41
+	def.population_cost = 0
+	return _with_icon(def)
+
+
+## 敌军专用溅射攻城：投石机（AOE4 mangonel）。仅出现在中后期刷兵混编。
+static func mangonel() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.MANGONEL
+	def.display_name = "投石机"
+	def.short_label = "投"
+	## AOE4 mangonel-3：~140 HP / 范围伤；棋盘相对矛兵压缩，主攻 5 + 半径溅射。
+	def.max_hp = 28
+	def.attack = 5
+	def.attack_range = 3.4
+	def.splash_radius = 1.15
+	def.splash_ratio = 0.7
+	def.move_speed = 0.95
+	def.population_cost = 0
+	return _with_icon(def)
+
+
+## 敌军专用溅射攻城：一窝蜂（AOE4 nest of bees）。终局混编。
+static func nest_of_bees() -> EntityDef:
+	var def := EntityDef.new()
+	def.kind = EntityDef.Kind.NEST_OF_BEES
+	def.display_name = "一窝蜂"
+	def.short_label = "蜂"
+	## AOE4 nest-of-bees-4：多火箭范围伤；略快、溅射更宽、单发略弱于投石。
+	def.max_hp = 24
+	def.attack = 4
+	def.attack_range = 3.6
+	def.splash_radius = 1.35
+	def.splash_ratio = 0.55
+	def.move_speed = 1.05
 	def.population_cost = 0
 	return _with_icon(def)
 

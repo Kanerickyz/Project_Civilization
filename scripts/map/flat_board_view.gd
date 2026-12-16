@@ -188,8 +188,13 @@ func _draw_projectiles() -> void:
 		var p1 := screen - dir * len * 0.45 + perp * half
 		var p2 := screen - dir * len * 0.45 - perp * half
 		var fill := Color(0.98, 0.92, 0.55, 0.95)
-		if str(p.get("kind", "")) == "bolt":
+		var kind := str(p.get("kind", ""))
+		if kind == "bolt":
 			fill = Color(0.85, 0.95, 1.0, 0.95)
+		elif kind == "stone":
+			fill = Color(0.72, 0.62, 0.48, 0.95)
+		elif kind == "rocket":
+			fill = Color(1.0, 0.55, 0.28, 0.95)
 		draw_colored_polygon(PackedVector2Array([p0, p1, p2]), fill)
 		draw_line(screen - dir * len * 0.2, p0, Color(0.15, 0.12, 0.08, 0.85), 1.5)
 

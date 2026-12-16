@@ -39,6 +39,9 @@ enum Kind {
 	VILLAGER,
 	## —— 靶场进阶远程（追加在末尾）——
 	CROSSBOWMAN,
+	## —— 敌军范围伤害单位（追加在末尾，保持旧 kind 整数值）——
+	MANGONEL,
+	NEST_OF_BEES,
 }
 
 @export var kind: Kind = Kind.SPEARMAN
@@ -47,6 +50,10 @@ enum Kind {
 @export var attack: int = 1
 ## 攻击距离（格为单位，连续空间）。
 @export var attack_range: float = 1.0
+## 溅射半径（格）；0 = 单目标。命中主目标后对半径内其他敌方造成 splash_ratio×attack。
+@export var splash_radius: float = 0.0
+## 溅射伤害相对 attack 的比例（主目标仍吃满额 attack）。
+@export var splash_ratio: float = 0.0
 ## 移动速度（格/秒）；建筑为 0。
 @export var move_speed: float = 0.0
 @export var gold_cost: int = 0
