@@ -1,5 +1,5 @@
 extends SceneTree
-## GUI 截图：PC-163 削弱难 2–3（中间档）；难 0 基线；难 4+ 仍高压。
+## GUI 截图：PC-163 削弱难 2–3（中间档）；难 0 基线；难 4+ 后期档（单次 1，见 PC-166）。
 ## 注意：本脚本勿标注 MatchController 等类型，避免 -s 启动时早于 Autoload 编译。
 
 
@@ -39,7 +39,7 @@ func _run() -> void:
 		push_error("pc163 capture: expected BATTLE on enter, got %s" % st.phase)
 		quit(1)
 		return
-	## 契约：难 0 基线；难 2 中间档（单次 1）；难 4 高压（单次 2）。
+	## 契约：难 0 基线；难 2 中间档（单次 1）；难 4 后期档（单次 1、间隔更短、编制更大）。
 	if AutoCombat.is_late_spawn_pressure(st.difficulty) or AutoCombat.is_mid_spawn_pressure(st.difficulty):
 		push_error("pc163 capture: standalone match should start at difficulty 0")
 		quit(1)
@@ -55,8 +55,8 @@ func _run() -> void:
 		push_error("pc163 capture: mid batch must stay 1")
 		quit(1)
 		return
-	if int(AutoCombat.enemy_spawn_batch(4)) != 2:
-		push_error("pc163 capture: late batch must be 2")
+	if int(AutoCombat.enemy_spawn_batch(4)) != 1:
+		push_error("pc163 capture: late batch must be 1")
 		quit(1)
 		return
 	if int(AutoCombat.wave_army_count(2)) <= int(AutoCombat.wave_army_count(0)):
@@ -114,20 +114,20 @@ func _run() -> void:
 	var img_mid: Image = match_screen.get_viewport().get_texture().get_image()
 	img_mid.save_png(OUT_MID)
 	img_mid.save_png(ARTIFACTS + "/pc-163-diff2-nerfed.png")
-	## 难 4 高压：3 拍 × 单次 2 → 6 兵。
+	## 难 4 后期档：3 拍 × 单次 1 → 3 兵（编制更大、间隔更短）。
 	_reset_enemies(st, 4)
 	for _k in 3:
 		AutoCombat.tick_enemy_spawns(st, late_iv)
 	var late_live := int(st.count_living_raiders())
-	if late_live != 6:
-		push_error("pc163 capture: late want 6 enemies got %d" % late_live)
+	if late_live != 3:
+		push_error("pc163 capture: late want 3 enemies got %d" % late_live)
 		quit(1)
 		return
-	if late_live <= mid_live:
-		push_error("pc163 capture: late field should exceed mid pace")
+	if int(st.enemy_spawn_total) <= int(AutoCombat.wave_army_count(2)):
+		push_error("pc163 capture: late total must exceed mid wave")
 		quit(1)
 		return
-	st.last_income_note = "难4高压·间隔%.2fs·单次2·场上%d/编制%d" % [
+	st.last_income_note = "难4后期·间隔%.2fs·单次1·场上%d/编制%d" % [
 		late_iv,
 		late_live,
 		int(st.enemy_spawn_total),

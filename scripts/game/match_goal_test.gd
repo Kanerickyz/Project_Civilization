@@ -117,11 +117,11 @@ static func _test_enemy_splash_units() -> bool:
 	if mangonel.splash_ratio <= 0.0 or nest.splash_ratio <= 0.0:
 		push_error("MatchGoalTest: splash units need splash_ratio > 0")
 		return false
-	var mid_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(4, 20))
+	var mid_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(5, 20))
 	if not mid_kinds.has(int(EntityDef.Kind.MANGONEL)):
-		push_error("MatchGoalTest: mid roster should include mangonel, got %s" % str(mid_kinds.keys()))
+		push_error("MatchGoalTest: diff5 roster should include mangonel, got %s" % str(mid_kinds.keys()))
 		return false
-	var late_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(8, 24))
+	var late_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(8, 22))
 	if (
 		not late_kinds.has(int(EntityDef.Kind.MANGONEL))
 		or not late_kinds.has(int(EntityDef.Kind.NEST_OF_BEES))
@@ -216,7 +216,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_early]
 		)
 		return false
-	## 难 0 更轻；难 1 可守但高于难 0；难 2–3 轻度抬升；难 4+ 编制再抬 + 混编更复杂。
+	## 难 0 更轻；难 1 可守但高于难 0；难 2–3 轻度抬升；难 4+ 编制再抬但已收 + 混编仍更复杂。
 	var diff1_wave := AutoCombat.wave_army_count(1)
 	if diff1_wave <= wave_early:
 		push_error(
@@ -284,7 +284,10 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		not kinds_mid.has(int(EntityDef.Kind.CROSSBOWMAN))
 		or not kinds_mid.has(int(EntityDef.Kind.MAN_AT_ARMS))
 	):
-		push_error("MatchGoalTest: mid roster missing xbow/maa, got %s" % str(kinds_mid.keys()))
+		push_error("MatchGoalTest: diff4 roster missing xbow/maa, got %s" % str(kinds_mid.keys()))
+		return false
+	if kinds_mid.has(int(EntityDef.Kind.MANGONEL)):
+		push_error("MatchGoalTest: diff4 roster should delay mangonel, got %s" % str(kinds_mid.keys()))
 		return false
 	if (
 		not kinds_hard.has(int(EntityDef.Kind.HORSEMAN))
@@ -363,7 +366,7 @@ static func _test_enemy_gradual_spawn() -> bool:
 	return true
 
 
-## 难 2–3：中间档（间隔略收、单次 1）；难 4+：高压（间隔更短、单次 2）；难 0/1 基线间隔（编制 0<1）。
+## 难 2–3：中间档（间隔略收、单次 1）；难 4+：后期档（间隔更短、单次仍 1）；难 0/1 基线间隔（编制 0<1）。
 static func _test_late_spawn_pressure() -> bool:
 	if AutoCombat.is_late_spawn_pressure(1) or AutoCombat.is_late_spawn_pressure(2) or AutoCombat.is_late_spawn_pressure(3):
 		push_error("MatchGoalTest: difficulty 0–3 must not be late pressure")
@@ -398,8 +401,8 @@ static func _test_late_spawn_pressure() -> bool:
 	if AutoCombat.enemy_spawn_batch(0) != 1 or AutoCombat.enemy_spawn_batch(2) != 1:
 		push_error("MatchGoalTest: batch expect early/mid=1")
 		return false
-	if AutoCombat.enemy_spawn_batch(3) != 1 or AutoCombat.enemy_spawn_batch(4) != 2:
-		push_error("MatchGoalTest: batch expect mid3=1 late4=2")
+	if AutoCombat.enemy_spawn_batch(3) != 1 or AutoCombat.enemy_spawn_batch(4) != 1:
+		push_error("MatchGoalTest: batch expect mid3=1 late4=1")
 		return false
 	if AutoCombat.wave_army_count(2) >= AutoCombat.wave_army_count(4):
 		push_error("MatchGoalTest: mid wave should stay below late wave")
@@ -430,11 +433,11 @@ static func _test_late_spawn_pressure() -> bool:
 	## 无宽限：首拍间隔即放 batch。
 	AutoCombat.tick_enemy_spawns(late_state, late_iv)
 	var late_batch := late_state.count_living_raiders()
-	if late_batch != 2:
-		push_error("MatchGoalTest: late first tick want batch 2 got %d" % late_batch)
+	if late_batch != 1:
+		push_error("MatchGoalTest: late first tick want batch 1 got %d" % late_batch)
 		return false
 	print(
-		"MatchGoalTest: late_spawn_pressure OK (iv=%.3f→%.3f→%.3f mid_batch=1 late_batch=2 mid_total=%d late_total=%d)"
+		"MatchGoalTest: late_spawn_pressure OK (iv=%.3f→%.3f→%.3f mid_batch=1 late_batch=1 mid_total=%d late_total=%d)"
 		% [early_iv, mid_iv, late_iv, mid_total, late_total]
 	)
 	return true
