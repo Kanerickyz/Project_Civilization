@@ -4,52 +4,74 @@ extends RefCounted
 
 
 ## 节点敌军规模基线（有限编制，分批出场而非开局堆满）。
-## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合；人数与编制强度匹配：
-## 早期低质可略多，后期强兵混合控数量（不再靠人数陡升）。
+## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合。
+## 难 0–1（第 1 节点带）保持可守；难 2+ 提高编制人数、刷兵频率与单次出场数。
 const OUTPOST_RAIDERS_PER_OUTPOST := 7
 const WAVE_ARMY_COUNT := 14
-const OUTPOST_RAIDERS_CAP := 8
-const WAVE_ARMY_CAP := 16
-## 开局宽限期后再刷；间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
+const OUTPOST_RAIDERS_CAP := 12
+const WAVE_ARMY_CAP := 24
+## 难 2（含）起加压：更短间隔 + 每次多刷。
+const LATE_DIFFICULTY_THRESHOLD := 2
+## 开局宽限期后再刷；基线间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
 const ENEMY_SPAWN_GRACE := 5.0
 const ENEMY_SPAWN_INTERVAL := 1.25 / 1.5
+## 难 2+：再缩短 1/3（相对基线频率再 +50%）。
+const ENEMY_SPAWN_INTERVAL_LATE := ENEMY_SPAWN_INTERVAL * 2.0 / 3.0
+const ENEMY_SPAWN_BATCH := 1
+const ENEMY_SPAWN_BATCH_LATE := 2
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军编制已全部放出。
 const ARMY_SPAWNED_BIT := 1
 
 
+static func is_late_spawn_pressure(difficulty: int) -> bool:
+	return maxi(difficulty, 0) >= LATE_DIFFICULTY_THRESHOLD
+
+
+static func enemy_spawn_interval(difficulty: int) -> float:
+	if is_late_spawn_pressure(difficulty):
+		return ENEMY_SPAWN_INTERVAL_LATE
+	return ENEMY_SPAWN_INTERVAL
+
+
+static func enemy_spawn_batch(difficulty: int) -> int:
+	if is_late_spawn_pressure(difficulty):
+		return ENEMY_SPAWN_BATCH_LATE
+	return ENEMY_SPAWN_BATCH
+
+
 static func outpost_raider_count(difficulty: int) -> int:
-	## 早期低质略多；中期混编制略收；终局强兵控数量（封顶 8）。
+	## 难 0–1：每据点 7；难 2+：编制抬升（封顶 12）。
 	var d := maxi(difficulty, 0)
 	var n := OUTPOST_RAIDERS_PER_OUTPOST
 	if d <= 1:
 		n = 7
 	elif d == 2:
-		n = 6
+		n = 9
 	elif d <= 4:
-		n = 5
+		n = 10
 	elif d <= 6:
-		n = 6
+		n = 11
 	else:
-		n = 7
+		n = 12
 	return clampi(n, 4, OUTPOST_RAIDERS_CAP)
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 早期矛兵潮约 14；中期混编收一点；终局强混编约 14（封顶 16）。
+	## 难 0–1：矛潮 14；难 2+：编制抬升（封顶 24）。
 	var d := maxi(difficulty, 0)
 	var n := WAVE_ARMY_COUNT
 	if d <= 1:
 		n = 14
 	elif d == 2:
-		n = 13
+		n = 18
 	elif d <= 4:
-		n = 11
+		n = 20
 	elif d <= 6:
-		n = 12
+		n = 22
 	else:
-		n = 14
+		n = 24
 	return clampi(n, 8, WAVE_ARMY_CAP)
 
 
@@ -246,18 +268,24 @@ static func prepare_enemy_spawn_queue(state: MatchState) -> void:
 
 
 ## 按宽限期 + 间隔从队列放出敌军；返回本帧新刷数量。
+## 难 2+：更短间隔，且每个间隔放出 batch 个（仍受队列剩余限制）。
 static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return 0
 	if state.enemy_spawn_queue.is_empty():
 		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
 		return 0
+	var interval := enemy_spawn_interval(state.difficulty)
+	var batch := enemy_spawn_batch(state.difficulty)
 	state.enemy_spawn_accum += delta
 	var spawned := 0
-	while state.enemy_spawn_accum >= ENEMY_SPAWN_INTERVAL and not state.enemy_spawn_queue.is_empty():
-		state.enemy_spawn_accum -= ENEMY_SPAWN_INTERVAL
-		_spawn_next_queued_enemy(state)
-		spawned += 1
+	while state.enemy_spawn_accum >= interval and not state.enemy_spawn_queue.is_empty():
+		state.enemy_spawn_accum -= interval
+		for _i in batch:
+			if state.enemy_spawn_queue.is_empty():
+				break
+			_spawn_next_queued_enemy(state)
+			spawned += 1
 	if state.enemy_spawn_queue.is_empty():
 		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
 	return spawned
@@ -312,8 +340,8 @@ static func evaluate_result(state: MatchState) -> String:
 
 static func _spawn_map_slot(state: MatchState, def: EntityDef, index: int, total: int) -> void:
 	## 编制更大时加宽列数并收紧行距，避免堆出视野。
-	var cols := 6 if total > 12 else 5
-	var row_gap := 0.38 if total > 12 else 0.45
+	var cols := 7 if total > 18 else (6 if total > 12 else 5)
+	var row_gap := 0.32 if total > 18 else (0.38 if total > 12 else 0.45)
 	var col := index % cols
 	var row := int(index / cols)
 	var x := 0.45 + float(col) * ((float(MatchState.COLS) - 0.9) / float(maxi(cols - 1, 1)))
