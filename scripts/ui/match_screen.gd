@@ -1,5 +1,5 @@
 extends Control
-## 战斗节点 HUD：即时战（进关即开战，可边建边打）；远征胜负回图。
+## 战斗关卡 HUD：即时战（进关即开战，可边建边打）；远征胜负回关卡列表。
 ## 选中军事建筑招募/升级；选中资源建筑派工村民。
 
 
@@ -241,9 +241,9 @@ func _refresh() -> void:
 	_btn_restart.visible = lost or (st.phase == MatchState.Phase.RESULT and not st.from_run)
 	_btn_return.visible = st.from_run and won
 	if won and st.from_run and st.run_is_final:
-		_btn_return.text = "远征胜利·回图"
+		_btn_return.text = "远征胜利·回列表"
 	elif won and st.from_run:
-		_btn_return.text = "回节点图"
+		_btn_return.text = "回关卡列表"
 	if lost and st.from_run:
 		_btn_restart.text = "整局重开"
 

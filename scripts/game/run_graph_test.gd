@@ -1,12 +1,12 @@
 class_name RunGraphTest
 extends RefCounted
-## 节点图生成与可达性断言。
+## 线性关卡序列生成与可达性断言。
 
 
 static func run_all() -> bool:
 	var ok := true
 	ok = _test_generate_reproducible() and ok
-	ok = _test_longer_chain() and ok
+	ok = _test_linear_chain() and ok
 	ok = _test_path_to_final() and ok
 	ok = _test_battle_rewards_differ() and ok
 	ok = _test_economy_and_age() and ok
@@ -18,11 +18,9 @@ static func run_all() -> bool:
 static func _test_generate_reproducible() -> bool:
 	var a := RunGraph.generate(42)
 	var b := RunGraph.generate(42)
-	if a.nodes.size() < 28 or b.nodes.size() < 28:
-		push_error("RunGraphTest: expected doubled graph (>=28 nodes), got %d" % a.nodes.size())
-		return false
-	if a.nodes.size() != b.nodes.size():
-		push_error("RunGraphTest: seed size mismatch")
+	## 线性：起点 + 16 战 + 终局 = 18。
+	if a.nodes.size() != 18 or b.nodes.size() != 18:
+		push_error("RunGraphTest: expected linear 18 stages, got %d" % a.nodes.size())
 		return false
 	if a.start_id != 0:
 		push_error("RunGraphTest: bad start")
@@ -43,23 +41,56 @@ static func _test_generate_reproducible() -> bool:
 		):
 			push_error("RunGraphTest: seed not reproducible")
 			return false
-	print("RunGraphTest: generate_reproducible OK (%d nodes)" % a.nodes.size())
+	print("RunGraphTest: generate_reproducible OK (%d stages)" % a.nodes.size())
 	return true
 
 
-static func _test_longer_chain() -> bool:
+static func _test_linear_chain() -> bool:
 	var depths: Array[int] = []
 	for seed_v in [1, 7, 42, 99, 120]:
 		var g := RunGraph.generate(seed_v)
 		depths.append(g.max_col())
-		if g.max_col() < 16:
-			push_error("RunGraphTest: expected depth col>=16, got %d seed=%d" % [g.max_col(), seed_v])
+		if g.max_col() != 17:
+			push_error("RunGraphTest: expected depth col=17, got %d seed=%d" % [g.max_col(), seed_v])
+			return false
+		if g.nodes.size() != 18:
+			push_error("RunGraphTest: expected 18 nodes, got %d seed=%d" % [g.nodes.size(), seed_v])
+			return false
+		if g.max_row() != 1:
+			push_error("RunGraphTest: linear chain should be single lane, max_row=%d" % g.max_row())
 			return false
 		var types := {}
-		for node in g.nodes:
+		for i in g.nodes.size():
+			var node: RunGraph.NodeData = g.nodes[i]
 			if node.type == RunGraph.NodeType.ECONOMY:
 				push_error("RunGraphTest: economy node should not generate seed=%d" % seed_v)
 				return false
+			if node.col != i or node.id != i:
+				push_error("RunGraphTest: non-linear id/col seed=%d i=%d" % [seed_v, i])
+				return false
+			if node.row != 1:
+				push_error("RunGraphTest: expected single lane row=1 seed=%d" % seed_v)
+				return false
+			## 每关至多一条出边，且指向下一关（终局无出边）。
+			if i < g.nodes.size() - 1:
+				if node.edges.size() != 1 or int(node.edges[0]) != i + 1:
+					push_error(
+						"RunGraphTest: expected edge %d→%d, got %s seed=%d"
+						% [i, i + 1, str(node.edges), seed_v]
+					)
+					return false
+			elif not node.edges.is_empty():
+				push_error("RunGraphTest: final should have no edges seed=%d" % seed_v)
+				return false
+			## 难度随关卡序号非降。
+			if i > 0:
+				var prev: RunGraph.NodeData = g.nodes[i - 1]
+				if node.difficulty < prev.difficulty:
+					push_error(
+						"RunGraphTest: difficulty dropped col=%d %d→%d seed=%d"
+						% [i, prev.difficulty, node.difficulty, seed_v]
+					)
+					return false
 			types[node.type] = true
 		if not types.has(RunGraph.NodeType.OUTPOST_BATTLE):
 			push_error("RunGraphTest: missing outpost battle seed=%d" % seed_v)
@@ -67,7 +98,14 @@ static func _test_longer_chain() -> bool:
 		if not types.has(RunGraph.NodeType.WAVE_BATTLE):
 			push_error("RunGraphTest: missing wave battle seed=%d" % seed_v)
 			return false
-	print("RunGraphTest: longer_chain OK depths=%s" % str(depths))
+		## 任意时刻至多一关可达。
+		var run := RunState.new()
+		run.setup(seed_v)
+		var reach := run.reachable_ids()
+		if reach.size() != 1:
+			push_error("RunGraphTest: linear should have exactly 1 reachable, got %s" % str(reach))
+			return false
+	print("RunGraphTest: linear_chain OK depths=%s" % str(depths))
 	return true
 
 
@@ -81,13 +119,16 @@ static func _test_path_to_final() -> bool:
 	if reach.is_empty():
 		push_error("RunGraphTest: no reachable after start")
 		return false
-	# BFS complete path
+	# 线性：一路打到终局
 	var guard := 0
 	while run.outcome == RunState.Outcome.ONGOING and guard < 80:
 		guard += 1
 		var next_ids := run.reachable_ids()
 		if next_ids.is_empty():
 			push_error("RunGraphTest: stuck before final")
+			return false
+		if next_ids.size() != 1:
+			push_error("RunGraphTest: branching reachable during linear path: %s" % str(next_ids))
 			return false
 		var pick := next_ids[0]
 		var node := run.graph.get_node(pick)
@@ -120,8 +161,9 @@ static func _test_battle_rewards_differ() -> bool:
 		if summary.is_empty() or not summary.begins_with("+食") or not summary.contains("·木"):
 			push_error("RunGraphTest: bad reward_summary id=%d text=%s" % [node.id, summary])
 			return false
-	if battle_count < 20:
-		push_error("RunGraphTest: expected many battle nodes, got %d" % battle_count)
+	## 线性 17 场战斗（含终局）。
+	if battle_count != 17:
+		push_error("RunGraphTest: expected 17 battle stages, got %d" % battle_count)
 		return false
 	if profiles.size() < 3:
 		push_error("RunGraphTest: rewards not differentiated enough (%d profiles)" % profiles.size())

@@ -64,7 +64,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "肉鸽节点图 · 帝国循环 · PvE"
+text = "线性关卡 · 帝国循环 · PvE"
 horizontal_alignment = 1
 autowrap_mode = 3
 
