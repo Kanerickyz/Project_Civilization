@@ -62,9 +62,9 @@ func start_new_match() -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.food = 100
-	state.gold = 80
-	state.wood = 120
+	state.food = RunState.START_FOOD
+	state.gold = RunState.START_GOLD
+	state.wood = RunState.START_WOOD
 	state.age = MatchState.Age.DARK
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
 	state.outpost_count = 2
@@ -84,9 +84,9 @@ func start_from_run_config(config: Dictionary) -> void:
 	state = MatchState.new()
 	state.phase = MatchState.Phase.ECONOMY
 	state.round_index = 1
-	state.food = int(config.get("food", 100))
-	state.gold = int(config.get("gold", 80))
-	state.wood = int(config.get("wood", 120))
+	state.food = int(config.get("food", RunState.START_FOOD))
+	state.gold = int(config.get("gold", RunState.START_GOLD))
+	state.wood = int(config.get("wood", RunState.START_WOOD))
 	state.age = int(config.get("age", MatchState.Age.DARK))
 	state.battle_goal = int(config.get("goal", MatchState.BattleGoal.OUTPOSTS)) as MatchState.BattleGoal
 	state.outpost_count = int(config.get("outpost_count", 2))

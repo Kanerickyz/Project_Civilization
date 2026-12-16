@@ -297,10 +297,14 @@ static func _test_economy_building_income() -> bool:
 	state.spawn(ContentCatalog.market(), MatchState.Faction.PLAYER, Vector2i(4, 0))
 	## 经济建筑自动收获（0 村民也按 1×）；市场仍为固定贸易金。
 	state.idle_villagers = 0
-	## 农田5+磨坊8食；采矿12+市场6金；伐木30木。
-	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
-	var expect_gold := MatchState.BASE_GOLD_INCOME + 12 + 6
-	var expect_wood := MatchState.BASE_WOOD_INCOME + 30
+	var farm_y := ContentCatalog.farm().food_income
+	var mill_y := ContentCatalog.mill().food_income
+	var mine_y := ContentCatalog.gold_mine().gold_income
+	var market_y := ContentCatalog.market().gold_income
+	var lumber_y := ContentCatalog.lumber_camp().wood_income
+	var expect_food := MatchState.BASE_FOOD_INCOME + farm_y + mill_y
+	var expect_gold := MatchState.BASE_GOLD_INCOME + mine_y + market_y
+	var expect_wood := MatchState.BASE_WOOD_INCOME + lumber_y
 	state.apply_economy_income()
 	if state.last_income_food != expect_food or state.food != 80 + expect_food:
 		push_error(
@@ -320,7 +324,7 @@ static func _test_economy_building_income() -> bool:
 			% [expect_wood, state.last_income_wood, state.wood]
 		)
 		return false
-	if state.population_cap() < MatchState.POPULATION_CAP + 5:
+	if state.population_cap() < MatchState.POPULATION_CAP + ContentCatalog.house().population_bonus:
 		push_error("MatchGoalTest: house should raise population cap")
 		return false
 	if state.last_income_note.is_empty():
@@ -363,9 +367,9 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	var wood_before := state.wood
 	state.apply_economy_income()
 	var military := state.prepare_new_turn_buildings()
-	var expect_food := MatchState.BASE_FOOD_INCOME + 5
+	var expect_food := MatchState.BASE_FOOD_INCOME + ContentCatalog.farm().food_income
 	var expect_gold := MatchState.BASE_GOLD_INCOME
-	var expect_wood := MatchState.BASE_WOOD_INCOME + 30
+	var expect_wood := MatchState.BASE_WOOD_INCOME + ContentCatalog.lumber_camp().wood_income
 	if (
 		state.food != food_before + expect_food
 		or state.gold != gold_before + expect_gold
@@ -577,7 +581,11 @@ static func _test_victory_settles_economy_income() -> bool:
 		return false
 	var food_before := state.food
 	var text := state.settle_victory_with_economy_income("胜利：据点已拆除")
-	var expect_food := MatchState.BASE_FOOD_INCOME + 5 + 8
+	var expect_food := (
+		MatchState.BASE_FOOD_INCOME
+		+ ContentCatalog.farm().food_income
+		+ ContentCatalog.mill().food_income
+	)
 	if state.food != food_before + expect_food:
 		push_error(
 			"MatchGoalTest: victory income food want +%d got %d→%d"
@@ -777,7 +785,8 @@ static func _test_recruit_and_villager_assignment() -> bool:
 	state.gold = 10
 	state.wood = 10
 	state.apply_economy_income()
-	var expect_food := MatchState.BASE_FOOD_INCOME + 5
+	var farm_y := ContentCatalog.farm().food_income
+	var expect_food := MatchState.BASE_FOOD_INCOME + farm_y
 	if state.last_income_food != expect_food:
 		push_error(
 			"MatchGoalTest: farm×1 villager food want %d got %d"
@@ -788,10 +797,10 @@ static func _test_recruit_and_villager_assignment() -> bool:
 	state.food = 10
 	state.apply_economy_income()
 	## 自动收获：0 村民仍按 1× 基础产量。
-	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 5:
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME + farm_y:
 		push_error(
-			"MatchGoalTest: farm with 0 villagers should still auto-harvest +5 food got %d"
-			% state.last_income_food
+			"MatchGoalTest: farm with 0 villagers should still auto-harvest +%d food got %d"
+			% [farm_y, state.last_income_food]
 		)
 		return false
 	if not state.try_produce_villager():
@@ -822,14 +831,16 @@ static func _test_auto_economy_harvest_and_military_gate() -> bool:
 		push_error("MatchGoalTest: auto-harvest farm spawn failed")
 		return false
 	farm.assigned_villagers = 0
+	var farm_y := ContentCatalog.farm().food_income
+	var lumber_y := ContentCatalog.lumber_camp().wood_income
 	## 经营节拍：仅建筑产量、不含回合基础（#159 漏路径补齐）。
 	if not state.apply_economy_building_tick():
 		push_error("MatchGoalTest: economy building tick should yield with farm")
 		return false
-	if state.food != 55 or state.last_income_food != 5:
+	if state.food != 50 + farm_y or state.last_income_food != farm_y:
 		push_error(
-			"MatchGoalTest: farm tick food want 55/+5 got food=%d last=%d"
-			% [state.food, state.last_income_food]
+			"MatchGoalTest: farm tick food want %d/+%d got food=%d last=%d"
+			% [50 + farm_y, farm_y, state.food, state.last_income_food]
 		)
 		return false
 	var lumber := state.spawn(ContentCatalog.lumber_camp(), MatchState.Faction.PLAYER, Vector2i(1, 0))
@@ -840,27 +851,41 @@ static func _test_auto_economy_harvest_and_military_gate() -> bool:
 	if not state.apply_economy_building_tick():
 		push_error("MatchGoalTest: farm+lumber tick should yield")
 		return false
-	if state.food != 60 or state.wood != 80 or state.last_income_wood != 30:
+	var expect_food_tick := 50 + farm_y + farm_y
+	var expect_wood_tick := 50 + lumber_y
+	if (
+		state.food != expect_food_tick
+		or state.wood != expect_wood_tick
+		or state.last_income_wood != lumber_y
+	):
 		push_error(
-			"MatchGoalTest: farm+lumber tick want food60 wood80 wood+30 got food=%d wood=%d last_wood=%d"
-			% [state.food, state.wood, state.last_income_wood]
+			"MatchGoalTest: farm+lumber tick want food%d wood%d wood+%d got food=%d wood=%d last_wood=%d"
+			% [
+				expect_food_tick,
+				expect_wood_tick,
+				lumber_y,
+				state.food,
+				state.wood,
+				state.last_income_wood,
+			]
 		)
 		return false
 	state.food = 50
 	state.apply_economy_income()
-	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 5:
+	if state.last_income_food != MatchState.BASE_FOOD_INCOME + farm_y:
 		push_error(
 			"MatchGoalTest: auto-harvest farm food want %d got %d"
-			% [MatchState.BASE_FOOD_INCOME + 5, state.last_income_food]
+			% [MatchState.BASE_FOOD_INCOME + farm_y, state.last_income_food]
 		)
 		return false
 	farm.assigned_villagers = 3
 	state.food = 50
 	state.apply_economy_income()
-	if state.last_income_food != MatchState.BASE_FOOD_INCOME + 15:
+	var expect_farm_x3 := MatchState.BASE_FOOD_INCOME + farm_y * 3
+	if state.last_income_food != expect_farm_x3:
 		push_error(
 			"MatchGoalTest: farm×3 villagers food want %d got %d"
-			% [MatchState.BASE_FOOD_INCOME + 15, state.last_income_food]
+			% [expect_farm_x3, state.last_income_food]
 		)
 		return false
 	## 门控：仅有军事不够；经济+军事才开。
@@ -912,21 +937,50 @@ static func _test_continuous_recruit_costs() -> bool:
 	if spear.food_cost <= 0 or spear.gold_cost != 0 or spear.wood_cost != 0:
 		push_error("MatchGoalTest: spearman should cost food only")
 		return false
+	if spear.food_cost > 9:
+		push_error("MatchGoalTest: spearman food_cost should be single-digit got %d" % spear.food_cost)
+		return false
 	if archer.food_cost <= 0 or archer.gold_cost != 0 or archer.wood_cost != 0:
 		push_error("MatchGoalTest: archer should cost food only")
+		return false
+	if archer.food_cost > 9:
+		push_error("MatchGoalTest: archer food_cost should be single-digit got %d" % archer.food_cost)
 		return false
 	if maa.food_cost <= 0 or maa.gold_cost <= 0:
 		push_error("MatchGoalTest: man-at-arms should cost food+gold")
 		return false
+	if maa.food_cost > 9 or maa.gold_cost > 9:
+		push_error("MatchGoalTest: man-at-arms costs should be single-digit")
+		return false
 	if horse.food_cost <= 0 or horse.gold_cost <= 0:
 		push_error("MatchGoalTest: horseman should cost food+gold")
+		return false
+	if horse.food_cost > 9 or horse.gold_cost > 9:
+		push_error("MatchGoalTest: horseman costs should be single-digit")
 		return false
 	if ram.food_cost <= 0 or ram.gold_cost <= 0:
 		push_error("MatchGoalTest: battering ram should cost food+gold")
 		return false
+	if ram.food_cost > 9 or ram.gold_cost > 9:
+		push_error("MatchGoalTest: battering ram costs should be single-digit")
+		return false
 	var crossbow := ContentCatalog.crossbowman()
 	if crossbow.food_cost <= 0 or crossbow.gold_cost <= 0:
 		push_error("MatchGoalTest: crossbowman should cost food+gold")
+		return false
+	if crossbow.food_cost > 9 or crossbow.gold_cost > 9:
+		push_error("MatchGoalTest: crossbowman costs should be single-digit")
+		return false
+	if (
+		ContentCatalog.farm().food_income > 9
+		or ContentCatalog.lumber_camp().wood_income > 9
+		or ContentCatalog.gold_mine().gold_income > 9
+		or MatchState.BASE_FOOD_INCOME > 9
+		or RunState.START_FOOD > 15
+		or RunState.START_GOLD > 15
+		or RunState.START_WOOD > 15
+	):
+		push_error("MatchGoalTest: economy yields/start should stay Clash-scale")
 		return false
 	## 模拟花名册超过旧席位上限（兵营曾为 3）仍可继续写入。
 	var barracks := BoardEntity.new()

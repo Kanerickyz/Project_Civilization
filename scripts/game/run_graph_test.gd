@@ -133,11 +133,12 @@ static func _test_battle_rewards_differ() -> bool:
 	for node in g.nodes:
 		if not node.is_battle():
 			continue
-		if node.reward_food >= node.reward_gold + 10 and node.reward_food >= node.reward_wood + 10:
+		## 个位奖励：主资源至少比另两项高 2。
+		if node.reward_food >= node.reward_gold + 2 and node.reward_food >= node.reward_wood + 2:
 			saw_food = true
-		if node.reward_gold >= node.reward_food + 10 and node.reward_gold >= node.reward_wood + 10:
+		if node.reward_gold >= node.reward_food + 2 and node.reward_gold >= node.reward_wood + 2:
 			saw_gold = true
-		if node.reward_wood >= node.reward_food + 10 and node.reward_wood >= node.reward_gold + 10:
+		if node.reward_wood >= node.reward_food + 2 and node.reward_wood >= node.reward_gold + 2:
 			saw_wood = true
 	if not (saw_food and saw_gold and saw_wood):
 		push_error(

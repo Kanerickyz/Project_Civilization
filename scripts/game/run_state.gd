@@ -7,11 +7,12 @@ enum Age { DARK = 1, FEUDAL = 2 }
 enum Outcome { ONGOING = 0, WON = 1, LOST = 2 }
 
 const CIVILIZATION_NAME := "法兰克"
-const START_FOOD := 100
-const START_GOLD := 80
-const START_WOOD := 120
+## 皇室战争式个位开局：够开几栋建筑 / 招少量兵，逼选择而非无脑刷。
+const START_FOOD := 10
+const START_GOLD := 8
+const START_WOOD := 12
 ## 升时代只耗黄金。
-const AGE_UP_GOLD := 60
+const AGE_UP_GOLD := 6
 const AGE_UP_WOOD := 0
 
 

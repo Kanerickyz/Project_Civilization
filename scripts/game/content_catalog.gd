@@ -171,8 +171,8 @@ static func building_unit_upgrade(kind: EntityDef.Kind) -> Dictionary:
 			return {
 				"unit_kind": EntityDef.Kind.MAN_AT_ARMS,
 				"label": "升级·甲胄兵",
-				"food_cost": 50,
-				"gold_cost": 30,
+				"food_cost": 5,
+				"gold_cost": 3,
 				"wood_cost": 0,
 				"min_age": 2,
 			}
@@ -180,8 +180,8 @@ static func building_unit_upgrade(kind: EntityDef.Kind) -> Dictionary:
 			return {
 				"unit_kind": EntityDef.Kind.CROSSBOWMAN,
 				"label": "升级·弩手",
-				"food_cost": 50,
-				"gold_cost": 40,
+				"food_cost": 5,
+				"gold_cost": 4,
 				"wood_cost": 0,
 				"min_age": 2,
 			}
@@ -358,10 +358,10 @@ static func outpost() -> EntityDef:
 
 static func gold_mine() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.GOLD_MINE, "采矿营", "矿", 16)
-	## 建造耗木；产出黄金。
-	def.wood_cost = 45
+	## 建造耗木；产出黄金（个位节拍）。
+	def.wood_cost = 5
 	def.population_cost = 1
-	def.gold_income = 12
+	def.gold_income = 3
 	return _with_icon(def)
 
 
@@ -369,14 +369,14 @@ static func arrow_tower() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.ARROW_TOWER, "箭塔", "塔", 22)
 	def.attack = 3
 	def.attack_range = 3.0
-	def.wood_cost = 55
+	def.wood_cost = 6
 	def.population_cost = 1
 	return _with_icon(def)
 
 
 static func house() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.HOUSE, "房屋", "房", 14)
-	def.wood_cost = 25
+	def.wood_cost = 3
 	def.population_cost = 0
 	def.population_bonus = 5
 	return _with_icon(def)
@@ -384,82 +384,82 @@ static func house() -> EntityDef:
 
 static func farm() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.FARM, "农田", "田", 12)
-	def.wood_cost = 30
+	def.wood_cost = 3
 	def.population_cost = 0
-	def.food_income = 5
+	def.food_income = 2
 	return _with_icon(def)
 
 
 static func mill() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.MILL, "磨坊", "磨", 16)
-	def.wood_cost = 45
+	def.wood_cost = 5
 	def.population_cost = 1
-	def.food_income = 8
+	def.food_income = 3
 	return _with_icon(def)
 
 
 static func lumber_camp() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.LUMBER_CAMP, "伐木场", "木", 16)
-	def.wood_cost = 35
+	def.wood_cost = 4
 	def.population_cost = 1
-	def.wood_income = 30
+	def.wood_income = 4
 	return _with_icon(def)
 
 
 static func barracks() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.BARRACKS, "兵营", "兵", 24)
 	## 建造耗木；小队训练耗食（放置时另加 squad_food_cost）。
-	def.wood_cost = 50
+	def.wood_cost = 5
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func archery_range() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.ARCHERY_RANGE, "靶场", "弓营", 22)
-	def.wood_cost = 60
+	def.wood_cost = 6
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func stable() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.STABLE, "马厩", "厩", 22)
-	def.wood_cost = 70
+	def.wood_cost = 7
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func siege_workshop() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.SIEGE_WORKSHOP, "攻城器厂", "器", 24)
-	def.wood_cost = 80
+	def.wood_cost = 8
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func blacksmith() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.BLACKSMITH, "铁匠铺", "铁", 20)
-	def.wood_cost = 55
+	def.wood_cost = 6
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func market() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.MARKET, "市场", "市", 18)
-	def.wood_cost = 50
+	def.wood_cost = 5
 	def.population_cost = 0
-	def.gold_income = 6
+	def.gold_income = 2
 	return _with_icon(def)
 
 
 static func monastery() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.MONASTERY, "修道院", "修", 20)
-	def.wood_cost = 60
+	def.wood_cost = 6
 	def.population_cost = 0
 	return _with_icon(def)
 
 
 static func university() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.UNIVERSITY, "大学", "学", 20)
-	def.wood_cost = 70
+	def.wood_cost = 7
 	def.population_cost = 0
 	return _with_icon(def)
 
@@ -468,7 +468,7 @@ static func keep() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.KEEP, "城堡", "堡", 32)
 	def.attack = 4
 	def.attack_range = 3.5
-	def.wood_cost = 90
+	def.wood_cost = 9
 	def.population_cost = 1
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -476,7 +476,7 @@ static func keep() -> EntityDef:
 
 static func palisade_wall() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.PALISADE_WALL, "木墙", "墙", 30)
-	def.wood_cost = 30
+	def.wood_cost = 3
 	def.population_cost = 0
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -484,7 +484,7 @@ static func palisade_wall() -> EntityDef:
 
 static func palisade_gate() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.PALISADE_GATE, "木门", "门", 28)
-	def.wood_cost = 35
+	def.wood_cost = 4
 	def.population_cost = 0
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -492,7 +492,7 @@ static func palisade_gate() -> EntityDef:
 
 static func stone_wall() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.STONE_WALL, "石墙", "石墙", 45)
-	def.wood_cost = 40
+	def.wood_cost = 5
 	def.population_cost = 0
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -500,7 +500,7 @@ static func stone_wall() -> EntityDef:
 
 static func stone_gate() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.STONE_GATE, "石门", "石门", 40)
-	def.wood_cost = 45
+	def.wood_cost = 5
 	def.population_cost = 0
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -508,7 +508,7 @@ static func stone_gate() -> EntityDef:
 
 static func dock() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.DOCK, "码头", "码", 20)
-	def.wood_cost = 65
+	def.wood_cost = 7
 	def.population_cost = 0
 	## 陆战原型：无海军，仅占格耐久。
 	return _with_icon(def)
@@ -516,9 +516,9 @@ static func dock() -> EntityDef:
 
 static func landmark_chamber() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.LANDMARK_CHAMBER, "商会厅", "地标", 48)
-	def.wood_cost = 100
+	def.wood_cost = 9
 	def.population_cost = 0
-	def.gold_income = 10
+	def.gold_income = 3
 	def.is_structure_target = true
 	return _with_icon(def)
 
@@ -527,7 +527,7 @@ static func landmark_cavalry_school() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.LANDMARK_CAVALRY_SCHOOL, "骑兵学院", "地标", 48)
 	def.attack = 2
 	def.attack_range = 2.8
-	def.wood_cost = 110
+	def.wood_cost = 9
 	def.population_cost = 0
 	def.is_structure_target = true
 	return _with_icon(def)
@@ -541,12 +541,12 @@ static func spearman() -> EntityDef:
 	def.kind = EntityDef.Kind.SPEARMAN
 	def.display_name = "矛兵"
 	def.short_label = "矛"
-	## AOE4 French spearman-1：80/7/0.295/1.25
+	## AOE4 French spearman-1：80/7/0.295/1.25；招兵费对齐皇室战争个位 elixir。
 	def.max_hp = 12
 	def.attack = 3
 	def.attack_range = 0.9
 	def.move_speed = 1.85
-	def.food_cost = 12
+	def.food_cost = 3
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -561,7 +561,7 @@ static func archer() -> EntityDef:
 	def.attack = 2
 	def.attack_range = 3.5
 	def.move_speed = 1.85
-	def.food_cost = 18
+	def.food_cost = 4
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -576,9 +576,9 @@ static func crossbowman() -> EntityDef:
 	def.attack = 5
 	def.attack_range = 3.5
 	def.move_speed = 1.67
-	## 高级远程：食 + 金。
-	def.food_cost = 30
-	def.gold_cost = 25
+	## 高级远程：食 + 金（个位）。
+	def.food_cost = 5
+	def.gold_cost = 4
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -593,9 +593,9 @@ static func man_at_arms() -> EntityDef:
 	def.attack = 4
 	def.attack_range = 0.9
 	def.move_speed = 1.67
-	## 高级兵：食 + 金。
-	def.food_cost = 28
-	def.gold_cost = 20
+	## 高级兵：食 + 金（个位）。
+	def.food_cost = 5
+	def.gold_cost = 3
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -610,9 +610,9 @@ static func horseman() -> EntityDef:
 	def.attack = 4
 	def.attack_range = 1.05
 	def.move_speed = 2.78
-	## 高级兵：食 + 金。
-	def.food_cost = 35
-	def.gold_cost = 25
+	## 高级兵：食 + 金（个位）。
+	def.food_cost = 6
+	def.gold_cost = 4
 	def.population_cost = 1
 	return _with_icon(def)
 
@@ -627,9 +627,9 @@ static func battering_ram() -> EntityDef:
 	def.attack = 8
 	def.attack_range = 1.2
 	def.move_speed = 1.11
-	## 高级兵：食 + 金。
-	def.food_cost = 40
-	def.gold_cost = 30
+	## 高级兵：食 + 金（个位）。
+	def.food_cost = 7
+	def.gold_cost = 5
 	def.population_cost = 2
 	return _with_icon(def)
 
