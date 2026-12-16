@@ -12,6 +12,8 @@ var pos: Vector2 = Vector2.ZERO
 var hp: int = 0
 var alive: bool = true
 var attack_cooldown: float = 0.0
+## 军事建筑产兵冷却（秒）；>0 时不可再招，自动/手动共用。
+var produce_cooldown: float = 0.0
 ## 军事建筑花名册（EntityDef.Kind 整型）；新回合/新节点按此重建小队。
 var roster: Array = []
 ## 该建筑已解锁可训兵种（EntityDef.Kind 整型）。
@@ -29,6 +31,7 @@ func setup(p_id: int, p_def: EntityDef, p_faction: int, p_cell: Vector2i) -> voi
 	hp = p_def.max_hp
 	alive = true
 	attack_cooldown = 0.0
+	produce_cooldown = 0.0
 	roster.clear()
 	unlocked_kinds.clear()
 	assigned_villagers = 0

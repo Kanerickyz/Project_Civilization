@@ -66,6 +66,9 @@ func _run() -> void:
 		push_error("pc138 capture: recruit spear 1 failed")
 		quit(1)
 		return
+	var barracks_cd = controller.state.entity_at(Vector2i(0, 1))
+	if barracks_cd != null:
+		barracks_cd.produce_cooldown = 0.0
 	if not controller.try_recruit_unit(EntityDef.Kind.SPEARMAN):
 		push_error("pc138 capture: recruit spear 2 failed")
 		quit(1)
@@ -74,6 +77,9 @@ func _run() -> void:
 		push_error("pc138 capture: upgrade maa failed")
 		quit(1)
 		return
+	barracks_cd = controller.state.entity_at(Vector2i(0, 1))
+	if barracks_cd != null:
+		barracks_cd.produce_cooldown = 0.0
 	if not controller.try_recruit_unit(EntityDef.Kind.MAN_AT_ARMS):
 		push_error("pc138 capture: recruit maa failed")
 		quit(1)
