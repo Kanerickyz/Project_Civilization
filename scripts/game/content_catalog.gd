@@ -538,7 +538,7 @@ static func landmark_cavalry_school() -> EntityDef:
 
 
 ## 军事单位战斗数值对齐 AOE4（aoe4world/data）比例。
-## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/1.85；射程按棋盘压缩（近战≈0.9，远程≈3.5）。
+## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/1.85；射程按棋盘压缩（近战≈0.9，远程≈1.75，原≈3.5 已砍半）。
 ## 冲车攻城伤官方 200 对 5×8 盘过猛，HP 按比例、攻击压缩，仍靠对建筑双倍。
 static func spearman() -> EntityDef:
 	var def := EntityDef.new()
@@ -560,10 +560,10 @@ static func archer() -> EntityDef:
 	def.kind = EntityDef.Kind.ARCHER
 	def.display_name = "弓箭手"
 	def.short_label = "弓"
-	## AOE4 French archer-2：70/5/5/1.25 → HP·攻相对矛兵 70/80、5/7
+	## AOE4 French archer-2：70/5/5/1.25 → HP·攻相对矛兵 70/80、5/7；射程棋盘值砍半。
 	def.max_hp = 11
 	def.attack = 2
-	def.attack_range = 3.5
+	def.attack_range = 1.75
 	def.move_speed = 1.85
 	def.food_cost = 4
 	def.population_cost = 1
@@ -575,10 +575,10 @@ static func crossbowman() -> EntityDef:
 	def.kind = EntityDef.Kind.CROSSBOWMAN
 	def.display_name = "弩手"
 	def.short_label = "弩"
-	## AOE4 English/Abbasid crossbowman-3：80/11/5/1.125
+	## AOE4 English/Abbasid crossbowman-3：80/11/5/1.125；射程棋盘值砍半。
 	def.max_hp = 12
 	def.attack = 5
-	def.attack_range = 3.5
+	def.attack_range = 1.75
 	def.move_speed = 1.67
 	## 高级远程：食 + 金（个位）。
 	def.food_cost = 5
@@ -658,10 +658,10 @@ static func mangonel() -> EntityDef:
 	def.kind = EntityDef.Kind.MANGONEL
 	def.display_name = "投石机"
 	def.short_label = "投"
-	## AOE4 mangonel-3：~140 HP / 范围伤；棋盘相对矛兵压缩，主攻 5 + 半径溅射。
+	## AOE4 mangonel-3：~140 HP / 范围伤；棋盘相对矛兵压缩，主攻 5 + 半径溅射；射程砍半。
 	def.max_hp = 28
 	def.attack = 5
-	def.attack_range = 3.4
+	def.attack_range = 1.7
 	def.splash_radius = 1.15
 	def.splash_ratio = 0.7
 	def.move_speed = 0.95
@@ -675,10 +675,10 @@ static func nest_of_bees() -> EntityDef:
 	def.kind = EntityDef.Kind.NEST_OF_BEES
 	def.display_name = "一窝蜂"
 	def.short_label = "蜂"
-	## AOE4 nest-of-bees-4：多火箭范围伤；略快、溅射更宽、单发略弱于投石。
+	## AOE4 nest-of-bees-4：多火箭范围伤；略快、溅射更宽、单发略弱于投石；射程砍半。
 	def.max_hp = 24
 	def.attack = 4
-	def.attack_range = 3.6
+	def.attack_range = 1.8
 	def.splash_radius = 1.35
 	def.splash_ratio = 0.55
 	def.move_speed = 1.05
