@@ -5,12 +5,12 @@ extends RefCounted
 
 ## 节点敌军规模基线（有限编制，分批出场而非开局堆满）。
 ## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合。
-## 难 0 更轻；难 1 可守（编制已收）；难 2–3 轻度加压（单次仍 1）；难 4+ 才高压（间隔≈0.56s、单次 2）。
+## 难 0 更轻；难 1 可守；难 2–3 轻度加压；难 4+ 仍更难但已收（间隔≈0.63s、单次 1；编制/混编低于旧高压）。
 const OUTPOST_RAIDERS_PER_OUTPOST := 4
 const WAVE_ARMY_COUNT := 8
-const OUTPOST_RAIDERS_CAP := 12
-const WAVE_ARMY_CAP := 24
-## 难 2–3：中间档；难 4（含）起才用高压刷兵。
+const OUTPOST_RAIDERS_CAP := 11
+const WAVE_ARMY_CAP := 22
+## 难 2–3：中间档；难 4（含）起才用后期刷兵加压（相对中间档仍更密）。
 const MID_DIFFICULTY_THRESHOLD := 2
 const LATE_DIFFICULTY_THRESHOLD := 4
 ## 进关即按间隔刷（无开局宽限）；基线间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
@@ -18,11 +18,11 @@ const ENEMY_SPAWN_GRACE := 0.0
 const ENEMY_SPAWN_INTERVAL := 1.25 / 1.5
 ## 难 2–3：略收间隔（相对基线约 +20% 频率），仍单次 1。
 const ENEMY_SPAWN_INTERVAL_MID := ENEMY_SPAWN_INTERVAL * 5.0 / 6.0
-## 难 4+：再缩短 1/3（相对基线频率再 +50%）。
-const ENEMY_SPAWN_INTERVAL_LATE := ENEMY_SPAWN_INTERVAL * 2.0 / 3.0
+## 难 4+：再略收间隔（相对基线约 +33% 频率），仍单次 1（旧高压单次 2 已撤回）。
+const ENEMY_SPAWN_INTERVAL_LATE := ENEMY_SPAWN_INTERVAL * 3.0 / 4.0
 const ENEMY_SPAWN_BATCH := 1
 const ENEMY_SPAWN_BATCH_MID := 1
-const ENEMY_SPAWN_BATCH_LATE := 2
+const ENEMY_SPAWN_BATCH_LATE := 1
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军编制已全部放出。
@@ -55,7 +55,7 @@ static func enemy_spawn_batch(difficulty: int) -> int:
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 难 0：4；难 1：5；难 2–3 轻度抬升；难 4+ 再抬（封顶 12）。
+	## 难 0：4；难 1：5；难 2–3 轻度抬升；难 4+ 再抬但已收（封顶 11）。
 	var d := maxi(difficulty, 0)
 	var n := OUTPOST_RAIDERS_PER_OUTPOST
 	if d <= 0:
@@ -67,16 +67,16 @@ static func outpost_raider_count(difficulty: int) -> int:
 	elif d == 3:
 		n = 9
 	elif d == 4:
-		n = 10
+		n = 9
 	elif d <= 6:
-		n = 11
+		n = 10
 	else:
-		n = 12
+		n = 11
 	return clampi(n, 4, OUTPOST_RAIDERS_CAP)
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 难 0：矛潮 8；难 1：10；难 2–3 轻度抬升；难 4+ 再抬（封顶 24）。
+	## 难 0：矛潮 8；难 1：10；难 2–3 轻度抬升；难 4+ 再抬但已收（封顶 22）。
 	var d := maxi(difficulty, 0)
 	var n := WAVE_ARMY_COUNT
 	if d <= 0:
@@ -88,11 +88,11 @@ static func wave_army_count(difficulty: int) -> int:
 	elif d == 3:
 		n = 17
 	elif d == 4:
-		n = 20
+		n = 18
 	elif d <= 6:
-		n = 22
+		n = 20
 	else:
-		n = 24
+		n = 22
 	return clampi(n, 8, WAVE_ARMY_CAP)
 
 
@@ -115,23 +115,35 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 1},
 		]
 	if d == 4:
+		## 难 4：弩/甲入场，溅射延后到难 5。
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 5},
+			{"kind": EntityDef.Kind.ARCHER, "w": 3},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+		]
+	if d == 5:
+		## 难 5：轻量骑 + 投石机入场。
 		return [
 			{"kind": EntityDef.Kind.SPEARMAN, "w": 4},
 			{"kind": EntityDef.Kind.ARCHER, "w": 2},
 			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 1},
 			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
 		]
-	if d == 5:
+	if d == 6:
+		## 难 6：冲车入场；一窝蜂仍延后。
 		return [
 			{"kind": EntityDef.Kind.SPEARMAN, "w": 3},
 			{"kind": EntityDef.Kind.ARCHER, "w": 2},
 			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
 			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
+			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
 			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
 		]
-	if d == 6:
+	if d == 7:
 		return [
 			{"kind": EntityDef.Kind.SPEARMAN, "w": 2},
 			{"kind": EntityDef.Kind.ARCHER, "w": 1},
@@ -142,18 +154,7 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
 			{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 1},
 		]
-	if d == 7:
-		return [
-			{"kind": EntityDef.Kind.SPEARMAN, "w": 1},
-			{"kind": EntityDef.Kind.ARCHER, "w": 1},
-			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
-			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
-			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
-			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
-			{"kind": EntityDef.Kind.MANGONEL, "w": 2},
-			{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 1},
-		]
-	## d >= 8：终局复杂混编（含溅射攻城）。
+	## d >= 8：终局复杂混编（含溅射攻城，权重已收）。
 	return [
 		{"kind": EntityDef.Kind.SPEARMAN, "w": 1},
 		{"kind": EntityDef.Kind.ARCHER, "w": 1},
@@ -162,7 +163,7 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 		{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
 		{"kind": EntityDef.Kind.BATTERING_RAM, "w": 2},
 		{"kind": EntityDef.Kind.MANGONEL, "w": 2},
-		{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 2},
+		{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 1},
 	]
 
 
@@ -303,7 +304,7 @@ static func prepare_enemy_spawn_queue(state: MatchState) -> void:
 
 
 ## 按间隔从队列放出敌军；返回本帧新刷数量。
-## 按难度取间隔与 batch；难 4+ 每个间隔可放出多个（仍受队列剩余限制）。
+## 按难度取间隔与 batch；难 4+ 间隔更短，单次仍 1（受队列剩余限制）。
 static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return 0
