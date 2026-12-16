@@ -12,8 +12,8 @@ const OUTPOST_RAIDERS_CAP := 12
 const WAVE_ARMY_CAP := 24
 ## 难 2（含）起加压：更短间隔 + 每次多刷。
 const LATE_DIFFICULTY_THRESHOLD := 2
-## 开局宽限期后再刷；基线间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
-const ENEMY_SPAWN_GRACE := 5.0
+## 进关即按间隔刷（无开局宽限）；基线间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
+const ENEMY_SPAWN_GRACE := 0.0
 const ENEMY_SPAWN_INTERVAL := 1.25 / 1.5
 ## 难 2+：再缩短 1/3（相对基线频率再 +50%）。
 const ENEMY_SPAWN_INTERVAL_LATE := ENEMY_SPAWN_INTERVAL * 2.0 / 3.0
@@ -227,10 +227,10 @@ static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
 	prepare_enemy_spawn_queue(state)
 
 
-## 构建待刷队列并重置计时；开局不生成活体敌军。
+## 构建待刷队列并重置计时；开局不生成活体敌军，计时从 0 起立刻进入间隔节奏。
 static func prepare_enemy_spawn_queue(state: MatchState) -> void:
 	state.enemy_spawn_queue.clear()
-	state.enemy_spawn_accum = -ENEMY_SPAWN_GRACE
+	state.enemy_spawn_accum = 0.0
 	state.enemy_spawn_total = 0
 	state.spawned_wave_mask &= ~ARMY_SPAWNED_BIT
 	var difficulty := state.difficulty
@@ -267,7 +267,7 @@ static func prepare_enemy_spawn_queue(state: MatchState) -> void:
 		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
 
 
-## 按宽限期 + 间隔从队列放出敌军；返回本帧新刷数量。
+## 按间隔从队列放出敌军；返回本帧新刷数量。
 ## 难 2+：更短间隔，且每个间隔放出 batch 个（仍受队列剩余限制）。
 static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
@@ -291,7 +291,7 @@ static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
 	return spawned
 
 
-## 测试/截图：立刻放完队列（跳过宽限期与间隔）。
+## 测试/截图：立刻放完队列（跳过间隔）。
 static func flush_enemy_spawn_queue(state: MatchState) -> void:
 	while not state.enemy_spawn_queue.is_empty():
 		_spawn_next_queued_enemy(state)

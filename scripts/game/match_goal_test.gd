@@ -227,7 +227,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	return true
 
 
-## 宽限期后按间隔逐步刷兵；开局场上敌军为 0。
+## 进关无宽限：按间隔逐步刷兵；开局场上敌军为 0。
 static func _test_enemy_gradual_spawn() -> bool:
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
@@ -241,13 +241,16 @@ static func _test_enemy_gradual_spawn() -> bool:
 	if state.count_living_raiders() != 0:
 		push_error("MatchGoalTest: gradual spawn must start empty")
 		return false
-	## 宽限期内不刷。
-	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_GRACE - 0.1)
-	if state.count_living_raiders() != 0:
-		push_error("MatchGoalTest: grace period leaked spawns")
+	if not is_equal_approx(float(AutoCombat.ENEMY_SPAWN_GRACE), 0.0):
+		push_error("MatchGoalTest: ENEMY_SPAWN_GRACE must be 0 (no open delay)")
 		return false
-	## 越过宽限 + 一拍间隔 → 1 兵。
-	AutoCombat.tick_enemy_spawns(state, 0.1 + AutoCombat.ENEMY_SPAWN_INTERVAL)
+	## 不足一拍间隔不刷。
+	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_INTERVAL * 0.5)
+	if state.count_living_raiders() != 0:
+		push_error("MatchGoalTest: partial interval should not spawn")
+		return false
+	## 凑满一拍间隔 → 1 兵。
+	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_INTERVAL * 0.5)
 	if state.count_living_raiders() != 1:
 		push_error(
 			"MatchGoalTest: after first interval want 1 enemy got %d" % state.count_living_raiders()
@@ -269,7 +272,7 @@ static func _test_enemy_gradual_spawn() -> bool:
 			"MatchGoalTest: drained army want %d got %d" % [total, state.count_living_raiders()]
 		)
 		return false
-	print("MatchGoalTest: enemy_gradual_spawn OK (total=%d)" % total)
+	print("MatchGoalTest: enemy_gradual_spawn OK (total=%d grace=0)" % total)
 	return true
 
 
@@ -304,11 +307,8 @@ static func _test_late_spawn_pressure() -> bool:
 	if total != AutoCombat.wave_army_count(2):
 		push_error("MatchGoalTest: late queue want %d got %d" % [AutoCombat.wave_army_count(2), total])
 		return false
-	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_GRACE - 0.1)
-	if state.count_living_raiders() != 0:
-		push_error("MatchGoalTest: late grace leaked spawns")
-		return false
-	AutoCombat.tick_enemy_spawns(state, 0.1 + late_iv)
+	## 无宽限：首拍间隔即放 batch。
+	AutoCombat.tick_enemy_spawns(state, late_iv)
 	var first_batch := state.count_living_raiders()
 	if first_batch != 2:
 		push_error("MatchGoalTest: late first tick want batch 2 got %d" % first_batch)
