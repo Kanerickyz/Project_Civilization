@@ -22,77 +22,105 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.08, 0.14, 0.2, 1)
 
-[node name="RootVBox" type="VBoxContainer" parent="."]
+[node name="FlatBoardView" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 88.0
+offset_right = -8.0
+offset_bottom = -220.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("2_board")
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+unique_name_in_owner = true
+layer = 10
+
+[node name="HudRoot" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopHud" type="VBoxContainer" parent="HudLayer/HudRoot"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
 offset_left = 10.0
 offset_top = 10.0
 offset_right = -10.0
-offset_bottom = -10.0
+offset_bottom = 96.0
 grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 8
+mouse_filter = 0
+theme_override_constants/separation = 6
 
-[node name="PhaseLabel" type="Label" parent="RootVBox"]
+[node name="PhaseLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "第 1 回合 · 经营"
 horizontal_alignment = 1
 
-[node name="ResourceRow" type="HBoxContainer" parent="RootVBox"]
+[node name="ResourceRow" type="HBoxContainer" parent="HudLayer/HudRoot/TopHud"]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="FoodIcon" type="TextureRect" parent="RootVBox/ResourceRow"]
+[node name="FoodIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="FoodLabel" type="Label" parent="RootVBox/ResourceRow"]
+[node name="FoodLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "100"
 
-[node name="GoldIcon" type="TextureRect" parent="RootVBox/ResourceRow"]
+[node name="GoldIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="GoldLabel" type="Label" parent="RootVBox/ResourceRow"]
+[node name="GoldLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "80"
 
-[node name="WoodIcon" type="TextureRect" parent="RootVBox/ResourceRow"]
+[node name="WoodIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="WoodLabel" type="Label" parent="RootVBox/ResourceRow"]
+[node name="WoodLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "120"
 
-[node name="PopLabel" type="Label" parent="RootVBox/ResourceRow"]
+[node name="PopLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "人口 0/8"
 
-[node name="HintLabel" type="Label" parent="RootVBox"]
+[node name="HintLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
@@ -100,69 +128,78 @@ text = "点选建造，再点己方半场放置"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="FlatBoardView" type="Control" parent="RootVBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 420)
-layout_mode = 2
-size_flags_vertical = 3
-script = ExtResource("2_board")
-
-[node name="ResultLabel" type="Label" parent="RootVBox"]
+[node name="ResultLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="UnitRow" type="HBoxContainer" parent="RootVBox"]
+[node name="BottomHud" type="VBoxContainer" parent="HudLayer/HudRoot"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -210.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="UnitRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 alignment = 1
 
-[node name="BuySpearman" type="Button" parent="RootVBox/UnitRow"]
+[node name="BuySpearman" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "矛兵"
 
-[node name="BuyArcher" type="Button" parent="RootVBox/UnitRow"]
+[node name="BuyArcher" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "弓箭手"
 
-[node name="BuyManAtArms" type="Button" parent="RootVBox/UnitRow"]
+[node name="BuyManAtArms" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "甲胄兵"
 
-[node name="BuyHorseman" type="Button" parent="RootVBox/UnitRow"]
+[node name="BuyHorseman" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "骑手"
 
-[node name="BuyRam" type="Button" parent="RootVBox/UnitRow"]
+[node name="BuyRam" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
 text = "冲车"
 
-[node name="BuildScroll" type="ScrollContainer" parent="RootVBox"]
+[node name="BuildScroll" type="ScrollContainer" parent="HudLayer/HudRoot/BottomHud"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
 size_flags_vertical = 0
 horizontal_scroll_mode = 0
 vertical_scroll_mode = 1
 
-[node name="BuildGrid" type="GridContainer" parent="RootVBox/BuildScroll"]
+[node name="BuildGrid" type="GridContainer" parent="HudLayer/HudRoot/BottomHud/BuildScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -170,62 +207,62 @@ theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 columns = 4
 
-[node name="AgeRow" type="HBoxContainer" parent="RootVBox"]
+[node name="AgeRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
 layout_mode = 2
 theme_override_constants/separation = 6
 alignment = 1
 
-[node name="AgeUp" type="Button" parent="RootVBox/AgeRow"]
+[node name="AgeUp" type="Button" parent="HudLayer/HudRoot/BottomHud/AgeRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "升时代"
 
-[node name="ActionRow" type="HBoxContainer" parent="RootVBox"]
+[node name="ActionRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
 layout_mode = 2
 theme_override_constants/separation = 6
 alignment = 1
 
-[node name="ToDeploy" type="Button" parent="RootVBox/ActionRow"]
+[node name="ToDeploy" type="Button" parent="HudLayer/HudRoot/BottomHud/ActionRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "进入部署"
 
-[node name="StartBattle" type="Button" parent="RootVBox/ActionRow"]
+[node name="StartBattle" type="Button" parent="HudLayer/HudRoot/BottomHud/ActionRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "开战"
 
-[node name="FooterRow" type="HBoxContainer" parent="RootVBox"]
+[node name="FooterRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
 layout_mode = 2
 theme_override_constants/separation = 6
 alignment = 1
 
-[node name="NextRound" type="Button" parent="RootVBox/FooterRow"]
+[node name="NextRound" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 disabled = true
 text = "下回合经营"
 
-[node name="Restart" type="Button" parent="RootVBox/FooterRow"]
+[node name="Restart" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 visible = false
 text = "再来一局"
 
-[node name="ReturnMap" type="Button" parent="RootVBox/FooterRow"]
+[node name="ReturnMap" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 visible = false
-text = "下一关"
+text = "回关卡列表"
 
-[node name="BackMenu" type="Button" parent="RootVBox/FooterRow"]
+[node name="BackMenu" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

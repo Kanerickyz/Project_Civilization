@@ -1,6 +1,6 @@
 extends Control
 ## 战斗关卡 HUD：即时战（进关即开战，可边建边打）；胜后自动下一关，终局回主菜单。
-## 选中军事建筑招募/升级；选中资源建筑派工村民。
+## HUD/按钮在 CanvasLayer 覆盖于战场之上；选中军事建筑招募/升级；选中资源建筑派工村民。
 
 
 const AUTO_ADVANCE_SEC := 1.2
@@ -16,7 +16,7 @@ const AUTO_ADVANCE_SEC := 1.2
 @onready var _pop_label: Label = %PopLabel
 @onready var _hint_label: Label = %HintLabel
 @onready var _result_label: Label = %ResultLabel
-@onready var _unit_row: HBoxContainer = $RootVBox/UnitRow
+@onready var _unit_row: HBoxContainer = %UnitRow
 @onready var _build_grid: GridContainer = %BuildGrid
 @onready var _btn_age: Button = %AgeUp
 @onready var _btn_deploy: Button = %ToDeploy
@@ -26,6 +26,7 @@ const AUTO_ADVANCE_SEC := 1.2
 @onready var _btn_return: Button = %ReturnMap
 @onready var _btn_menu: Button = %BackMenu
 @onready var _background: ColorRect = $Background
+@onready var _hud_root: Control = %HudRoot
 
 var _match: MatchController
 var _drag_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
@@ -168,7 +169,8 @@ func _ensure_ghost(kind: EntityDef.Kind) -> void:
 		_ghost.size = Vector2(48, 48)
 		_ghost.z_index = 40
 		_ghost.modulate = Color(1, 1, 1, 0.85)
-		add_child(_ghost)
+		## 幽灵须在 HUD CanvasLayer 上，否则会被战场挡住。
+		_hud_root.add_child(_ghost)
 	_ghost.texture = IconCatalog.texture_for_kind(kind)
 	_ghost.visible = true
 	_ghost.global_position = get_global_mouse_position() - Vector2(24, 56)
