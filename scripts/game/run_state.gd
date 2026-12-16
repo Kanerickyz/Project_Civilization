@@ -26,7 +26,7 @@ var standing_at: int = 0
 var completed: Dictionary = {} # int id -> true
 var outcome: int = Outcome.ONGOING
 var status_text: String = ""
-## 跨战斗节点携带的己方建筑（含残血/花名册/派工）；机动单位不携带，下一节点按花名册重建。败局清空。
+## 跨战斗节点携带的己方建筑（含残血/解锁/派工）；机动单位与花名册兵力不携带，下一节点空编。败局清空。
 var army_snapshot: Array = []
 
 

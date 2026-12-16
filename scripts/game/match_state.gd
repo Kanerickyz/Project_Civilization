@@ -481,8 +481,8 @@ func count_living_raiders() -> int:
 	return count_living_enemy_army()
 
 
-## 导出存活己方建筑，供远征跨节点携带（含剩余 HP / 花名册 / 派工）。
-## 机动单位不入快照：下一战斗节点按建筑花名册重建小队。
+## 导出存活己方建筑，供远征跨节点携带（含剩余 HP / 派工 / 已解锁兵种）。
+## 机动单位与花名册兵力均不入快照：下一战斗节点空编开局，由当局重新产兵。
 func export_player_army_snapshot() -> Array:
 	var living := living_of_faction(Faction.PLAYER)
 	living.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool:
@@ -506,18 +506,16 @@ func export_player_army_snapshot() -> Array:
 		if cell.x < 0:
 			continue
 		reserved[cell] = true
-		var roster_copy: Array = []
-		for raw in entity.roster:
-			roster_copy.append(int(raw))
 		var unlocked_copy: Array = []
 		for raw2 in entity.unlocked_kinds:
 			unlocked_copy.append(int(raw2))
+		## 跨节点空编：花名册兵力清零；解锁兵种仍保留。
 		entries.append({
 			"kind": int(entity.def.kind),
 			"cell_x": cell.x,
 			"cell_y": cell.y,
 			"hp": entity.hp,
-			"roster": roster_copy,
+			"roster": [],
 			"unlocked_kinds": unlocked_copy,
 			"assigned_villagers": int(entity.assigned_villagers),
 		})

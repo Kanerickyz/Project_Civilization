@@ -101,8 +101,8 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_fixed_structures()
 	else:
 		_place_from_army_snapshot(snapshot)
-		## 新战斗节点：建筑/花名册/派工持久化；按花名册重建小队（不回满建筑血、不带上局机动单位）。
-		_reset_military_squads_for_new_turn()
+		## 新战斗节点：只还原建筑（残血/解锁/派工）；空编开局，绝不按花名册刷兵、不带上局机动单位。
+		_clear_military_rosters_for_new_node()
 		## 跨节点推进：保留村民存量后再 +1。
 		state.try_produce_villager()
 	selected_building_id = -1
@@ -388,11 +388,22 @@ func _spawn_roster_unit(origin: Vector2i, unit_kind: EntityDef.Kind, index: int)
 	state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
 
 
-## 新回合/新节点：按存活军事建筑花名册重建小队。
+## 同节点「下回合经营」：按存活军事建筑花名册重建小队（跨节点禁止走此路径）。
 func _reset_military_squads_for_new_turn() -> void:
 	var military := state.prepare_new_turn_buildings()
 	for building in military:
 		_spawn_building_squad(building.cell, building.roster)
+
+
+## 跨节点开局：清空军事花名册，保证场上无上一节点兵力（自动产兵从空编重新招）。
+func _clear_military_rosters_for_new_node() -> void:
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if not ContentCatalog.is_military_producer(entity.def.kind):
+			continue
+		entity.roster.clear()
+		entity.produce_cooldown = 0.0
 
 
 ## 兼容旧 UI/截图脚本：即时制下直接开战。
@@ -510,7 +521,7 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		var def := def_for_kind(kind)
 		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
 			continue
-		## 机动单位不从快照还原：新节点按建筑花名册刷兵。
+		## 机动单位不从快照还原：新节点空编，由当局重新产兵。
 		if not MatchState.claims_cell(def):
 			continue
 		if kind == EntityDef.Kind.TOWN_HALL:
