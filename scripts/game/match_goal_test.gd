@@ -215,7 +215,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_early]
 		)
 		return false
-	## 难 2+：编制抬升 + 混编更复杂；第 1 节点（难 0）仍保持基线。
+	## 难 2–3 轻度抬升；难 4+ 编制再抬 + 混编更复杂；第 1 节点（难 0）仍保持基线。
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
@@ -233,28 +233,35 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	if hard_count > AutoCombat.WAVE_ARMY_CAP:
 		push_error("MatchGoalTest: hard wave exceeds cap")
 		return false
-	var mid_n := AutoCombat.wave_army_count(4)
-	var late2 := AutoCombat.wave_army_count(2)
-	if late2 <= wave_early:
+	var mid2 := AutoCombat.wave_army_count(2)
+	var mid3 := AutoCombat.wave_army_count(3)
+	var late4 := AutoCombat.wave_army_count(4)
+	if mid2 <= wave_early:
 		push_error(
 			"MatchGoalTest: difficulty 2 wave should exceed early spear tide (%d <= %d)"
-			% [late2, wave_early]
+			% [mid2, wave_early]
 		)
 		return false
-	if mid_n <= wave_early:
+	if mid3 <= mid2:
 		push_error(
-			"MatchGoalTest: mid count should exceed early spear tide (%d <= %d)"
-			% [mid_n, wave_early]
+			"MatchGoalTest: difficulty 3 wave should exceed diff2 (%d <= %d)"
+			% [mid3, mid2]
 		)
 		return false
-	if hard_count < mid_n:
+	if late4 <= mid3:
 		push_error(
-			"MatchGoalTest: late count should be at least mid (%d < %d)"
-			% [hard_count, mid_n]
+			"MatchGoalTest: difficulty 4 wave should exceed mid (%d <= %d)"
+			% [late4, mid3]
+		)
+		return false
+	if hard_count < late4:
+		push_error(
+			"MatchGoalTest: late count should be at least diff4 (%d < %d)"
+			% [hard_count, late4]
 		)
 		return false
 	var kinds_early := _enemy_kind_set(wave_state)
-	var kinds_mid := _kind_list_set(AutoCombat.build_enemy_kind_list(4, mid_n))
+	var kinds_mid := _kind_list_set(AutoCombat.build_enemy_kind_list(4, late4))
 	var kinds_hard := _enemy_kind_set(hard)
 	if not kinds_early.has(int(EntityDef.Kind.SPEARMAN)) or kinds_early.size() != 1:
 		push_error("MatchGoalTest: early roster should be spear-only, got %s" % str(kinds_early.keys()))
@@ -342,46 +349,79 @@ static func _test_enemy_gradual_spawn() -> bool:
 	return true
 
 
-## 难 2+：间隔更短、单次刷出 2；难 0 仍单次 1、基线间隔。
+## 难 2–3：中间档（间隔略收、单次 1）；难 4+：高压（间隔更短、单次 2）；难 0–1 基线。
 static func _test_late_spawn_pressure() -> bool:
-	if not AutoCombat.is_late_spawn_pressure(2):
-		push_error("MatchGoalTest: difficulty 2 should be late pressure")
+	if AutoCombat.is_late_spawn_pressure(1) or AutoCombat.is_late_spawn_pressure(2) or AutoCombat.is_late_spawn_pressure(3):
+		push_error("MatchGoalTest: difficulty 0–3 must not be late pressure")
 		return false
-	if AutoCombat.is_late_spawn_pressure(1):
-		push_error("MatchGoalTest: difficulty 1 must stay early-defendable")
+	if not AutoCombat.is_mid_spawn_pressure(2) or not AutoCombat.is_mid_spawn_pressure(3):
+		push_error("MatchGoalTest: difficulty 2–3 should be mid pressure")
+		return false
+	if AutoCombat.is_mid_spawn_pressure(1) or AutoCombat.is_mid_spawn_pressure(4):
+		push_error("MatchGoalTest: mid pressure only for difficulty 2–3")
+		return false
+	if not AutoCombat.is_late_spawn_pressure(4):
+		push_error("MatchGoalTest: difficulty 4 should be late pressure")
 		return false
 	var early_iv := AutoCombat.enemy_spawn_interval(0)
-	var late_iv := AutoCombat.enemy_spawn_interval(2)
+	var mid_iv := AutoCombat.enemy_spawn_interval(2)
+	var late_iv := AutoCombat.enemy_spawn_interval(4)
 	if not is_equal_approx(early_iv, AutoCombat.ENEMY_SPAWN_INTERVAL):
 		push_error("MatchGoalTest: early interval drift")
+		return false
+	if not is_equal_approx(mid_iv, AutoCombat.ENEMY_SPAWN_INTERVAL_MID):
+		push_error("MatchGoalTest: mid interval drift")
 		return false
 	if not is_equal_approx(late_iv, AutoCombat.ENEMY_SPAWN_INTERVAL_LATE):
 		push_error("MatchGoalTest: late interval drift")
 		return false
-	if late_iv >= early_iv:
-		push_error("MatchGoalTest: late interval should be shorter (%.3f >= %.3f)" % [late_iv, early_iv])
+	if not (late_iv < mid_iv and mid_iv < early_iv):
+		push_error(
+			"MatchGoalTest: interval gradient broken (early=%.3f mid=%.3f late=%.3f)"
+			% [early_iv, mid_iv, late_iv]
+		)
 		return false
-	if AutoCombat.enemy_spawn_batch(0) != 1 or AutoCombat.enemy_spawn_batch(2) != 2:
-		push_error("MatchGoalTest: batch expect early=1 late=2")
+	if AutoCombat.enemy_spawn_batch(0) != 1 or AutoCombat.enemy_spawn_batch(2) != 1:
+		push_error("MatchGoalTest: batch expect early/mid=1")
 		return false
-	var state := MatchState.new()
-	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
-	state.difficulty = 2
-	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
-	AutoCombat.prepare_enemy_spawn_queue(state)
-	var total := state.enemy_spawn_total
-	if total != AutoCombat.wave_army_count(2):
-		push_error("MatchGoalTest: late queue want %d got %d" % [AutoCombat.wave_army_count(2), total])
+	if AutoCombat.enemy_spawn_batch(3) != 1 or AutoCombat.enemy_spawn_batch(4) != 2:
+		push_error("MatchGoalTest: batch expect mid3=1 late4=2")
+		return false
+	if AutoCombat.wave_army_count(2) >= AutoCombat.wave_army_count(4):
+		push_error("MatchGoalTest: mid wave should stay below late wave")
+		return false
+	var mid_state := MatchState.new()
+	mid_state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	mid_state.difficulty = 2
+	mid_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.prepare_enemy_spawn_queue(mid_state)
+	var mid_total := mid_state.enemy_spawn_total
+	if mid_total != AutoCombat.wave_army_count(2):
+		push_error("MatchGoalTest: mid queue want %d got %d" % [AutoCombat.wave_army_count(2), mid_total])
+		return false
+	AutoCombat.tick_enemy_spawns(mid_state, mid_iv)
+	var mid_batch := mid_state.count_living_raiders()
+	if mid_batch != 1:
+		push_error("MatchGoalTest: mid first tick want batch 1 got %d" % mid_batch)
+		return false
+	var late_state := MatchState.new()
+	late_state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	late_state.difficulty = 4
+	late_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.prepare_enemy_spawn_queue(late_state)
+	var late_total := late_state.enemy_spawn_total
+	if late_total != AutoCombat.wave_army_count(4):
+		push_error("MatchGoalTest: late queue want %d got %d" % [AutoCombat.wave_army_count(4), late_total])
 		return false
 	## 无宽限：首拍间隔即放 batch。
-	AutoCombat.tick_enemy_spawns(state, late_iv)
-	var first_batch := state.count_living_raiders()
-	if first_batch != 2:
-		push_error("MatchGoalTest: late first tick want batch 2 got %d" % first_batch)
+	AutoCombat.tick_enemy_spawns(late_state, late_iv)
+	var late_batch := late_state.count_living_raiders()
+	if late_batch != 2:
+		push_error("MatchGoalTest: late first tick want batch 2 got %d" % late_batch)
 		return false
 	print(
-		"MatchGoalTest: late_spawn_pressure OK (iv=%.3f→%.3f batch=2 total=%d)"
-		% [early_iv, late_iv, total]
+		"MatchGoalTest: late_spawn_pressure OK (iv=%.3f→%.3f→%.3f mid_batch=1 late_batch=2 mid_total=%d late_total=%d)"
+		% [early_iv, mid_iv, late_iv, mid_total, late_total]
 	)
 	return true
 
