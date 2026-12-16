@@ -5,9 +5,9 @@ extends RefCounted
 
 ## 节点敌军规模基线（有限编制，分批出场而非开局堆满）。
 ## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合。
-## 难 0–1 可守；难 2–3 轻度加压（单次仍 1）；难 4+ 才高压（间隔≈0.56s、单次 2）。
-const OUTPOST_RAIDERS_PER_OUTPOST := 7
-const WAVE_ARMY_COUNT := 14
+## 难 0 更轻；难 1 可守（编制已收）；难 2–3 轻度加压（单次仍 1）；难 4+ 才高压（间隔≈0.56s、单次 2）。
+const OUTPOST_RAIDERS_PER_OUTPOST := 4
+const WAVE_ARMY_COUNT := 8
 const OUTPOST_RAIDERS_CAP := 12
 const WAVE_ARMY_CAP := 24
 ## 难 2–3：中间档；难 4（含）起才用高压刷兵。
@@ -55,11 +55,13 @@ static func enemy_spawn_batch(difficulty: int) -> int:
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 难 0–1：7；难 2–3 轻度抬升；难 4+ 再抬（封顶 12）。
+	## 难 0：4；难 1：5；难 2–3 轻度抬升；难 4+ 再抬（封顶 12）。
 	var d := maxi(difficulty, 0)
 	var n := OUTPOST_RAIDERS_PER_OUTPOST
-	if d <= 1:
-		n = 7
+	if d <= 0:
+		n = 4
+	elif d == 1:
+		n = 5
 	elif d == 2:
 		n = 8
 	elif d == 3:
@@ -74,11 +76,13 @@ static func outpost_raider_count(difficulty: int) -> int:
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 难 0–1：矛潮 14；难 2–3 轻度抬升；难 4+ 再抬（封顶 24）。
+	## 难 0：矛潮 8；难 1：10；难 2–3 轻度抬升；难 4+ 再抬（封顶 24）。
 	var d := maxi(difficulty, 0)
 	var n := WAVE_ARMY_COUNT
-	if d <= 1:
-		n = 14
+	if d <= 0:
+		n = 8
+	elif d == 1:
+		n = 10
 	elif d == 2:
 		n = 16
 	elif d == 3:

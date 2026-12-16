@@ -168,13 +168,13 @@ static func _test_enemy_splash_units() -> bool:
 
 
 static func _test_enemy_army_size_and_damage() -> bool:
-	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 7:
+	if AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST != 4:
 		push_error(
-			"MatchGoalTest: outpost baseline expected 7 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
+			"MatchGoalTest: outpost baseline expected 4 got %d" % AutoCombat.OUTPOST_RAIDERS_PER_OUTPOST
 		)
 		return false
-	if AutoCombat.WAVE_ARMY_COUNT != 14:
-		push_error("MatchGoalTest: wave baseline expected 14 got %d" % AutoCombat.WAVE_ARMY_COUNT)
+	if AutoCombat.WAVE_ARMY_COUNT != 8:
+		push_error("MatchGoalTest: wave baseline expected 8 got %d" % AutoCombat.WAVE_ARMY_COUNT)
 		return false
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.OUTPOSTS
@@ -215,7 +215,20 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_early]
 		)
 		return false
-	## 难 2–3 轻度抬升；难 4+ 编制再抬 + 混编更复杂；第 1 节点（难 0）仍保持基线。
+	## 难 0 更轻；难 1 可守但高于难 0；难 2–3 轻度抬升；难 4+ 编制再抬 + 混编更复杂。
+	var diff1_wave := AutoCombat.wave_army_count(1)
+	if diff1_wave <= wave_early:
+		push_error(
+			"MatchGoalTest: difficulty 1 wave should exceed diff0 (%d <= %d)"
+			% [diff1_wave, wave_early]
+		)
+		return false
+	if AutoCombat.outpost_raider_count(1) <= AutoCombat.outpost_raider_count(0):
+		push_error(
+			"MatchGoalTest: difficulty 1 outpost should exceed diff0 (%d <= %d)"
+			% [AutoCombat.outpost_raider_count(1), AutoCombat.outpost_raider_count(0)]
+		)
+		return false
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
@@ -236,10 +249,10 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	var mid2 := AutoCombat.wave_army_count(2)
 	var mid3 := AutoCombat.wave_army_count(3)
 	var late4 := AutoCombat.wave_army_count(4)
-	if mid2 <= wave_early:
+	if mid2 <= diff1_wave:
 		push_error(
-			"MatchGoalTest: difficulty 2 wave should exceed early spear tide (%d <= %d)"
-			% [mid2, wave_early]
+			"MatchGoalTest: difficulty 2 wave should exceed diff1 (%d <= %d)"
+			% [mid2, diff1_wave]
 		)
 		return false
 	if mid3 <= mid2:
@@ -349,7 +362,7 @@ static func _test_enemy_gradual_spawn() -> bool:
 	return true
 
 
-## 难 2–3：中间档（间隔略收、单次 1）；难 4+：高压（间隔更短、单次 2）；难 0–1 基线。
+## 难 2–3：中间档（间隔略收、单次 1）；难 4+：高压（间隔更短、单次 2）；难 0/1 基线间隔（编制 0<1）。
 static func _test_late_spawn_pressure() -> bool:
 	if AutoCombat.is_late_spawn_pressure(1) or AutoCombat.is_late_spawn_pressure(2) or AutoCombat.is_late_spawn_pressure(3):
 		push_error("MatchGoalTest: difficulty 0–3 must not be late pressure")
