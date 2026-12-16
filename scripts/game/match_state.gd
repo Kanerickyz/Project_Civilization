@@ -15,8 +15,8 @@ const POPULATION_CAP := 16
 const BASE_FOOD_INCOME := 20
 const BASE_GOLD_INCOME := 15
 const BASE_WOOD_INCOME := 15
-## 自动战最长秒数（连续移动 · 大军对冲）。
-const BATTLE_TIME_LIMIT := 40.0
+## 即时战最长秒数（逐步刷敌 + 经营产兵并行，需留清场窗口）。
+const BATTLE_TIME_LIMIT := 90.0
 const UNIT_RADIUS := 0.22
 ## 升时代只耗黄金。
 const AGE_UP_GOLD := 60
@@ -43,6 +43,10 @@ var next_entity_id: int = 1
 var entities: Array[BoardEntity] = []
 var occupancy: Dictionary = {} # Vector2i -> entity id（仅建筑占格；机动单位不占格）
 var spawned_wave_mask: int = 0
+## 即时制敌军待刷队列（Kind）；空且 ARMY_SPAWNED_BIT 表示编制刷完。
+var enemy_spawn_queue: Array = []
+var enemy_spawn_accum: float = 0.0
+var enemy_spawn_total: int = 0
 var from_run: bool = false
 var run_node_title: String = ""
 var run_is_final: bool = false
@@ -75,6 +79,9 @@ func reset_board() -> void:
 	result_text = ""
 	next_entity_id = 1
 	spawned_wave_mask = 0
+	enemy_spawn_queue.clear()
+	enemy_spawn_accum = 0.0
+	enemy_spawn_total = 0
 
 
 func in_bounds(cell: Vector2i) -> bool:
@@ -537,10 +544,19 @@ func _nearest_free_player_cell(from_pos: Vector2, reserved: Dictionary) -> Vecto
 
 
 func enemy_army_spawned() -> bool:
-	## 开战一次性敌军已部署（见 AutoCombat.ARMY_SPAWNED_BIT）。
+	## 敌军编制已全部放出（队列空且见 AutoCombat.ARMY_SPAWNED_BIT）。
 	return (spawned_wave_mask & AutoCombat.ARMY_SPAWNED_BIT) != 0
 
 
 func all_waves_spawned() -> bool:
 	## 兼容旧名：等同 enemy_army_spawned。
 	return enemy_army_spawned()
+
+
+func enemy_spawn_remaining() -> int:
+	return enemy_spawn_queue.size()
+
+
+## 经营/即时战中可建造与自动产兵（非结算）。
+func is_buildable_phase() -> bool:
+	return phase == Phase.ECONOMY or phase == Phase.DEPLOY or phase == Phase.BATTLE

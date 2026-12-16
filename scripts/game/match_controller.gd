@@ -1,6 +1,6 @@
 class_name MatchController
 extends Node
-## 经营 → 部署 → 自动战 状态机（可接入远征节点目标）。
+## 即时战状态机：进关即开战；建造/自动产兵与交锋并行（可接入远征节点目标）。
 
 
 signal state_changed
@@ -8,7 +8,7 @@ signal battle_tick_advanced
 signal combat_hits(hits: Array)
 signal match_finished(result_text: String)
 
-## 经营/部署阶段：经济建筑按间隔自动收获；有经济+军事时按间隔自动出兵。
+## 即时战中：经济建筑按间隔自动收获；有经济+军事时按间隔自动出兵。
 const AUTO_PRODUCE_INTERVAL := 1.25
 
 var state: MatchState = MatchState.new()
@@ -34,10 +34,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if state.phase == MatchState.Phase.ECONOMY or state.phase == MatchState.Phase.DEPLOY:
-		_tick_auto_production(delta)
+	if state.phase == MatchState.Phase.RESULT:
 		return
-	if not _running_battle:
+	## 即时战与经营并存：战斗中仍自动收获/出兵。
+	if state.is_buildable_phase():
+		_tick_auto_production(delta)
+	if not _running_battle or state.phase != MatchState.Phase.BATTLE:
 		return
 	var hits := AutoCombat.process_battle(state, delta, raider_def)
 	if not hits.is_empty():
@@ -72,7 +74,7 @@ func start_new_match() -> void:
 	state.run_is_final = false
 	_place_fixed_structures()
 	selected_building_id = -1
-	state_changed.emit()
+	_begin_realtime_battle()
 
 
 func start_from_run_config(config: Dictionary) -> void:
@@ -99,10 +101,10 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_from_army_snapshot(snapshot)
 		## 新战斗节点：建筑/花名册/派工持久化；按花名册重建小队（不回满建筑血）。
 		_reset_military_squads_for_new_turn()
-		## 跨节点推进：保留村民存量后再 +1（与「每回合经营 +1」对齐）。
+		## 跨节点推进：保留村民存量后再 +1。
 		state.try_produce_villager()
 	selected_building_id = -1
-	state_changed.emit()
+	_begin_realtime_battle()
 
 
 func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
@@ -120,7 +122,7 @@ func def_for_kind(kind: EntityDef.Kind) -> EntityDef:
 
 
 func select_build(kind: EntityDef.Kind) -> void:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return
 	if not state.can_build_kind(kind):
 		return
@@ -141,7 +143,7 @@ func selected_building() -> BoardEntity:
 
 
 func select_building_at(cell: Vector2i) -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	var entity := state.entity_at(cell)
 	if entity == null or not entity.alive:
@@ -164,7 +166,7 @@ func clear_building_selection() -> void:
 
 
 func try_place_at(cell: Vector2i) -> bool:
-	if state.phase != MatchState.Phase.DEPLOY and state.phase != MatchState.Phase.ECONOMY:
+	if not state.is_buildable_phase():
 		return false
 	if not state.is_player_half(cell):
 		return false
@@ -181,15 +183,13 @@ func try_place_at(cell: Vector2i) -> bool:
 		return false
 	_init_building_management(spawned)
 	selected_building_id = spawned.id
-	if state.phase == MatchState.Phase.ECONOMY:
-		state.last_income_note = ""
-		state.phase = MatchState.Phase.DEPLOY
+	state.last_income_note = ""
 	state_changed.emit()
 	return true
 
 
 func try_age_up() -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	if not state.try_age_up():
 		return false
@@ -201,7 +201,7 @@ func try_age_up() -> bool:
 
 ## 在选中军事建筑招募 1 名士兵，写入花名册并立即上场。
 func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	var building := selected_building()
 	if not _recruit_unit_at(building, unit_kind):
@@ -210,7 +210,7 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 	return true
 
 
-## 经营/部署：经济建筑按间隔自动收获；有经济+军事时再自动出兵（资源够则持续）。
+## 即时战/经营：经济建筑按间隔自动收获；有经济+军事时再自动出兵（资源够则持续）。
 func _tick_auto_production(delta: float) -> void:
 	_auto_produce_accum += delta
 	if _auto_produce_accum < AUTO_PRODUCE_INTERVAL:
@@ -286,7 +286,7 @@ func _recruit_unit_at(building: BoardEntity, unit_kind: EntityDef.Kind) -> bool:
 
 ## 研究建筑兵种升级（如兵营解锁甲胄兵）。
 func try_upgrade_selected_building() -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	var building := selected_building()
 	if building == null or not ContentCatalog.is_military_producer(building.def.kind):
@@ -315,7 +315,7 @@ func try_upgrade_selected_building() -> bool:
 
 
 func try_assign_villager() -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	var building := selected_building()
 	if building == null:
@@ -327,7 +327,7 @@ func try_assign_villager() -> bool:
 
 
 func try_unassign_villager() -> bool:
-	if state.phase != MatchState.Phase.ECONOMY and state.phase != MatchState.Phase.DEPLOY:
+	if not state.is_buildable_phase():
 		return false
 	var building := selected_building()
 	if building == null:
@@ -374,26 +374,30 @@ func _reset_military_squads_for_new_turn() -> void:
 		_spawn_building_squad(building.cell, building.roster)
 
 
+## 兼容旧 UI/截图脚本：即时制下直接开战。
 func begin_deploy_from_economy() -> void:
-	if state.phase != MatchState.Phase.ECONOMY:
+	if state.phase == MatchState.Phase.BATTLE:
 		return
-	state.last_income_note = ""
-	selected_building_id = -1
-	state.phase = MatchState.Phase.DEPLOY
-	state_changed.emit()
+	_begin_realtime_battle()
 
 
+## 进关即调用；也可被旧入口/截图脚本显式调用。
 func start_battle() -> void:
-	if state.phase != MatchState.Phase.DEPLOY and state.phase != MatchState.Phase.ECONOMY:
+	if state.phase == MatchState.Phase.RESULT:
 		return
+	_begin_realtime_battle()
+
+
+func _begin_realtime_battle() -> void:
 	state.last_income_note = ""
 	selected_building_id = -1
 	state.phase = MatchState.Phase.BATTLE
 	state.battle_time = 0.0
 	state.battle_tick = 0
 	state.spawned_wave_mask = 0
-	AutoCombat.spawn_enemy_army(state, raider_def)
+	AutoCombat.prepare_enemy_spawn_queue(state)
 	_ui_emit_accum = 0.0
+	_auto_produce_accum = 0.0
 	_running_battle = true
 	state_changed.emit()
 
@@ -411,15 +415,13 @@ func continue_after_battle() -> void:
 	state.battle_tick = 0
 	state.spawned_wave_mask = 0
 	state.apply_economy_income()
-	## 新回合：清残留敌军机动单位，并按花名册重置小队。
+	## 超时续战：清残留敌军机动单位，并按花名册重置小队。
 	_reset_military_squads_for_new_turn()
-	## 每回合生产 1 名村民。
 	state.try_produce_villager()
 	selected_building_id = -1
 	_auto_produce_accum = 0.0
-	state.phase = MatchState.Phase.ECONOMY
-	## 结算条展示本回合建筑收入，直到进入部署/开战。
-	state_changed.emit()
+	## 即时制：续战再次自动开战，无需点「开战」。
+	_begin_realtime_battle()
 
 
 func restart_match() -> void:
@@ -441,7 +443,7 @@ func phase_label() -> String:
 		MatchState.Phase.DEPLOY:
 			return "部署"
 		MatchState.Phase.BATTLE:
-			return "自动战"
+			return "即时战"
 		MatchState.Phase.RESULT:
 			return "结算"
 	return "?"
@@ -451,11 +453,15 @@ func goal_hint() -> String:
 	var diff_txt := ""
 	if state.from_run and state.difficulty > 0:
 		diff_txt = " · 难度%d" % state.difficulty
+	var pending := state.enemy_spawn_remaining()
+	var pending_txt := ""
+	if state.phase == MatchState.Phase.BATTLE and pending > 0:
+		pending_txt = " · 待援%d" % pending
 	match state.battle_goal:
 		MatchState.BattleGoal.CLEAR_WAVES:
-			return "目标：歼灭敌军（有限兵力）%s" % diff_txt
+			return "目标：歼灭敌军（逐步来袭）%s%s" % [diff_txt, pending_txt]
 		_:
-			return "目标：拆除全部据点（%d）%s" % [state.outpost_count, diff_txt]
+			return "目标：拆除全部据点（%d）%s%s" % [state.outpost_count, diff_txt, pending_txt]
 
 
 func _place_fixed_structures() -> void:
@@ -583,12 +589,11 @@ func _finish_battle(result: String) -> void:
 	state.phase = MatchState.Phase.RESULT
 	if result.is_empty():
 		if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-			state.result_text = "本回合结束：敌军未歼灭，进入经营"
+			state.result_text = "超时：敌军未歼灭，可继续作战"
 		else:
-			state.result_text = "本回合结束：据点仍在，进入经营"
+			state.result_text = "超时：据点仍在，可继续作战"
 	else:
-		## 胜局也按本回合存活经济建筑结算金木（超时进下回合则在 continue_after_battle）。
-		## 根因：PC-127 只挂在「下回合经营」，实战常直接胜利导致收入永不触发。
+		## 胜局也按存活经济建筑结算金木（超时续战则在 continue_after_battle）。
 		if result.begins_with("胜利"):
 			state.result_text = state.settle_victory_with_economy_income(result)
 		else:

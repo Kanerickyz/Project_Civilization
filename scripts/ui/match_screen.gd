@@ -1,5 +1,5 @@
 extends Control
-## 战斗节点 HUD：经营/部署/自动战；远征胜负回图。
+## 战斗节点 HUD：即时战（进关即开战，可边建边打）；远征胜负回图。
 ## 选中军事建筑招募/升级；选中资源建筑派工村民。
 
 
@@ -60,6 +60,10 @@ func _ready() -> void:
 	_btn_restart.pressed.connect(_match.restart_match)
 	_btn_return.pressed.connect(_on_return_pressed)
 	_btn_menu.pressed.connect(_on_menu_pressed)
+	## 即时制：进关即开战，隐藏「进入部署 / 开战」。
+	_btn_deploy.visible = false
+	_btn_battle.visible = false
+	_btn_next.text = "继续作战"
 	_refresh()
 
 
@@ -140,7 +144,7 @@ func _begin_build_drag(kind: EntityDef.Kind) -> void:
 	var st := _match.state
 	if st == null:
 		return
-	if st.phase != MatchState.Phase.ECONOMY and st.phase != MatchState.Phase.DEPLOY:
+	if not st.is_buildable_phase():
 		return
 	if not st.can_build_kind(kind):
 		return
@@ -204,9 +208,7 @@ func _refresh() -> void:
 	_board.set_match_state(_match.state)
 	var st := _match.state
 	var title := st.run_node_title if st.from_run and not st.run_node_title.is_empty() else "战斗"
-	_phase_label.text = "%s · 第 %d 回合 · %s · %s" % [
-		title, st.round_index, _match.phase_label(), st.age_label()
-	]
+	_phase_label.text = "%s · %s · %s" % [title, _match.phase_label(), st.age_label()]
 	_food_label.text = str(st.food)
 	_gold_label.text = str(st.gold)
 	_wood_label.text = str(st.wood)
@@ -215,11 +217,11 @@ func _refresh() -> void:
 	]
 	_refresh_hint(st)
 	_rebuild_manage_row(st)
-	if st.result_text.is_empty() and st.phase == MatchState.Phase.ECONOMY and not st.last_income_note.is_empty():
+	if st.result_text.is_empty() and not st.last_income_note.is_empty():
 		_result_label.text = st.last_income_note
 	else:
 		_result_label.text = st.result_text
-	var buildable := st.phase == MatchState.Phase.ECONOMY or st.phase == MatchState.Phase.DEPLOY
+	var buildable := st.is_buildable_phase()
 	for kind in _building_buttons.keys():
 		var btn := _building_buttons[kind] as Button
 		btn.disabled = not buildable or not st.can_build_kind(kind)
@@ -227,11 +229,11 @@ func _refresh() -> void:
 		btn.text = _button_label_for(kind, def, st.age)
 	_btn_age.disabled = not buildable or not st.can_age_up()
 	_btn_age.text = "升时代(金%d)" % MatchState.AGE_UP_GOLD
-	_btn_deploy.disabled = st.phase != MatchState.Phase.ECONOMY
-	_btn_battle.disabled = st.phase != MatchState.Phase.DEPLOY and st.phase != MatchState.Phase.ECONOMY
+	_btn_deploy.visible = false
+	_btn_battle.visible = false
 	var can_continue := (
 		st.phase == MatchState.Phase.RESULT
-		and st.result_text.begins_with("本回合结束")
+		and st.result_text.begins_with("超时")
 	)
 	_btn_next.disabled = not can_continue
 	var won := st.phase == MatchState.Phase.RESULT and st.result_text.begins_with("胜利")
@@ -248,8 +250,8 @@ func _refresh() -> void:
 
 func _refresh_hint(st: MatchState) -> void:
 	var building := _match.selected_building()
-	if st.phase == MatchState.Phase.BATTLE:
-		_hint_label.text = "%s · 自动战 %.1fs / %.0fs" % [
+	if st.phase == MatchState.Phase.BATTLE and building == null:
+		_hint_label.text = "%s · 即时战 %.1fs / %.0fs · 可边建边打" % [
 			_match.goal_hint(), st.battle_time, MatchState.BATTLE_TIME_LIMIT
 		]
 		return
@@ -308,7 +310,7 @@ func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 			_match.goal_hint(), name, mult, food_y, gold_y, wood_y, st.idle_villagers
 		]
 	if building.def.kind == EntityDef.Kind.TOWN_HALL:
-		return "%s · 城镇中心 · 每回合+1村民 · 当前闲置 %d / 在岗 %d" % [
+		return "%s · 城镇中心 · 续战+1村民 · 当前闲置 %d / 在岗 %d" % [
 			_match.goal_hint(), st.idle_villagers, st.assigned_villager_total()
 		]
 	return "%s · 已选 %s" % [_match.goal_hint(), name]
@@ -316,10 +318,7 @@ func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 
 func _rebuild_manage_row(st: MatchState) -> void:
 	var building := _match.selected_building()
-	var manageable := (
-		building != null
-		and (st.phase == MatchState.Phase.ECONOMY or st.phase == MatchState.Phase.DEPLOY)
-	)
+	var manageable := building != null and st.is_buildable_phase()
 	var signature := "none"
 	if manageable:
 		signature = "%d:%d:%d:%d:%s" % [
