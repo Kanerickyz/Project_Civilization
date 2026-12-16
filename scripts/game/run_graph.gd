@@ -1,6 +1,6 @@
 class_name RunGraph
 extends RefCounted
-## 一局远征的随机节点图（可复现种子）；全部战斗节点，通关奖励差异化。
+## 一局远征的线性关卡序列（Brotato 式，可复现种子）；无分支选路，难度随关卡序号抬升。
 
 
 enum NodeType {
@@ -20,9 +20,9 @@ class NodeData:
 	var col: int = 0
 	var row: int = 0
 	var outpost_count: int = 1
-	## 相对起点深度的难度档（col 越大越难）。
+	## 相对起点深度的难度档（关卡序号越大越难）。
 	var difficulty: int = 0
-	## 通关节点发放的三资源奖励（选路时可见）。
+	## 通关关卡发放的三资源奖励（推进时可见）。
 	var reward_food: int = 0
 	var reward_gold: int = 0
 	var reward_wood: int = 0
@@ -52,11 +52,17 @@ class NodeData:
 	func reward_summary() -> String:
 		if reward_food <= 0 and reward_gold <= 0 and reward_wood <= 0:
 			return ""
-		## 紧凑写法，避免竖屏节点按钮裁切。
+		## 紧凑写法，避免竖屏关卡按钮裁切。
 		return "+食%d·金%d·木%d" % [reward_food, reward_gold, reward_wood]
 
 	func has_rewards() -> bool:
 		return reward_food > 0 or reward_gold > 0 or reward_wood > 0
+
+	## 1-based 战斗关卡序号；起点为 0。
+	func stage_number() -> int:
+		if type == RunGraph.NodeType.START:
+			return 0
+		return col
 
 
 var seed_value: int = 0
@@ -94,110 +100,69 @@ func max_row() -> int:
 	return m
 
 
+## 战斗关卡总数（含终局，不含起点）。
+func battle_stage_count() -> int:
+	var n := 0
+	for node in nodes:
+		if node.is_battle():
+			n += 1
+	return n
+
+
 static func generate(p_seed: int) -> RunGraph:
 	var graph := RunGraph.new()
 	graph.seed_value = p_seed
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed as int
 
-	## 深度 0..17：起点 → 十六层分支 → 终局（约 32～44 节点；相对 PC-133 层数/规模 ×2）。
-	var layer_widths: Array[int] = [
-		1, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 2, 1
-	]
-	if rng.randf() < 0.4:
-		layer_widths[1] = 3
-	if rng.randf() < 0.45:
-		layer_widths[2] = 2
-	if rng.randf() < 0.4:
-		layer_widths[3] = 3
-	if rng.randf() < 0.35:
-		layer_widths[5] = 3
-	if rng.randf() < 0.4:
-		layer_widths[6] = 2
-	if rng.randf() < 0.35:
-		layer_widths[8] = 2
-	if rng.randf() < 0.4:
-		layer_widths[9] = 3
-	if rng.randf() < 0.35:
-		layer_widths[11] = 3
-	if rng.randf() < 0.4:
-		layer_widths[12] = 2
-	if rng.randf() < 0.35:
-		layer_widths[14] = 2
+	## 线性序列：起点 → 十六场战斗 → 终局（共 18 关深度；无分支）。
+	## 深度与旧加长图同量级，难度档仍归一到约 0..8。
+	const STAGE_DEPTH := 18
+	var last_col := STAGE_DEPTH - 1
+	var prev: NodeData = null
+	for col in STAGE_DEPTH:
+		var type := NodeType.START
+		var outposts := 0
+		if col == 0:
+			type = NodeType.START
+		elif col == last_col:
+			type = NodeType.FINAL
+			outposts = 2
+		else:
+			type = _pick_linear_type(rng, col, last_col)
+			outposts = _outposts_for(type, rng, col, last_col)
+		var title := "营地" if type == NodeType.START else _title_for(type, rng)
+		if type == NodeType.FINAL:
+			title = "要塞终局"
+		var node := _make_node(col, type, title, col, 1, outposts)
+		## 难度档归一到约 0..8；关卡序号抬升频率/编制（见 AutoCombat）。
+		node.difficulty = int(round(float(col) * 8.0 / float(maxi(last_col, 1))))
+		_assign_rewards(node, rng)
+		graph.nodes.append(node)
+		if prev != null:
+			_add_edge(prev, node.id)
+		prev = node
 
-	var layers: Array = [] # Array[Array[NodeData]]
-	var next_id := 0
-	var last_col := layer_widths.size() - 1
-	for col in layer_widths.size():
-		var width: int = layer_widths[col]
-		var layer: Array[NodeData] = []
-		for i in width:
-			var row := _row_for_slot(i, width)
-			var type := NodeType.START
-			var outposts := 0
-			if col == 0:
-				type = NodeType.START
-			elif col == last_col:
-				type = NodeType.FINAL
-				outposts = 2
-			else:
-				type = _pick_layer_type(rng, col, i, width, last_col)
-				outposts = _outposts_for(type, rng, col, last_col)
-			var title := "营地" if type == NodeType.START else _title_for(type, rng)
-			if type == NodeType.FINAL:
-				title = "要塞终局"
-			var node := _make_node(next_id, type, title, col, row, outposts)
-			## 难度档归一到约 0..8，与 PC-133 曲线同量级，避免加长后中段就顶满敌军上限。
-			node.difficulty = int(round(float(col) * 8.0 / float(maxi(last_col, 1))))
-			_assign_rewards(node, rng)
-			next_id += 1
-			layer.append(node)
-			graph.nodes.append(node)
-		layers.append(layer)
+	_ensure_type_variety(graph.nodes, rng)
 
-	_ensure_type_variety(layers, rng)
-
-	## 层间连边：保证下一层每个节点至少一条入边，且当前层每个节点至少一条出边。
-	for col in layers.size() - 1:
-		var cur: Array = layers[col]
-		var nxt: Array = layers[col + 1]
-		for node in cur:
-			node.edges = [] as Array[int]
-		var incoming: Dictionary = {} # next_id -> true
-		for i in cur.size():
-			var from_node: NodeData = cur[i]
-			var primary: NodeData = nxt[clampi(int(round(float(i) * float(nxt.size() - 1) / float(maxi(cur.size() - 1, 1)))), 0, nxt.size() - 1)]
-			_add_edge(from_node, primary.id)
-			incoming[primary.id] = true
-			if nxt.size() > 1 and rng.randf() < 0.55:
-				var alt: NodeData = nxt[rng.randi_range(0, nxt.size() - 1)]
-				_add_edge(from_node, alt.id)
-				incoming[alt.id] = true
-		for j in nxt.size():
-			var to_node: NodeData = nxt[j]
-			if incoming.has(to_node.id):
-				continue
-			var donor: NodeData = cur[clampi(int(round(float(j) * float(cur.size() - 1) / float(maxi(nxt.size() - 1, 1)))), 0, cur.size() - 1)]
-			_add_edge(donor, to_node.id)
-
-	graph.start_id = (layers[0][0] as NodeData).id
-	graph.final_id = (layers[layers.size() - 1][0] as NodeData).id
+	graph.start_id = graph.nodes[0].id
+	graph.final_id = graph.nodes[graph.nodes.size() - 1].id
 	return graph
 
 
-static func _ensure_type_variety(layers: Array, rng: RandomNumberGenerator) -> void:
+static func _ensure_type_variety(nodes: Array[NodeData], rng: RandomNumberGenerator) -> void:
 	var has_outpost := false
 	var has_wave := false
 	var candidates: Array[NodeData] = []
-	for col in range(1, layers.size() - 1):
-		for node in layers[col]:
-			var n: NodeData = node
-			candidates.append(n)
-			match n.type:
-				NodeType.OUTPOST_BATTLE:
-					has_outpost = true
-				NodeType.WAVE_BATTLE:
-					has_wave = true
+	for node in nodes:
+		if node.type == NodeType.START or node.type == NodeType.FINAL:
+			continue
+		candidates.append(node)
+		match node.type:
+			NodeType.OUTPOST_BATTLE:
+				has_outpost = true
+			NodeType.WAVE_BATTLE:
+				has_wave = true
 	if candidates.is_empty():
 		return
 	if not has_outpost:
@@ -216,7 +181,6 @@ static func _pick_retag_target(candidates: Array[NodeData], prefer_keep: int) ->
 static func _retag_node(node: NodeData, type: int, rng: RandomNumberGenerator) -> void:
 	node.type = type
 	node.title = _title_for(type, rng)
-	## last_col 默认按加长图深度，避免翻倍后中后段 twin 概率偏弱。
 	node.outpost_count = _outposts_for(type, rng, node.col, 17)
 	_assign_rewards(node, rng)
 
@@ -227,27 +191,11 @@ static func _add_edge(from_node: NodeData, to_id: int) -> void:
 	from_node.edges.append(to_id)
 
 
-static func _row_for_slot(slot: int, width: int) -> int:
-	if width <= 1:
-		return 1
-	if width == 2:
-		return 0 if slot == 0 else 2
-	## width 3 → rows 0,1,2
-	return slot
-
-
-static func _pick_layer_type(
-	rng: RandomNumberGenerator, col: int, slot: int, width: int, last_col: int
-) -> int:
-	## 全部战斗：据点 / 波次；阈值按 last_col 缩放，适配加长图。
+static func _pick_linear_type(rng: RandomNumberGenerator, col: int, last_col: int) -> int:
+	## 全部战斗：据点 / 波次；比例随深度略变，保证线性序列可读差异。
 	var roll := rng.randf()
 	if col == 1:
-		if slot == 0:
-			return NodeType.WAVE_BATTLE if roll < 0.55 else NodeType.OUTPOST_BATTLE
-		if slot == width - 1:
-			return NodeType.OUTPOST_BATTLE if roll < 0.6 else NodeType.WAVE_BATTLE
-		return _pick_branch_type(rng)
-	## 倒数第二层仍混合两种战斗。
+		return NodeType.WAVE_BATTLE if roll < 0.55 else NodeType.OUTPOST_BATTLE
 	if col >= last_col - 1:
 		return NodeType.OUTPOST_BATTLE if roll < 0.55 else NodeType.WAVE_BATTLE
 	var late_cut := maxi(int(round(float(last_col) * 5.0 / 9.0)), 5)
@@ -257,7 +205,7 @@ static func _pick_layer_type(
 		return NodeType.OUTPOST_BATTLE if roll < 0.5 else NodeType.WAVE_BATTLE
 	if col >= mid_lo and col <= mid_hi:
 		return NodeType.OUTPOST_BATTLE if roll < 0.48 else NodeType.WAVE_BATTLE
-	return _pick_branch_type(rng)
+	return NodeType.OUTPOST_BATTLE if rng.randf() < 0.5 else NodeType.WAVE_BATTLE
 
 
 static func _make_node(
@@ -273,16 +221,12 @@ static func _make_node(
 	return node
 
 
-static func _pick_branch_type(rng: RandomNumberGenerator) -> int:
-	return NodeType.OUTPOST_BATTLE if rng.randf() < 0.5 else NodeType.WAVE_BATTLE
-
-
 static func _outposts_for(
 	type: int, rng: RandomNumberGenerator = null, col: int = 1, last_col: int = 8
 ) -> int:
 	match type:
 		NodeType.OUTPOST_BATTLE:
-			## 中后期更常出现双据点（按相对深度，避免加长图后过早锁死双据点）。
+			## 中后期更常出现双据点（按相对深度）。
 			var progress := float(col) / float(maxi(last_col, 1))
 			var twin_chance := 0.25 + progress * 0.48
 			if rng != null and rng.randf() < twin_chance:
@@ -305,10 +249,10 @@ static func _title_for(type: int, rng: RandomNumberGenerator) -> String:
 		NodeType.FINAL:
 			return "要塞终局"
 		_:
-			return "节点"
+			return "关卡"
 
 
-## 按节点类型与深度生成差异化食/金/木奖励；同种子可复现。
+## 按关卡类型与深度生成差异化食/金/木奖励；同种子可复现。
 static func _assign_rewards(node: NodeData, rng: RandomNumberGenerator) -> void:
 	if node.type == NodeType.START:
 		node.reward_food = 0
@@ -319,7 +263,7 @@ static func _assign_rewards(node: NodeData, rng: RandomNumberGenerator) -> void:
 	var depth_bonus := maxi(node.difficulty, 0)
 	## 0=食重 1=金重 2=木重 3=均衡；终局偏均衡且更高。
 	var focus := 3 if node.type == NodeType.FINAL else rng.randi_range(0, 3)
-	## 战斗类型略偏：据点偏金木、波次偏食木，保证图上可见差异。
+	## 战斗类型略偏：据点偏金木、波次偏食木，保证序列上可见差异。
 	if node.type == NodeType.OUTPOST_BATTLE and focus == 0 and rng.randf() < 0.45:
 		focus = 1
 	if node.type == NodeType.WAVE_BATTLE and focus == 1 and rng.randf() < 0.45:

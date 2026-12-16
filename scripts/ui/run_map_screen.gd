@@ -1,5 +1,5 @@
 extends Control
-## 远征节点图：选路进入战斗节点；节点按钮展示通关食/金/木收益。
+## 远征线性关卡：Brotato 式连续推进；关卡按钮展示序号、类型与通关收益。
 
 
 @onready var _title_label: Label = %TitleLabel
@@ -40,33 +40,24 @@ func _on_graph_scroll_resized() -> void:
 	_refresh()
 
 
-## 竖屏：深度(col)从上到下，分支(row)左右排布；过长可纵向滚动。
+## 竖屏线性关卡：深度(col)从上到下单列；过长可纵向滚动。
 func _graph_layout() -> Dictionary:
 	var run := RunSession.active
 	var max_depth := 5
-	var max_lane := 2
 	if run != null and run.graph != null:
 		max_depth = maxi(run.graph.max_col(), 0)
-		max_lane = maxi(run.graph.max_row(), 0)
 	var view_w := maxf(_graph_scroll.size.x, 360.0)
 	var margin := Vector2(10.0, 14.0)
-	var btn_w := clampf(view_w - margin.x * 2.0, 108.0, 176.0)
-	if max_lane >= 1:
-		btn_w = clampf((view_w - margin.x * 2.0 - 6.0 * float(max_lane)) / float(max_lane + 1), 104.0, 132.0)
-	var btn_h := 76.0
-	var depth_step := 96.0
+	var btn_w := clampf(view_w - margin.x * 2.0, 200.0, 280.0)
+	var btn_h := 72.0
+	var depth_step := 88.0
 	var content_w := view_w
 	var content_h := margin.y * 2.0 + btn_h + float(max_depth) * depth_step + 12.0
-	var lane_span := 0.0
-	if max_lane >= 1:
-		lane_span = content_w - margin.x * 2.0 - btn_w
 	return {
 		"margin": margin,
 		"btn_w": btn_w,
 		"btn_h": btn_h,
 		"depth_step": depth_step,
-		"lane_span": lane_span,
-		"max_lane": max_lane,
 		"content_w": content_w,
 		"content_h": content_h,
 	}
@@ -76,22 +67,23 @@ func _node_pos(node: RunGraph.NodeData, layout: Dictionary) -> Vector2:
 	var margin: Vector2 = layout["margin"]
 	var btn_w: float = layout["btn_w"]
 	var depth_step: float = layout["depth_step"]
-	var max_lane: int = layout["max_lane"]
-	var lane_span: float = layout["lane_span"]
 	var content_w: float = layout["content_w"]
-	var x: float
-	if max_lane <= 0:
-		x = (content_w - btn_w) * 0.5
-	else:
-		x = margin.x + float(node.row) * (lane_span / float(max_lane))
+	var x := (content_w - btn_w) * 0.5
 	var y := margin.y + float(node.col) * depth_step
 	return Vector2(x, y)
 
 
 func _node_button_text(node: RunGraph.NodeData) -> String:
-	var head := node.type_label()
-	if node.is_battle() and node.difficulty > 0:
-		head = "%s·难%d" % [node.type_label(), node.difficulty]
+	var stage := node.stage_number()
+	var head: String
+	if node.type == RunGraph.NodeType.START:
+		head = "起点"
+	elif node.type == RunGraph.NodeType.FINAL:
+		head = "终局·难%d" % node.difficulty if node.difficulty > 0 else "终局"
+	else:
+		head = "关%d·%s" % [stage, node.type_label()]
+		if node.difficulty > 0:
+			head = "%s·难%d" % [head, node.difficulty]
 	var reward := node.reward_summary()
 	if reward.is_empty():
 		return "%s\n%s" % [head, node.title]
@@ -125,13 +117,14 @@ func _rebuild_graph() -> void:
 		btn.position = _node_pos(node, layout)
 		btn.text = _node_button_text(node)
 		btn.clip_text = true
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.add_theme_font_size_override("font_size", 11)
 		UiTheme.apply_to_node(btn)
 		UiTheme.style_button(btn, UiTheme.Role.TERTIARY, btn_h)
 		btn.pressed.connect(_on_node_pressed.bind(node.id))
 		_graph_box.add_child(btn)
 		_node_buttons[node.id] = btn
 	edge_layer.queue_redraw()
+	call_deferred("_scroll_to_current")
 
 
 func _draw_edges(canvas: Control) -> void:
@@ -150,20 +143,42 @@ func _draw_edges(canvas: Control) -> void:
 			canvas.draw_line(from_pos, to_pos, Color(0.96, 0.78, 0.16, 0.9), 3.0)
 
 
+func _scroll_to_current() -> void:
+	var run := RunSession.active
+	if run == null:
+		return
+	var focus_id := run.standing_at
+	var reach := run.reachable_ids()
+	if not reach.is_empty():
+		focus_id = reach[0]
+	var btn: Button = _node_buttons.get(focus_id) as Button
+	if btn == null:
+		return
+	var target_y := maxf(btn.position.y - 40.0, 0.0)
+	_graph_scroll.scroll_vertical = int(target_y)
+
+
 func _refresh() -> void:
 	var run := RunSession.active
 	if run == null:
 		return
 	_title_label.text = "%s远征" % RunState.CIVILIZATION_NAME
-	_resource_label.text = "食 %d · 金 %d · 木 %d · %s · 种子 %d" % [
-		run.food, run.gold, run.wood, run.age_label(), run.seed_value
+	var stage_done := 0
+	var stage_total := 0
+	if run.graph != null:
+		stage_total = run.graph.battle_stage_count()
+		for node in run.graph.nodes:
+			if node.is_battle() and run.is_completed(node.id):
+				stage_done += 1
+	_resource_label.text = "食 %d · 金 %d · 木 %d · %s · 关 %d/%d · 种子 %d" % [
+		run.food, run.gold, run.wood, run.age_label(), stage_done, stage_total, run.seed_value
 	]
 	if run.outcome == RunState.Outcome.WON:
 		_status_label.text = run.status_text if not run.status_text.is_empty() else "远征胜利"
 	elif run.outcome == RunState.Outcome.LOST:
 		_status_label.text = run.status_text if not run.status_text.is_empty() else "远征失败"
 	else:
-		_status_label.text = "选择相邻战斗节点；按钮显示通关收益"
+		_status_label.text = "线性推进下一关；进关即战，难度随关卡抬升"
 	for id in _node_buttons.keys():
 		var btn: Button = _node_buttons[id]
 		var node := run.graph.get_node(int(id))
@@ -177,7 +192,7 @@ func _refresh() -> void:
 		else:
 			btn.modulate = Color(0.72, 0.74, 0.78, 1)
 		if node != null and node.id == run.graph.final_id:
-			btn.add_theme_font_size_override("font_size", 11)
+			btn.add_theme_font_size_override("font_size", 12)
 	_btn_restart.visible = run.outcome != RunState.Outcome.ONGOING
 
 

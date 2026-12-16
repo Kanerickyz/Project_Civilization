@@ -1,5 +1,5 @@
 extends Node
-## 远征会话：在节点图与战斗场景之间传递 run 状态。
+## 远征会话：在线性关卡列表与战斗场景之间传递 run 状态。
 
 
 const RUN_MAP_SCENE := "res://scenes/main/run_map.tscn"
