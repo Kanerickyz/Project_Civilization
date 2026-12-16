@@ -168,6 +168,20 @@ func remove_dead_from_occupancy() -> void:
 			stale.append(cell)
 	for cell in stale:
 		occupancy.erase(cell)
+	## 阵亡单位/建筑须立刻释放人口占用，否则产兵会被幽灵人口卡住。
+	sync_population_from_living()
+
+
+## 按存活己方实体 + 村民重算人口占用（城镇中心不计；房屋只加上限）。
+func sync_population_from_living() -> void:
+	var pop := 0
+	for entity in living_of_faction(Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if entity.def.kind == EntityDef.Kind.TOWN_HALL:
+			continue
+		pop += entity.def.population_cost
+	population = pop + villager_total()
 
 
 func move_entity(entity: BoardEntity, to_cell: Vector2i) -> bool:
@@ -390,15 +404,8 @@ func prepare_new_turn_buildings() -> Array[BoardEntity]:
 	for entity in kept:
 		if claims_cell(entity.def) and in_bounds(entity.cell):
 			occupancy[entity.cell] = entity.id
-	population = 0
-	for entity in kept:
-		if entity.faction != Faction.PLAYER:
-			continue
-		if entity.def.kind == EntityDef.Kind.TOWN_HALL:
-			continue
-		population += entity.def.population_cost
 	## 村民占人口；军事花名册人口在重建 spawn 时再计入。
-	population += villager_total()
+	sync_population_from_living()
 	return military
 
 
