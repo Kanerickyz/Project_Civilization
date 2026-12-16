@@ -95,8 +95,12 @@ static func _test_aoe4_military_stat_ratios() -> bool:
 				% [key, expect[key][0], expect[key][1], got[key][0], got[key][1]]
 			)
 			return false
-	if archer.attack_range < 3.0 or xbow.attack_range < 3.0:
-		push_error("MatchGoalTest: ranged units should keep long board range")
+	## 远程单位射程已统一砍半（原≈3.5 → ≈1.75），仍须明显长于近战阈值。
+	if archer.attack_range < 1.6 or xbow.attack_range < 1.6:
+		push_error("MatchGoalTest: ranged units should keep halved board range above melee")
+		return false
+	if archer.attack_range > 2.0 or xbow.attack_range > 2.0:
+		push_error("MatchGoalTest: ranged unit range should stay at halved ~1.75")
 		return false
 	if horse.move_speed <= spear.move_speed:
 		push_error("MatchGoalTest: horseman should outpace spearman")
@@ -117,6 +121,13 @@ static func _test_enemy_splash_units() -> bool:
 	if mangonel.splash_ratio <= 0.0 or nest.splash_ratio <= 0.0:
 		push_error("MatchGoalTest: splash units need splash_ratio > 0")
 		return false
+	## 敌军溅射远程与玩家弓弩统一砍半后仍须 > 近战阈值。
+	if mangonel.attack_range < 1.6 or nest.attack_range < 1.6:
+		push_error("MatchGoalTest: splash siege range should stay above melee after halve")
+		return false
+	if mangonel.attack_range > 2.0 or nest.attack_range > 2.0:
+		push_error("MatchGoalTest: splash siege range should stay at halved ~1.7–1.8")
+		return false
 	var mid_kinds := _kind_list_set(AutoCombat.build_enemy_kind_list(5, 20))
 	if not mid_kinds.has(int(EntityDef.Kind.MANGONEL)):
 		push_error("MatchGoalTest: diff5 roster should include mangonel, got %s" % str(mid_kinds.keys()))
@@ -129,13 +140,14 @@ static func _test_enemy_splash_units() -> bool:
 		push_error("MatchGoalTest: late roster should include splash siege, got %s" % str(late_kinds.keys()))
 		return false
 	## 溅射：主目标满伤，邻格友军吃 splash_ratio×attack。
+	## 射程砍半后主目标须落在 ≈1.7 内（原距 2.0 已够不着）。
 	var state := MatchState.new()
 	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	var siege := state.spawn_at_pos(ContentCatalog.mangonel(), MatchState.Faction.ENEMY, Vector2(2.0, 6.0))
 	## primary 必须是最近目标，邻兵在溅射半径内、远兵在外。
-	var primary := state.spawn_at_pos(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.0, 4.0))
+	var primary := state.spawn_at_pos(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.0, 4.5))
 	var splash_victim := state.spawn_at_pos(
-		ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.9, 4.0)
+		ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(2.9, 4.5)
 	)
 	var far := state.spawn_at_pos(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2(0.2, 1.0))
 	siege.attack_cooldown = 0.0
