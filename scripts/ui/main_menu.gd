@@ -1,7 +1,5 @@
 extends Control
 
-const RUN_MAP_SCENE_PATH := "res://scenes/main/run_map.tscn"
-
 @onready var _start_button: Button = %StartButton
 @onready var _exit_button: Button = %ExitButton
 @onready var _version_label: Label = %VersionLabel
@@ -36,8 +34,12 @@ func _refresh_version_label() -> void:
 
 
 func _on_start_pressed() -> void:
+	## 无选关：开局直进第 1 关。
 	RunSession.begin_run()
-	get_tree().change_scene_to_file(RUN_MAP_SCENE_PATH)
+	if not RunSession.enter_first_battle():
+		push_error("MainMenu: no first battle after begin_run")
+		return
+	get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
 
 
 func _on_exit_pressed() -> void:
