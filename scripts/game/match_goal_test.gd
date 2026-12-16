@@ -18,6 +18,7 @@ static func run_all() -> bool:
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_and_damage() and ok
 	ok = _test_enemy_gradual_spawn() and ok
+	ok = _test_late_spawn_pressure() and ok
 	ok = _test_aoe4_military_stat_ratios() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
 	ok = _test_auto_economy_harvest_and_military_gate() and ok
@@ -153,7 +154,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 			% [AutoCombat.wave_army_count(0), wave_early]
 		)
 		return false
-	## 后期：人数受控，编制变复杂（不应再靠人数翻倍加压）。
+	## 难 2+：编制抬升 + 混编更复杂；第 1 节点（难 0）仍保持基线。
 	var hard := MatchState.new()
 	hard.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
 	hard.difficulty = 8
@@ -171,22 +172,28 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	if hard_count > AutoCombat.WAVE_ARMY_CAP:
 		push_error("MatchGoalTest: hard wave exceeds cap")
 		return false
-	## 早期低质略多或持平；中期混编人数应 ≤ 早期矛潮。
 	var mid_n := AutoCombat.wave_army_count(4)
-	if mid_n > wave_early:
+	var late2 := AutoCombat.wave_army_count(2)
+	if late2 <= wave_early:
 		push_error(
-			"MatchGoalTest: mid count should not exceed early spear tide (%d > %d)"
+			"MatchGoalTest: difficulty 2 wave should exceed early spear tide (%d <= %d)"
+			% [late2, wave_early]
+		)
+		return false
+	if mid_n <= wave_early:
+		push_error(
+			"MatchGoalTest: mid count should exceed early spear tide (%d <= %d)"
 			% [mid_n, wave_early]
 		)
 		return false
-	if hard_count > wave_early + 2:
+	if hard_count < mid_n:
 		push_error(
-			"MatchGoalTest: late count should stay controlled vs early (%d vs %d)"
-			% [hard_count, wave_early]
+			"MatchGoalTest: late count should be at least mid (%d < %d)"
+			% [hard_count, mid_n]
 		)
 		return false
 	var kinds_early := _enemy_kind_set(wave_state)
-	var kinds_mid := _kind_list_set(AutoCombat.build_enemy_kind_list(4, 11))
+	var kinds_mid := _kind_list_set(AutoCombat.build_enemy_kind_list(4, mid_n))
 	var kinds_hard := _enemy_kind_set(hard)
 	if not kinds_early.has(int(EntityDef.Kind.SPEARMAN)) or kinds_early.size() != 1:
 		push_error("MatchGoalTest: early roster should be spear-only, got %s" % str(kinds_early.keys()))
@@ -263,6 +270,53 @@ static func _test_enemy_gradual_spawn() -> bool:
 		)
 		return false
 	print("MatchGoalTest: enemy_gradual_spawn OK (total=%d)" % total)
+	return true
+
+
+## 难 2+：间隔更短、单次刷出 2；难 0 仍单次 1、基线间隔。
+static func _test_late_spawn_pressure() -> bool:
+	if not AutoCombat.is_late_spawn_pressure(2):
+		push_error("MatchGoalTest: difficulty 2 should be late pressure")
+		return false
+	if AutoCombat.is_late_spawn_pressure(1):
+		push_error("MatchGoalTest: difficulty 1 must stay early-defendable")
+		return false
+	var early_iv := AutoCombat.enemy_spawn_interval(0)
+	var late_iv := AutoCombat.enemy_spawn_interval(2)
+	if not is_equal_approx(early_iv, AutoCombat.ENEMY_SPAWN_INTERVAL):
+		push_error("MatchGoalTest: early interval drift")
+		return false
+	if not is_equal_approx(late_iv, AutoCombat.ENEMY_SPAWN_INTERVAL_LATE):
+		push_error("MatchGoalTest: late interval drift")
+		return false
+	if late_iv >= early_iv:
+		push_error("MatchGoalTest: late interval should be shorter (%.3f >= %.3f)" % [late_iv, early_iv])
+		return false
+	if AutoCombat.enemy_spawn_batch(0) != 1 or AutoCombat.enemy_spawn_batch(2) != 2:
+		push_error("MatchGoalTest: batch expect early=1 late=2")
+		return false
+	var state := MatchState.new()
+	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	state.difficulty = 2
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.prepare_enemy_spawn_queue(state)
+	var total := state.enemy_spawn_total
+	if total != AutoCombat.wave_army_count(2):
+		push_error("MatchGoalTest: late queue want %d got %d" % [AutoCombat.wave_army_count(2), total])
+		return false
+	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_GRACE - 0.1)
+	if state.count_living_raiders() != 0:
+		push_error("MatchGoalTest: late grace leaked spawns")
+		return false
+	AutoCombat.tick_enemy_spawns(state, 0.1 + late_iv)
+	var first_batch := state.count_living_raiders()
+	if first_batch != 2:
+		push_error("MatchGoalTest: late first tick want batch 2 got %d" % first_batch)
+		return false
+	print(
+		"MatchGoalTest: late_spawn_pressure OK (iv=%.3f→%.3f batch=2 total=%d)"
+		% [early_iv, late_iv, total]
+	)
 	return true
 
 
