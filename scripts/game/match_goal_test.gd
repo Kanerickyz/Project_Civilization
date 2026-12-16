@@ -27,6 +27,7 @@ static func run_all() -> bool:
 	ok = _test_military_produce_cooldown() and ok
 	ok = _test_archery_range_crossbow_upgrade() and ok
 	ok = _test_villagers_persist_and_grow_across_nodes() and ok
+	ok = _test_death_releases_population() and ok
 	return ok
 
 
@@ -1283,4 +1284,70 @@ static func _test_villagers_persist_and_grow_across_nodes() -> bool:
 		)
 		return false
 	print("MatchGoalTest: villagers_persist_and_grow_across_nodes OK")
+	return true
+
+
+## 单位/建筑阵亡后须立刻释放人口占用，战斗帧清理占格时同步重算。
+static func _test_death_releases_population() -> bool:
+	var state := MatchState.new()
+	state.idle_villagers = 1
+	state.population = 1
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	## 军事建筑人口多为 0；用磨坊验证建筑死亡也释放占用。
+	var mill := state.spawn(ContentCatalog.mill(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	var spear := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	var ram := state.spawn(ContentCatalog.battering_ram(), MatchState.Faction.PLAYER, Vector2i(2, 1))
+	if mill == null or spear == null or ram == null:
+		push_error("MatchGoalTest: death-pop setup spawn failed")
+		return false
+	## 城镇中心不计；磨坊 + 矛兵 + 冲车 + 村民。
+	var expect_alive := (
+		ContentCatalog.mill().population_cost
+		+ ContentCatalog.spearman().population_cost
+		+ ContentCatalog.battering_ram().population_cost
+		+ state.villager_total()
+	)
+	if state.population != expect_alive:
+		push_error(
+			"MatchGoalTest: death-pop before want %d got %d" % [expect_alive, state.population]
+		)
+		return false
+	spear.take_damage(spear.hp)
+	ram.take_damage(ram.hp)
+	if spear.alive or ram.alive:
+		push_error("MatchGoalTest: death-pop units should be dead after lethal damage")
+		return false
+	## 未清占格前人口仍是旧值（幽灵占用）；清理后必须下降。
+	if state.population != expect_alive:
+		push_error("MatchGoalTest: population should stay until remove_dead sync")
+		return false
+	state.remove_dead_from_occupancy()
+	var expect_after_units := ContentCatalog.mill().population_cost + state.villager_total()
+	if state.population != expect_after_units:
+		push_error(
+			"MatchGoalTest: death must free unit pop want %d got %d"
+			% [expect_after_units, state.population]
+		)
+		return false
+	## 建筑阵亡同样释放其人口；敌方死亡不影响己方人口。
+	var enemy := state.spawn(ContentCatalog.raider(), MatchState.Faction.ENEMY, Vector2i(2, 6))
+	if enemy == null:
+		push_error("MatchGoalTest: death-pop enemy spawn failed")
+		return false
+	var pop_before_building := state.population
+	mill.take_damage(mill.hp)
+	enemy.take_damage(enemy.hp)
+	state.remove_dead_from_occupancy()
+	if state.population != state.villager_total():
+		push_error(
+			"MatchGoalTest: dead mill should free building pop want %d got %d (was %d)"
+			% [state.villager_total(), state.population, pop_before_building]
+		)
+		return false
+	if pop_before_building - state.population != ContentCatalog.mill().population_cost:
+		push_error(
+			"MatchGoalTest: mill death should free exactly its population_cost"
+		)
+		return false
+	print("MatchGoalTest: death_releases_population OK")
 	return true
