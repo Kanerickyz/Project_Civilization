@@ -378,7 +378,7 @@ static func house() -> EntityDef:
 	var def := _building_base(EntityDef.Kind.HOUSE, "房屋", "房", 14)
 	def.wood_cost = 25
 	def.population_cost = 0
-	def.population_bonus = 2
+	def.population_bonus = 5
 	return _with_icon(def)
 
 
