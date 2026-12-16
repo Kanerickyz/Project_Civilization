@@ -5,24 +5,33 @@ extends RefCounted
 
 ## 节点敌军规模基线（有限编制，分批出场而非开局堆满）。
 ## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合。
-## 难 0–1（第 1 节点带）保持可守；难 2+ 提高编制人数、刷兵频率与单次出场数。
+## 难 0–1 可守；难 2–3 轻度加压（单次仍 1）；难 4+ 才高压（间隔≈0.56s、单次 2）。
 const OUTPOST_RAIDERS_PER_OUTPOST := 7
 const WAVE_ARMY_COUNT := 14
 const OUTPOST_RAIDERS_CAP := 12
 const WAVE_ARMY_CAP := 24
-## 难 2（含）起加压：更短间隔 + 每次多刷。
-const LATE_DIFFICULTY_THRESHOLD := 2
+## 难 2–3：中间档；难 4（含）起才用高压刷兵。
+const MID_DIFFICULTY_THRESHOLD := 2
+const LATE_DIFFICULTY_THRESHOLD := 4
 ## 进关即按间隔刷（无开局宽限）；基线间隔为玩家军事产兵 CD（1.25s）的 2/3 → 频率 +50%。
 const ENEMY_SPAWN_GRACE := 0.0
 const ENEMY_SPAWN_INTERVAL := 1.25 / 1.5
-## 难 2+：再缩短 1/3（相对基线频率再 +50%）。
+## 难 2–3：略收间隔（相对基线约 +20% 频率），仍单次 1。
+const ENEMY_SPAWN_INTERVAL_MID := ENEMY_SPAWN_INTERVAL * 5.0 / 6.0
+## 难 4+：再缩短 1/3（相对基线频率再 +50%）。
 const ENEMY_SPAWN_INTERVAL_LATE := ENEMY_SPAWN_INTERVAL * 2.0 / 3.0
 const ENEMY_SPAWN_BATCH := 1
+const ENEMY_SPAWN_BATCH_MID := 1
 const ENEMY_SPAWN_BATCH_LATE := 2
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军编制已全部放出。
 const ARMY_SPAWNED_BIT := 1
+
+
+static func is_mid_spawn_pressure(difficulty: int) -> bool:
+	var d := maxi(difficulty, 0)
+	return d >= MID_DIFFICULTY_THRESHOLD and d < LATE_DIFFICULTY_THRESHOLD
 
 
 static func is_late_spawn_pressure(difficulty: int) -> bool:
@@ -32,24 +41,30 @@ static func is_late_spawn_pressure(difficulty: int) -> bool:
 static func enemy_spawn_interval(difficulty: int) -> float:
 	if is_late_spawn_pressure(difficulty):
 		return ENEMY_SPAWN_INTERVAL_LATE
+	if is_mid_spawn_pressure(difficulty):
+		return ENEMY_SPAWN_INTERVAL_MID
 	return ENEMY_SPAWN_INTERVAL
 
 
 static func enemy_spawn_batch(difficulty: int) -> int:
 	if is_late_spawn_pressure(difficulty):
 		return ENEMY_SPAWN_BATCH_LATE
+	if is_mid_spawn_pressure(difficulty):
+		return ENEMY_SPAWN_BATCH_MID
 	return ENEMY_SPAWN_BATCH
 
 
 static func outpost_raider_count(difficulty: int) -> int:
-	## 难 0–1：每据点 7；难 2+：编制抬升（封顶 12）。
+	## 难 0–1：7；难 2–3 轻度抬升；难 4+ 再抬（封顶 12）。
 	var d := maxi(difficulty, 0)
 	var n := OUTPOST_RAIDERS_PER_OUTPOST
 	if d <= 1:
 		n = 7
 	elif d == 2:
+		n = 8
+	elif d == 3:
 		n = 9
-	elif d <= 4:
+	elif d == 4:
 		n = 10
 	elif d <= 6:
 		n = 11
@@ -59,14 +74,16 @@ static func outpost_raider_count(difficulty: int) -> int:
 
 
 static func wave_army_count(difficulty: int) -> int:
-	## 难 0–1：矛潮 14；难 2+：编制抬升（封顶 24）。
+	## 难 0–1：矛潮 14；难 2–3 轻度抬升；难 4+ 再抬（封顶 24）。
 	var d := maxi(difficulty, 0)
 	var n := WAVE_ARMY_COUNT
 	if d <= 1:
 		n = 14
 	elif d == 2:
-		n = 18
-	elif d <= 4:
+		n = 16
+	elif d == 3:
+		n = 17
+	elif d == 4:
 		n = 20
 	elif d <= 6:
 		n = 22
@@ -81,15 +98,17 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 	if d <= 1:
 		return [{"kind": EntityDef.Kind.SPEARMAN, "w": 10}]
 	if d == 2:
+		## 难 2：仍以矛为主，少量弓；不叠甲。
 		return [
-			{"kind": EntityDef.Kind.SPEARMAN, "w": 7},
-			{"kind": EntityDef.Kind.ARCHER, "w": 3},
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 8},
+			{"kind": EntityDef.Kind.ARCHER, "w": 2},
 		]
 	if d == 3:
+		## 难 3：引入甲但权重偏低，保持可过渡。
 		return [
-			{"kind": EntityDef.Kind.SPEARMAN, "w": 5},
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 6},
 			{"kind": EntityDef.Kind.ARCHER, "w": 3},
-			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 1},
 		]
 	if d == 4:
 		return [
@@ -280,7 +299,7 @@ static func prepare_enemy_spawn_queue(state: MatchState) -> void:
 
 
 ## 按间隔从队列放出敌军；返回本帧新刷数量。
-## 难 2+：更短间隔，且每个间隔放出 batch 个（仍受队列剩余限制）。
+## 按难度取间隔与 batch；难 4+ 每个间隔可放出多个（仍受队列剩余限制）。
 static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
 	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
 		return 0
