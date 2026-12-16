@@ -1,18 +1,21 @@
 class_name AutoCombat
 extends RefCounted
-## 自动战：连续世界坐标移动（类帝国时代），开战一次部署有限敌军，大军对冲。
+## 即时战：连续世界坐标移动；敌军按队列逐步刷出（适配玩家建筑逐步产兵）。
 
 
-## 开战一次刷入的敌军规模基线（有限兵力）。
+## 节点敌军规模基线（有限编制，分批出场而非开局堆满）。
 ## 编制随难度从矛兵演进到弓/弩/甲/骑/车混合；人数与编制强度匹配：
 ## 早期低质可略多，后期强兵混合控数量（不再靠人数陡升）。
 const OUTPOST_RAIDERS_PER_OUTPOST := 7
 const WAVE_ARMY_COUNT := 14
 const OUTPOST_RAIDERS_CAP := 8
 const WAVE_ARMY_CAP := 16
+## 开局宽限期后再刷；间隔贴近玩家自动产兵节拍，避免开局压垮。
+const ENEMY_SPAWN_GRACE := 5.0
+const ENEMY_SPAWN_INTERVAL := 2.0
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
-## spawned_wave_mask bit0：敌军已一次性部署完毕。
+## spawned_wave_mask bit0：敌军编制已全部放出。
 const ARMY_SPAWNED_BIT := 1
 
 
@@ -184,10 +187,11 @@ static func scaled_raider_def(base: EntityDef, difficulty: int) -> EntityDef:
 	return def
 
 
-## 推进一帧自动战；返回本帧命中事件（供表现层震动/闪白/投掷物，不改结算时机）。
+## 推进一帧即时战；返回本帧命中事件（供表现层震动/闪白/投掷物，不改结算时机）。
 static func process_battle(state: MatchState, delta: float, _raider_def: EntityDef) -> Array:
 	state.battle_time += delta
 	state.battle_tick = int(floor(state.battle_time / 0.35))
+	tick_enemy_spawns(state, delta)
 	_tick_cooldowns(state, delta)
 	var hits := _resolve_attacks(state)
 	_resolve_moves(state, delta)
@@ -195,34 +199,98 @@ static func process_battle(state: MatchState, delta: float, _raider_def: EntityD
 	return hits
 
 
-## 开战时一次性部署节点规模敌军；战斗中不再刷兵。
-## raider_def 保留签名兼容；实际按难度编制刷 AOE 兵种。
+## 进关时准备敌军编制队列（不立刻上场）；战斗中由 tick_enemy_spawns 逐步放出。
+## raider_def 保留签名兼容；实际按难度编制排队 AOE 兵种。
 static func spawn_enemy_army(state: MatchState, _raider_def: EntityDef) -> void:
-	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
-		return
-	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+	prepare_enemy_spawn_queue(state)
+
+
+## 构建待刷队列并重置计时；开局不生成活体敌军。
+static func prepare_enemy_spawn_queue(state: MatchState) -> void:
+	state.enemy_spawn_queue.clear()
+	state.enemy_spawn_accum = -ENEMY_SPAWN_GRACE
+	state.enemy_spawn_total = 0
+	state.spawned_wave_mask &= ~ARMY_SPAWNED_BIT
 	var difficulty := state.difficulty
 	if state.run_is_final:
 		difficulty = maxi(difficulty, 8)
+	var kinds: Array = []
 	if state.battle_goal == MatchState.BattleGoal.CLEAR_WAVES:
-		_spawn_map_army(state, difficulty, wave_army_count(difficulty))
+		kinds = build_enemy_kind_list(difficulty, wave_army_count(difficulty))
+	else:
+		var outpost_n := 0
+		for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
+			if outpost.def != null and outpost.def.kind == EntityDef.Kind.OUTPOST:
+				outpost_n += 1
+		if outpost_n <= 0:
+			kinds = build_enemy_kind_list(difficulty, wave_army_count(difficulty))
+		else:
+			## 按据点交替排队，避免某一据点先堆满。
+			var per := outpost_raider_count(difficulty)
+			var per_lists: Array = []
+			for _i in outpost_n:
+				per_lists.append(build_enemy_kind_list(difficulty, per))
+			var max_len := 0
+			for lst in per_lists:
+				max_len = maxi(max_len, (lst as Array).size())
+			for j in max_len:
+				for lst in per_lists:
+					var arr := lst as Array
+					if j < arr.size():
+						kinds.append(arr[j])
+	for kind in kinds:
+		state.enemy_spawn_queue.append(kind)
+	state.enemy_spawn_total = state.enemy_spawn_queue.size()
+	if state.enemy_spawn_total <= 0:
+		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+
+
+## 按宽限期 + 间隔从队列放出敌军；返回本帧新刷数量。
+static func tick_enemy_spawns(state: MatchState, delta: float) -> int:
+	if (state.spawned_wave_mask & ARMY_SPAWNED_BIT) != 0:
+		return 0
+	if state.enemy_spawn_queue.is_empty():
+		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+		return 0
+	state.enemy_spawn_accum += delta
+	var spawned := 0
+	while state.enemy_spawn_accum >= ENEMY_SPAWN_INTERVAL and not state.enemy_spawn_queue.is_empty():
+		state.enemy_spawn_accum -= ENEMY_SPAWN_INTERVAL
+		_spawn_next_queued_enemy(state)
+		spawned += 1
+	if state.enemy_spawn_queue.is_empty():
+		state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+	return spawned
+
+
+## 测试/截图：立刻放完队列（跳过宽限期与间隔）。
+static func flush_enemy_spawn_queue(state: MatchState) -> void:
+	while not state.enemy_spawn_queue.is_empty():
+		_spawn_next_queued_enemy(state)
+	state.spawned_wave_mask |= ARMY_SPAWNED_BIT
+	state.enemy_spawn_accum = 0.0
+
+
+static func _spawn_next_queued_enemy(state: MatchState) -> void:
+	if state.enemy_spawn_queue.is_empty():
 		return
-	var per_outpost := outpost_raider_count(difficulty)
-	var spawned_any := false
-	for outpost in state.living_of_faction(MatchState.Faction.ENEMY):
-		if outpost.def.kind != EntityDef.Kind.OUTPOST:
-			continue
-		spawned_any = true
-		var kinds: Array = build_enemy_kind_list(difficulty, per_outpost)
-		for j in kinds.size():
-			var col := j % 4
-			var row := int(j / 4)
-			var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
-			var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
-			var def := ContentCatalog.def_for_kind(kinds[j] as EntityDef.Kind)
-			state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
-	if not spawned_any:
-		_spawn_map_army(state, difficulty, wave_army_count(difficulty))
+	var kind := state.enemy_spawn_queue.pop_front() as EntityDef.Kind
+	var released := state.enemy_spawn_total - state.enemy_spawn_queue.size() - 1
+	var def := ContentCatalog.def_for_kind(kind)
+	var outposts: Array = []
+	for ent in state.living_of_faction(MatchState.Faction.ENEMY):
+		if ent.def != null and ent.def.kind == EntityDef.Kind.OUTPOST:
+			outposts.append(ent)
+	if state.battle_goal == MatchState.BattleGoal.OUTPOSTS and not outposts.is_empty():
+		var outpost: BoardEntity = outposts[released % outposts.size()]
+		var local_i := int(released / outposts.size())
+		var col := local_i % 4
+		var row := int(local_i / 4)
+		var offset := Vector2((float(col) - 1.5) * 0.38, -0.45 - float(row) * 0.42)
+		var spawn_pos := state.clamp_world_pos(outpost.pos + offset)
+		state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
+		return
+	_spawn_map_slot(state, def, released, state.enemy_spawn_total)
 
 
 static func evaluate_result(state: MatchState) -> String:
@@ -242,19 +310,16 @@ static func evaluate_result(state: MatchState) -> String:
 	return ""
 
 
-static func _spawn_map_army(state: MatchState, difficulty: int, count: int) -> void:
-	var kinds: Array = build_enemy_kind_list(difficulty, count)
+static func _spawn_map_slot(state: MatchState, def: EntityDef, index: int, total: int) -> void:
 	## 编制更大时加宽列数并收紧行距，避免堆出视野。
-	var cols := 6 if kinds.size() > 12 else 5
-	var row_gap := 0.38 if kinds.size() > 12 else 0.45
-	for j in kinds.size():
-		var col := j % cols
-		var row := int(j / cols)
-		var x := 0.45 + float(col) * ((float(MatchState.COLS) - 0.9) / float(maxi(cols - 1, 1)))
-		var y := float(MatchState.ROWS) - 0.50 - float(row) * row_gap
-		var spawn_pos := state.clamp_world_pos(Vector2(x, y))
-		var def := ContentCatalog.def_for_kind(kinds[j] as EntityDef.Kind)
-		state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
+	var cols := 6 if total > 12 else 5
+	var row_gap := 0.38 if total > 12 else 0.45
+	var col := index % cols
+	var row := int(index / cols)
+	var x := 0.45 + float(col) * ((float(MatchState.COLS) - 0.9) / float(maxi(cols - 1, 1)))
+	var y := float(MatchState.ROWS) - 0.50 - float(row) * row_gap
+	var spawn_pos := state.clamp_world_pos(Vector2(x, y))
+	state.spawn_at_pos(def, MatchState.Faction.ENEMY, spawn_pos)
 
 
 static func _tick_cooldowns(state: MatchState, delta: float) -> void:

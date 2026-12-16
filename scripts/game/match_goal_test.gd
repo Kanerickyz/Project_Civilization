@@ -17,6 +17,7 @@ static func run_all() -> bool:
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
 	ok = _test_enemy_army_size_and_damage() and ok
+	ok = _test_enemy_gradual_spawn() and ok
 	ok = _test_aoe4_military_stat_ratios() and ok
 	ok = _test_recruit_and_villager_assignment() and ok
 	ok = _test_auto_economy_harvest_and_military_gate() and ok
@@ -119,8 +120,19 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(1, 7))
 	state.spawn(ContentCatalog.outpost(), MatchState.Faction.ENEMY, Vector2i(3, 7))
 	AutoCombat.spawn_enemy_army(state, ContentCatalog.raider())
-	var early_outpost := state.count_living_raiders()
+	## 即时制：排队不立刻上场；flush 后校验编制规模。
+	if state.count_living_raiders() != 0:
+		push_error("MatchGoalTest: prepare must not dump army at once")
+		return false
 	var expect_outpost := AutoCombat.outpost_raider_count(0) * 2
+	if state.enemy_spawn_total != expect_outpost:
+		push_error(
+			"MatchGoalTest: expected %d queued outpost army got %d"
+			% [expect_outpost, state.enemy_spawn_total]
+		)
+		return false
+	AutoCombat.flush_enemy_spawn_queue(state)
+	var early_outpost := state.count_living_raiders()
 	if early_outpost != expect_outpost:
 		push_error("MatchGoalTest: expected %d early outpost army got %d" % [expect_outpost, early_outpost])
 		return false
@@ -132,6 +144,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	wave_state.difficulty = 0
 	wave_state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	AutoCombat.spawn_enemy_army(wave_state, ContentCatalog.raider())
+	AutoCombat.flush_enemy_spawn_queue(wave_state)
 	var wave_early := wave_state.count_living_raiders()
 	if wave_early != AutoCombat.wave_army_count(0):
 		push_error(
@@ -145,6 +158,7 @@ static func _test_enemy_army_size_and_damage() -> bool:
 	hard.difficulty = 8
 	hard.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	AutoCombat.spawn_enemy_army(hard, ContentCatalog.raider())
+	AutoCombat.flush_enemy_spawn_queue(hard)
 	var hard_count := hard.count_living_raiders()
 	var expect_hard := AutoCombat.wave_army_count(8)
 	if hard_count != expect_hard:
@@ -202,6 +216,52 @@ static func _test_enemy_army_size_and_damage() -> bool:
 		"MatchGoalTest: enemy_army_size_and_damage OK (outpost=%d wave=%d hard=%d kinds_hard=%d)"
 		% [early_outpost, wave_early, hard_count, kinds_hard.size()]
 	)
+	return true
+
+
+## 宽限期后按间隔逐步刷兵；开局场上敌军为 0。
+static func _test_enemy_gradual_spawn() -> bool:
+	var state := MatchState.new()
+	state.battle_goal = MatchState.BattleGoal.CLEAR_WAVES
+	state.difficulty = 0
+	state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
+	AutoCombat.prepare_enemy_spawn_queue(state)
+	var total := state.enemy_spawn_total
+	if total != AutoCombat.wave_army_count(0):
+		push_error("MatchGoalTest: gradual queue want %d got %d" % [AutoCombat.wave_army_count(0), total])
+		return false
+	if state.count_living_raiders() != 0:
+		push_error("MatchGoalTest: gradual spawn must start empty")
+		return false
+	## 宽限期内不刷。
+	AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_GRACE - 0.1)
+	if state.count_living_raiders() != 0:
+		push_error("MatchGoalTest: grace period leaked spawns")
+		return false
+	## 越过宽限 + 一拍间隔 → 1 兵。
+	AutoCombat.tick_enemy_spawns(state, 0.1 + AutoCombat.ENEMY_SPAWN_INTERVAL)
+	if state.count_living_raiders() != 1:
+		push_error(
+			"MatchGoalTest: after first interval want 1 enemy got %d" % state.count_living_raiders()
+		)
+		return false
+	if state.enemy_army_spawned():
+		push_error("MatchGoalTest: army must not mark complete mid-queue")
+		return false
+	## 再刷完。
+	var guard := 0
+	while not state.enemy_army_spawned() and guard < 64:
+		AutoCombat.tick_enemy_spawns(state, AutoCombat.ENEMY_SPAWN_INTERVAL)
+		guard += 1
+	if not state.enemy_army_spawned():
+		push_error("MatchGoalTest: failed to drain spawn queue")
+		return false
+	if state.count_living_raiders() != total:
+		push_error(
+			"MatchGoalTest: drained army want %d got %d" % [total, state.count_living_raiders()]
+		)
+		return false
+	print("MatchGoalTest: enemy_gradual_spawn OK (total=%d)" % total)
 	return true
 
 
