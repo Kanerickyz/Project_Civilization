@@ -10,9 +10,9 @@ const OUTPOST_RAIDERS_PER_OUTPOST := 7
 const WAVE_ARMY_COUNT := 14
 const OUTPOST_RAIDERS_CAP := 8
 const WAVE_ARMY_CAP := 16
-## 开局宽限期后再刷；间隔贴近玩家自动产兵节拍，避免开局压垮。
+## 开局宽限期后再刷；间隔对齐玩家军事产兵 CD（MatchController.MILITARY_UNIT_PRODUCE_COOLDOWN）。
 const ENEMY_SPAWN_GRACE := 5.0
-const ENEMY_SPAWN_INTERVAL := 2.0
+const ENEMY_SPAWN_INTERVAL := 1.25
 const ATTACK_INTERVAL := 0.48
 const SEPARATION := 0.30
 ## spawned_wave_mask bit0：敌军编制已全部放出。
