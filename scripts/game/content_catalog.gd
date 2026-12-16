@@ -538,7 +538,8 @@ static func landmark_cavalry_school() -> EntityDef:
 
 
 ## 军事单位战斗数值对齐 AOE4（aoe4world/data）比例。
-## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/1.85；射程按棋盘压缩（近战≈0.9，远程≈1.75，原≈3.5 已砍半）。
+## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/0.925；射程按棋盘压缩（近战≈0.9，远程≈1.75，原≈3.5 已砍半）。
+## 全体可移动单位移速相对原盘面值再统一砍半（玩家与敌军共用 ContentCatalog）。
 ## 冲车攻城伤官方 200 对 5×8 盘过猛，HP 按比例、攻击压缩，仍靠对建筑双倍。
 static func spearman() -> EntityDef:
 	var def := EntityDef.new()
@@ -549,7 +550,7 @@ static func spearman() -> EntityDef:
 	def.max_hp = 12
 	def.attack = 3
 	def.attack_range = 0.9
-	def.move_speed = 1.85
+	def.move_speed = 0.925
 	def.food_cost = 3
 	def.population_cost = 1
 	return _with_icon(def)
@@ -564,7 +565,7 @@ static func archer() -> EntityDef:
 	def.max_hp = 11
 	def.attack = 2
 	def.attack_range = 1.75
-	def.move_speed = 1.85
+	def.move_speed = 0.925
 	def.food_cost = 4
 	def.population_cost = 1
 	return _with_icon(def)
@@ -579,7 +580,7 @@ static func crossbowman() -> EntityDef:
 	def.max_hp = 12
 	def.attack = 5
 	def.attack_range = 1.75
-	def.move_speed = 1.67
+	def.move_speed = 0.835
 	## 高级远程：食 + 金（个位）。
 	def.food_cost = 5
 	def.gold_cost = 4
@@ -596,7 +597,7 @@ static func man_at_arms() -> EntityDef:
 	def.max_hp = 18
 	def.attack = 4
 	def.attack_range = 0.9
-	def.move_speed = 1.67
+	def.move_speed = 0.835
 	## 高级兵：食 + 金（个位）。
 	def.food_cost = 5
 	def.gold_cost = 3
@@ -613,7 +614,7 @@ static func horseman() -> EntityDef:
 	def.max_hp = 19
 	def.attack = 4
 	def.attack_range = 1.05
-	def.move_speed = 2.78
+	def.move_speed = 1.39
 	## 高级兵：食 + 金（个位）。
 	def.food_cost = 6
 	def.gold_cost = 4
@@ -630,7 +631,7 @@ static func battering_ram() -> EntityDef:
 	def.max_hp = 62
 	def.attack = 8
 	def.attack_range = 1.2
-	def.move_speed = 1.11
+	def.move_speed = 0.555
 	## 高级兵：食 + 金（个位）。
 	def.food_cost = 7
 	def.gold_cost = 5
@@ -647,7 +648,7 @@ static func raider() -> EntityDef:
 	def.max_hp = 18
 	def.attack = 6
 	def.attack_range = 0.9
-	def.move_speed = 2.41
+	def.move_speed = 1.205
 	def.population_cost = 0
 	return _with_icon(def)
 
@@ -664,7 +665,7 @@ static func mangonel() -> EntityDef:
 	def.attack_range = 1.7
 	def.splash_radius = 1.15
 	def.splash_ratio = 0.7
-	def.move_speed = 0.95
+	def.move_speed = 0.475
 	def.population_cost = 0
 	return _with_icon(def)
 
@@ -681,7 +682,7 @@ static func nest_of_bees() -> EntityDef:
 	def.attack_range = 1.8
 	def.splash_radius = 1.35
 	def.splash_ratio = 0.55
-	def.move_speed = 1.05
+	def.move_speed = 0.525
 	def.population_cost = 0
 	return _with_icon(def)
 

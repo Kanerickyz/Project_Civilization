@@ -108,6 +108,13 @@ static func _test_aoe4_military_stat_ratios() -> bool:
 	if ram.move_speed >= spear.move_speed:
 		push_error("MatchGoalTest: battering ram should be slower than spearman")
 		return false
+	## 全体可移动单位移速已统一砍半（矛兵原 1.85 → 0.925）。
+	if spear.move_speed < 0.9 or spear.move_speed > 0.95:
+		push_error("MatchGoalTest: spearman move_speed should be halved ~0.925")
+		return false
+	if horse.move_speed < 1.35 or horse.move_speed > 1.45:
+		push_error("MatchGoalTest: horseman move_speed should be halved ~1.39")
+		return false
 	print("MatchGoalTest: aoe4_military_stat_ratios OK")
 	return true
 
