@@ -102,7 +102,11 @@ func _run() -> void:
 	var food_before: int = controller.state.food
 	var gold_before: int = controller.state.gold
 	## 连招 4 弓（超过旧席位 3）证明可持续；基础只耗食。
+	## 截图脚本跳过产兵冷却，专注验证可持续招兵与花费。
 	for i in 4:
+		var range_b = controller.state.entity_at(Vector2i(0, 1))
+		if range_b != null:
+			range_b.produce_cooldown = 0.0
 		if not controller.try_recruit_unit(EntityDef.Kind.ARCHER):
 			push_error("pc139 capture: recruit archer %d failed" % (i + 1))
 			quit(1)
@@ -122,6 +126,9 @@ func _run() -> void:
 		return
 	food_before = controller.state.food
 	gold_before = controller.state.gold
+	var range_cd = controller.state.entity_at(Vector2i(0, 1))
+	if range_cd != null:
+		range_cd.produce_cooldown = 0.0
 	if not controller.try_recruit_unit(EntityDef.Kind.CROSSBOWMAN):
 		push_error("pc139 capture: recruit crossbow failed")
 		quit(1)

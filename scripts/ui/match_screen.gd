@@ -284,22 +284,27 @@ func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
 	var name := building.def.display_name
 	if ContentCatalog.is_military_producer(building.def.kind):
 		var auto_note := "自动出兵中" if _match.player_has_economy_and_military() else "需再建经济建筑才自动出兵"
+		var cd_note := ""
+		if building.produce_cooldown > 0.0:
+			cd_note = " · 产兵冷却 %.1fs" % building.produce_cooldown
 		var slots := ContentCatalog.max_roster_slots(building.def.kind)
 		if slots > 0:
-			return "%s · %s 花名册 %d/%d：%s · %s · 可手动加招/升级" % [
+			return "%s · %s 花名册 %d/%d：%s · %s%s · 可手动加招/升级" % [
 				_match.goal_hint(),
 				name,
 				building.roster.size(),
 				slots,
 				ContentCatalog.roster_summary(building.roster),
 				auto_note,
+				cd_note,
 			]
-		return "%s · %s 花名册 %d：%s · %s（食/高级食+金）" % [
+		return "%s · %s 花名册 %d：%s · %s%s（食/高级食+金）" % [
 			_match.goal_hint(),
 			name,
 			building.roster.size(),
 			ContentCatalog.roster_summary(building.roster),
 			auto_note,
+			cd_note,
 		]
 	if ContentCatalog.is_resource_workplace(building.def.kind):
 		var mult := maxi(building.assigned_villagers, 1)
@@ -321,11 +326,13 @@ func _rebuild_manage_row(st: MatchState) -> void:
 	var manageable := building != null and st.is_buildable_phase()
 	var signature := "none"
 	if manageable:
-		signature = "%d:%d:%d:%d:%s" % [
+		## 产兵冷却取整进签名，冷却结束时重建按钮可再点。
+		signature = "%d:%d:%d:%d:%d:%s" % [
 			building.id,
 			st.age,
 			st.idle_villagers,
 			building.assigned_villagers,
+			ceili(building.produce_cooldown * 10.0),
 			ContentCatalog.roster_summary(building.roster),
 		]
 		for raw in building.unlocked_kinds:
@@ -396,6 +403,8 @@ func _rebuild_manage_row(st: MatchState) -> void:
 
 
 func _can_recruit(st: MatchState, building: BoardEntity, unit_def: EntityDef) -> bool:
+	if building.produce_cooldown > 0.0:
+		return false
 	var slots := ContentCatalog.max_roster_slots(building.def.kind)
 	if slots > 0 and building.roster.size() >= slots:
 		return false

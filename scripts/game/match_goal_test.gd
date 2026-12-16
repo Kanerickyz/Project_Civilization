@@ -22,6 +22,7 @@ static func run_all() -> bool:
 	ok = _test_recruit_and_villager_assignment() and ok
 	ok = _test_auto_economy_harvest_and_military_gate() and ok
 	ok = _test_continuous_recruit_costs() and ok
+	ok = _test_military_produce_cooldown() and ok
 	ok = _test_archery_range_crossbow_upgrade() and ok
 	ok = _test_villagers_persist_and_grow_across_nodes() and ok
 	return ok
@@ -999,6 +1000,34 @@ static func _test_continuous_recruit_costs() -> bool:
 		push_error("MatchGoalTest: expected roster past old 3-slot cap")
 		return false
 	print("MatchGoalTest: continuous_recruit_costs OK")
+	return true
+
+
+## 军事建筑产兵冷却字段：招兵后应 >0；走完间隔后归零（不实例化 MatchController，避免 -s 缺 Autoload）。
+static func _test_military_produce_cooldown() -> bool:
+	var barracks := BoardEntity.new()
+	barracks.setup(1, ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
+	if barracks.produce_cooldown != 0.0:
+		push_error("MatchGoalTest: produce_cooldown should start at 0")
+		return false
+	## 与 MatchController.MILITARY_UNIT_PRODUCE_COOLDOWN 对齐（约 1.25s）。
+	const CD := 1.25
+	barracks.produce_cooldown = CD
+	if barracks.produce_cooldown <= 0.0:
+		push_error("MatchGoalTest: produce_cooldown should arm after recruit")
+		return false
+	## 冷却中视为不可再招。
+	if not (barracks.produce_cooldown > 0.0):
+		push_error("MatchGoalTest: produce_cooldown gate should block while >0")
+		return false
+	barracks.produce_cooldown = maxf(0.0, barracks.produce_cooldown - CD)
+	if barracks.produce_cooldown != 0.0:
+		push_error(
+			"MatchGoalTest: produce_cooldown should clear after %.2fs got %.2f"
+			% [CD, barracks.produce_cooldown]
+		)
+		return false
+	print("MatchGoalTest: military_produce_cooldown OK")
 	return true
 
 

@@ -10,6 +10,8 @@ signal match_finished(result_text: String)
 
 ## 即时战中：经济建筑按间隔自动收获；有经济+军事时按间隔自动出兵。
 const AUTO_PRODUCE_INTERVAL := 1.25
+## 军事建筑每产出 1 名单位后的冷却（自动/手动共用）；避免瞬间刷满。
+const MILITARY_UNIT_PRODUCE_COOLDOWN := 1.25
 
 var state: MatchState = MatchState.new()
 var selected_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
@@ -211,6 +213,7 @@ func try_recruit_unit(unit_kind: EntityDef.Kind) -> bool:
 
 ## 即时战/经营：经济建筑按间隔自动收获；有经济+军事时再自动出兵（资源够则持续）。
 func _tick_auto_production(delta: float) -> void:
+	_tick_military_produce_cooldowns(delta)
 	_auto_produce_accum += delta
 	if _auto_produce_accum < AUTO_PRODUCE_INTERVAL:
 		return
@@ -229,6 +232,20 @@ func _tick_auto_production(delta: float) -> void:
 				any = true
 	if any:
 		state_changed.emit()
+
+
+## 军事建筑产兵冷却倒计时（自动/手动共用）。
+func _tick_military_produce_cooldowns(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	for entity in state.living_of_faction(MatchState.Faction.PLAYER):
+		if entity == null or entity.def == null:
+			continue
+		if not ContentCatalog.is_military_producer(entity.def.kind):
+			continue
+		if entity.produce_cooldown <= 0.0:
+			continue
+		entity.produce_cooldown = maxf(0.0, entity.produce_cooldown - delta)
 
 
 func player_has_economy_and_military() -> bool:
@@ -261,6 +278,9 @@ func _recruit_unit_at(building: BoardEntity, unit_kind: EntityDef.Kind) -> bool:
 		return false
 	if not ContentCatalog.is_military_producer(building.def.kind):
 		return false
+	## 单位与单位之间冷却：CD 未结束不可再招（含手动连点）。
+	if building.produce_cooldown > 0.0:
+		return false
 	var trainable := ContentCatalog.trainable_kinds_for_building(building, state.age)
 	if not trainable.has(unit_kind):
 		return false
@@ -279,6 +299,7 @@ func _recruit_unit_at(building: BoardEntity, unit_kind: EntityDef.Kind) -> bool:
 	state.gold -= unit_def.gold_cost
 	state.wood -= unit_def.wood_cost
 	building.roster.append(int(unit_kind))
+	building.produce_cooldown = MILITARY_UNIT_PRODUCE_COOLDOWN
 	_spawn_roster_unit(building.cell, unit_kind, building.roster.size() - 1)
 	return true
 
