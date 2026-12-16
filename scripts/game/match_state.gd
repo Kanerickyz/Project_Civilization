@@ -35,7 +35,7 @@ var idle_villagers: int = 1
 var age: int = Age.DARK
 var battle_goal: BattleGoal = BattleGoal.OUTPOSTS
 var outpost_count: int = 2
-## 节点难度档（0–1 可守；2–3 轻度加压；≥4 提高刷兵频率与单次出场数）。
+## 节点难度档（0 更轻；1 可守；2–3 轻度加压；≥4 提高刷兵频率与单次出场数）。
 var difficulty: int = 0
 var battle_time: float = 0.0
 var battle_tick: int = 0 ## 兼容旧 HUD：约等于 floor(battle_time / 0.35)
