@@ -28,7 +28,7 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 
 ## 表现与逻辑
 
-- 对局用全屏 `Control`；棋盘为俯视色块绘制，HUD 在同树上下方。
+- 对局用全屏 `Control`；棋盘为俯视色块绘制；HUD/按钮在 `CanvasLayer`（layer=10）覆盖于游戏世界之上。
 - 逻辑坐标与绘制分离：状态在 `MatchState`，绘制在 `FlatBoardView`。
 - 远征进度在 `RunSession`，战斗场景进出时同步金木与时代。
 
