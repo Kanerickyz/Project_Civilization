@@ -14,7 +14,7 @@ var alive: bool = true
 var attack_cooldown: float = 0.0
 ## 军事建筑产兵冷却（秒）；>0 时不可再招，自动/手动共用。
 var produce_cooldown: float = 0.0
-## 军事建筑花名册（EntityDef.Kind 整型）；新回合/新节点按此重建小队。
+## 军事建筑花名册（EntityDef.Kind 整型）；同节点续战可按此重建；跨节点开局清空。
 var roster: Array = []
 ## 该建筑已解锁可训兵种（EntityDef.Kind 整型）。
 var unlocked_kinds: Array = []
