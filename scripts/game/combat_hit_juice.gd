@@ -42,10 +42,12 @@ func ingest_hits(hits: Array) -> void:
 		var from: Vector2 = hit.get("from", Vector2.ZERO)
 		var to: Vector2 = hit.get("to", Vector2.ZERO)
 		var ranged := bool(hit.get("ranged", false))
+		var splash := bool(hit.get("splash", false))
 		if target_id >= 0:
 			flashes[target_id] = FLASH_DURATION
 		_bump_shake(damage)
-		if ranged:
+		## 溅射只闪白震屏，不复制投掷物。
+		if ranged and not splash:
 			var dist := from.distance_to(to)
 			var duration := clampf(dist / PROJECTILE_SPEED, 0.08, 0.32)
 			projectiles.append({

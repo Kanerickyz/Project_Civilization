@@ -25,6 +25,8 @@
 | `man_at_arms.png` | 甲胄兵 | https://data.aoe4world.com/images/units/man-at-arms-1.png |
 | `horseman.png` | 骑手 | https://data.aoe4world.com/images/units/horseman-1.png |
 | `battering_ram.png` | 冲车 | https://data.aoe4world.com/images/units/battering-ram-1.png |
+| `mangonel.png` | 投石机（敌军溅射） | https://data.aoe4world.com/images/units/mangonel-3.png |
+| `nest_of_bees.png` | 一窝蜂（敌军溅射） | https://data.aoe4world.com/images/units/nest-of-bees-4.png |
 | `raider.png` | 掠夺者 | https://data.aoe4world.com/images/units/desert-raider-2.png |
 | `villager.png` | 村民 | https://data.aoe4world.com/images/units/villager-1.png |
 | `food.png` | 食物资源 HUD | https://data.aoe4world.com/images/technologies/food-gather-1.png |

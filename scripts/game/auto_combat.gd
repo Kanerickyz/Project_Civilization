@@ -97,6 +97,7 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 			{"kind": EntityDef.Kind.ARCHER, "w": 2},
 			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
 		]
 	if d == 5:
 		return [
@@ -105,33 +106,40 @@ static func enemy_roster_weights(difficulty: int) -> Array:
 			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
 			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
+			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
 		]
 	if d == 6:
-		return [
-			{"kind": EntityDef.Kind.SPEARMAN, "w": 2},
-			{"kind": EntityDef.Kind.ARCHER, "w": 2},
-			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
-			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
-			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
-			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
-		]
-	if d == 7:
 		return [
 			{"kind": EntityDef.Kind.SPEARMAN, "w": 2},
 			{"kind": EntityDef.Kind.ARCHER, "w": 1},
 			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
-			{"kind": EntityDef.Kind.HORSEMAN, "w": 3},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
 			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
+			{"kind": EntityDef.Kind.MANGONEL, "w": 1},
+			{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 1},
 		]
-	## d >= 8：终局复杂混编。
+	if d == 7:
+		return [
+			{"kind": EntityDef.Kind.SPEARMAN, "w": 1},
+			{"kind": EntityDef.Kind.ARCHER, "w": 1},
+			{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
+			{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
+			{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
+			{"kind": EntityDef.Kind.BATTERING_RAM, "w": 1},
+			{"kind": EntityDef.Kind.MANGONEL, "w": 2},
+			{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 1},
+		]
+	## d >= 8：终局复杂混编（含溅射攻城）。
 	return [
 		{"kind": EntityDef.Kind.SPEARMAN, "w": 1},
 		{"kind": EntityDef.Kind.ARCHER, "w": 1},
 		{"kind": EntityDef.Kind.CROSSBOWMAN, "w": 2},
 		{"kind": EntityDef.Kind.MAN_AT_ARMS, "w": 2},
-		{"kind": EntityDef.Kind.HORSEMAN, "w": 3},
+		{"kind": EntityDef.Kind.HORSEMAN, "w": 2},
 		{"kind": EntityDef.Kind.BATTERING_RAM, "w": 2},
+		{"kind": EntityDef.Kind.MANGONEL, "w": 2},
+		{"kind": EntityDef.Kind.NEST_OF_BEES, "w": 2},
 	]
 
 
@@ -193,6 +201,10 @@ static func _roster_sort_key(kind: EntityDef.Kind) -> int:
 			return 5
 		EntityDef.Kind.BATTERING_RAM:
 			return 6
+		EntityDef.Kind.MANGONEL:
+			return 7
+		EntityDef.Kind.NEST_OF_BEES:
+			return 8
 		_:
 			return 9
 
@@ -387,8 +399,44 @@ static func _resolve_attacks(state: MatchState) -> Array:
 				"to": target.pos,
 				"ranged": ranged,
 				"projectile": _projectile_kind(actor.def.kind),
+				"splash": false,
 			})
+			_append_splash_hits(state, actor, target, hits)
 	return hits
+
+
+## 主目标命中后，对溅射半径内其他敌方造成 splash_ratio×attack（至少 1）。
+static func _append_splash_hits(
+	state: MatchState, actor: BoardEntity, primary: BoardEntity, hits: Array
+) -> void:
+	var radius := float(actor.def.splash_radius)
+	if radius <= 0.0:
+		return
+	var ratio := float(actor.def.splash_ratio)
+	if ratio <= 0.0:
+		return
+	var splash_dmg := maxi(1, int(round(float(actor.def.attack) * ratio)))
+	var splash_targets: Array = []
+	for other in state.living_entities():
+		if other == null or not other.alive:
+			continue
+		if other.id == primary.id or other.faction == actor.faction:
+			continue
+		if primary.pos.distance_to(other.pos) <= radius + 0.05:
+			splash_targets.append(other)
+	splash_targets.sort_custom(func(a: BoardEntity, b: BoardEntity) -> bool: return a.id < b.id)
+	for other in splash_targets:
+		other.take_damage(splash_dmg)
+		hits.append({
+			"attacker_id": actor.id,
+			"target_id": other.id,
+			"damage": splash_dmg,
+			"from": actor.pos,
+			"to": other.pos,
+			"ranged": false,
+			"projectile": "",
+			"splash": true,
+		})
 
 
 static func _projectile_kind(kind: EntityDef.Kind) -> String:
@@ -396,6 +444,10 @@ static func _projectile_kind(kind: EntityDef.Kind) -> String:
 		EntityDef.Kind.ARROW_TOWER, EntityDef.Kind.ARCHER, EntityDef.Kind.CROSSBOWMAN, \
 		EntityDef.Kind.KEEP:
 			return "arrow"
+		EntityDef.Kind.MANGONEL:
+			return "stone"
+		EntityDef.Kind.NEST_OF_BEES:
+			return "rocket"
 		EntityDef.Kind.TOWN_HALL:
 			return "bolt"
 		_:

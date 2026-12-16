@@ -21,6 +21,8 @@ const BY_KIND := {
 	EntityDef.Kind.MAN_AT_ARMS: DIR + "man_at_arms.png",
 	EntityDef.Kind.HORSEMAN: DIR + "horseman.png",
 	EntityDef.Kind.BATTERING_RAM: DIR + "battering_ram.png",
+	EntityDef.Kind.MANGONEL: DIR + "mangonel.png",
+	EntityDef.Kind.NEST_OF_BEES: DIR + "nest_of_bees.png",
 	EntityDef.Kind.HOUSE: DIR + "house.png",
 	EntityDef.Kind.FARM: DIR + "farm.png",
 	EntityDef.Kind.MILL: DIR + "mill.png",
