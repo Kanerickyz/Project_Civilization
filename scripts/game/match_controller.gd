@@ -101,7 +101,8 @@ func start_from_run_config(config: Dictionary) -> void:
 		_place_fixed_structures()
 	else:
 		_place_from_army_snapshot(snapshot)
-		## 新战斗节点：建筑残血/花名册/派工与存活机动单位跨节点延续；不按花名册满员重置。
+		## 新战斗节点：建筑/花名册/派工持久化；按花名册重建小队（不回满建筑血、不带上局机动单位）。
+		_reset_military_squads_for_new_turn()
 		## 跨节点推进：保留村民存量后再 +1。
 		state.try_produce_villager()
 	selected_building_id = -1
@@ -387,7 +388,7 @@ func _spawn_roster_unit(origin: Vector2i, unit_kind: EntityDef.Kind, index: int)
 	state.spawn_at_pos(unit_def, MatchState.Faction.PLAYER, spawn_pos)
 
 
-## 同节点「下回合经营」：按存活军事建筑花名册重建小队（跨节点不走此路径）。
+## 新回合/新节点：按存活军事建筑花名册重建小队。
 func _reset_military_squads_for_new_turn() -> void:
 	var military := state.prepare_new_turn_buildings()
 	for building in military:
@@ -509,21 +510,8 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		var def := def_for_kind(kind)
 		if kind == EntityDef.Kind.RAIDER or kind == EntityDef.Kind.OUTPOST:
 			continue
-		var hp := int(entry.get("hp", def.max_hp))
-		## 机动单位：按快照残血与站位还原（跨节点延续，不按花名册满员刷）。
+		## 机动单位不从快照还原：新节点按建筑花名册刷兵。
 		if not MatchState.claims_cell(def):
-			var world := MatchState.cell_center(cell)
-			if entry.has("pos_x") and entry.has("pos_y"):
-				world = Vector2(float(entry["pos_x"]), float(entry["pos_y"]))
-			if world.y > float(MatchState.PLAYER_MAX_ROW) + 0.95:
-				world.y = float(MatchState.PLAYER_MAX_ROW) + 0.55
-			world = state.clamp_world_pos(world)
-			var mobile := state.spawn_at_pos(def, MatchState.Faction.PLAYER, world)
-			if mobile == null:
-				continue
-			mobile.hp = clampi(hp, 1, def.max_hp)
-			if def.population_cost > 0:
-				pop += def.population_cost
 			continue
 		if kind == EntityDef.Kind.TOWN_HALL:
 			cell = Vector2i(2, 0)
@@ -534,6 +522,7 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		var spawned := state.spawn(def, MatchState.Faction.PLAYER, cell)
 		if spawned == null:
 			continue
+		var hp := int(entry.get("hp", def.max_hp))
 		spawned.hp = clampi(hp, 1, def.max_hp)
 		var roster_raw: Array = entry.get("roster", []) as Array
 		spawned.roster.clear()

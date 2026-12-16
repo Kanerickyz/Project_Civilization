@@ -12,7 +12,7 @@ static func run_all() -> bool:
 	ok = _test_army_snapshot_export() and ok
 	ok = _test_economy_building_income() and ok
 	ok = _test_continue_turn_income_and_squad_reset() and ok
-	ok = _test_node_enter_persists_mobile_army() and ok
+	ok = _test_node_enter_resets_military_squads() and ok
 	ok = _test_node_enter_preserves_building_hp() and ok
 	ok = _test_victory_settles_economy_income() and ok
 	ok = _test_units_do_not_occupy_cells() and ok
@@ -414,8 +414,9 @@ static func _test_continue_turn_income_and_squad_reset() -> bool:
 	return true
 
 
-## 新战斗节点开局契约：建筑残血保留；存活机动单位写入快照并原样延续（不按花名册满员重置）。
-static func _test_node_enter_persists_mobile_army() -> bool:
+## 新战斗节点开局契约：只保留建筑、丢掉战损机动单位，再按军事建筑花名册刷兵。
+## （MatchController.start_from_run_config 在还原快照后调用同一套 prepare + 重建。）
+static func _test_node_enter_resets_military_squads() -> bool:
 	var state := MatchState.new()
 	state.gold = 100
 	state.wood = 40
@@ -432,107 +433,74 @@ static func _test_node_enter_persists_mobile_army() -> bool:
 		int(EntityDef.Kind.SPEARMAN),
 		int(EntityDef.Kind.SPEARMAN),
 	]
-	## 战后只剩 1 名残血矛兵；跨节点应保留这 1 名，而不是按花名册刷回 3 名满血。
+	## 模拟旧快照残留的残血矛兵；节点开局应清掉再按花名册重建。
 	var remnant := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
 	if remnant == null:
 		push_error("MatchGoalTest: remnant spear spawn failed")
 		return false
 	remnant.hp = 2
-	var snap := state.export_player_army_snapshot()
-	var mobile_entries := 0
-	var mobile_hp := -1
-	var barracks_hp := -1
-	for entry in snap:
-		if str(entry.get("meta", "")) == "villagers":
-			continue
-		var kind := int(entry.get("kind", -1))
-		if kind == int(EntityDef.Kind.SPEARMAN):
-			mobile_entries += 1
-			mobile_hp = int(entry.get("hp", -1))
-		elif kind == int(EntityDef.Kind.BARRACKS):
-			barracks_hp = int(entry.get("hp", -1))
-	if mobile_entries != 1 or mobile_hp != 2:
-		push_error(
-			"MatchGoalTest: export should keep 1 remnant spear hp=2 got n=%d hp=%d"
-			% [mobile_entries, mobile_hp]
-		)
+	var military := state.prepare_new_turn_buildings()
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, false) != 0:
+		push_error("MatchGoalTest: node enter should drop remnant mobiles")
 		return false
-	if barracks_hp != 9:
-		push_error("MatchGoalTest: barracks hp must stay damaged in export got %d" % barracks_hp)
+	if military.size() != 1 or military[0].def.kind != EntityDef.Kind.BARRACKS:
+		push_error("MatchGoalTest: node enter should keep barracks for rebuild")
 		return false
-	## 模拟下一节点还原：只放快照里的单位，不走 prepare_new_turn 满员重建。
-	var next := MatchState.new()
-	next.from_run = true
-	var restored_spears := 0
-	var restored_spear_hp := -1
-	for entry in snap:
-		if str(entry.get("meta", "")) == "villagers":
-			continue
-		var kind2 := int(entry.get("kind", -1)) as EntityDef.Kind
-		var def := ContentCatalog.def_for_kind(kind2)
-		if MatchState.claims_cell(def):
-			var cell := Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_y", 0)))
-			var building := next.spawn(def, MatchState.Faction.PLAYER, cell)
-			if building == null:
-				push_error("MatchGoalTest: restore building failed kind=%d" % int(kind2))
-				return false
-			building.hp = clampi(int(entry.get("hp", def.max_hp)), 1, def.max_hp)
-			continue
-		var world := MatchState.cell_center(
-			Vector2i(int(entry.get("cell_x", 0)), int(entry.get("cell_y", 0)))
+	if military[0].hp != 9:
+		push_error("MatchGoalTest: barracks hp must stay damaged got %d" % military[0].hp)
+		return false
+	for unit_kind in military[0].roster:
+		var spawned := state.spawn_at_pos(
+			ContentCatalog.def_for_kind(int(unit_kind) as EntityDef.Kind),
+			MatchState.Faction.PLAYER,
+			MatchState.cell_center(military[0].cell) + Vector2(0.35, 0.4)
 		)
-		if entry.has("pos_x") and entry.has("pos_y"):
-			world = Vector2(float(entry["pos_x"]), float(entry["pos_y"]))
-		var unit := next.spawn_at_pos(def, MatchState.Faction.PLAYER, world)
-		if unit == null:
-			push_error("MatchGoalTest: restore mobile failed")
+		if spawned == null:
+			push_error("MatchGoalTest: node enter squad spawn failed")
 			return false
-		unit.hp = clampi(int(entry.get("hp", def.max_hp)), 1, def.max_hp)
-		if kind2 == EntityDef.Kind.SPEARMAN:
-			restored_spears += 1
-			restored_spear_hp = unit.hp
-	if restored_spears != 1 or restored_spear_hp != 2:
-		push_error(
-			"MatchGoalTest: node enter should keep 1 remnant spear hp=2 got n=%d hp=%d"
-			% [restored_spears, restored_spear_hp]
-		)
+	if state.count_kind(EntityDef.Kind.SPEARMAN, MatchState.Faction.PLAYER, true) != 3:
+		push_error("MatchGoalTest: node enter barracks roster want 3 spears")
 		return false
-	if next.count_kind(EntityDef.Kind.BARRACKS, MatchState.Faction.PLAYER, true) != 1:
-		push_error("MatchGoalTest: barracks should persist across nodes")
-		return false
-	for entity in next.entities:
-		if entity != null and entity.alive and entity.def.kind == EntityDef.Kind.BARRACKS:
-			if entity.hp != 9:
-				push_error("MatchGoalTest: barracks hp changed after restore got %d" % entity.hp)
-				return false
-	print("MatchGoalTest: node_enter_persists_mobile_army OK")
+	for entity in state.entities:
+		if entity == null or not entity.alive:
+			continue
+		if entity.def.kind == EntityDef.Kind.BARRACKS and entity.hp != 9:
+			push_error("MatchGoalTest: barracks hp changed after squad rebuild")
+			return false
+		if entity.def.kind != EntityDef.Kind.SPEARMAN:
+			continue
+		if entity.hp != entity.def.max_hp:
+			push_error(
+				"MatchGoalTest: node-enter spear should be full hp got %d/%d"
+				% [entity.hp, entity.def.max_hp]
+			)
+			return false
+	print("MatchGoalTest: node_enter_resets_military_squads OK")
 	return true
 
 
-## 胜局导出保留建筑残血，并携带存活机动单位。
+## 胜局导出只带建筑且保留残血；机动单位不入快照（下一节点按花名册重建）。
 static func _test_node_enter_preserves_building_hp() -> bool:
 	var state := MatchState.new()
 	state.age = MatchState.Age.DARK
 	var hall := state.spawn(ContentCatalog.town_hall(), MatchState.Faction.PLAYER, Vector2i(2, 0))
 	var barracks := state.spawn(ContentCatalog.barracks(), MatchState.Faction.PLAYER, Vector2i(0, 1))
 	var house := state.spawn(ContentCatalog.house(), MatchState.Faction.PLAYER, Vector2i(4, 0))
-	var spear := state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
-	if hall == null or barracks == null or house == null or spear == null:
+	state.spawn(ContentCatalog.spearman(), MatchState.Faction.PLAYER, Vector2i(1, 1))
+	if hall == null or barracks == null or house == null:
 		push_error("MatchGoalTest: preserve-hp setup spawn failed")
 		return false
 	hall.hp = 17
 	barracks.hp = 9
 	house.hp = 5
-	spear.hp = 3
 	barracks.roster = [int(EntityDef.Kind.SPEARMAN)]
 	var snap := state.export_player_army_snapshot()
-	## 3 建筑 + 1 机动单位 + 1 村民元条目。
-	if snap.size() != 5:
-		push_error("MatchGoalTest: export should be buildings+mobile+meta size=5 got %d" % snap.size())
+	## 3 建筑 + 1 村民元条目。
+	if snap.size() != 4:
+		push_error("MatchGoalTest: export should be buildings+meta size=4 got %d" % snap.size())
 		return false
 	var by_kind := {}
 	var saw_meta := false
-	var saw_spear := false
 	for entry in snap:
 		if str(entry.get("meta", "")) == "villagers":
 			saw_meta = true
@@ -540,10 +508,8 @@ static func _test_node_enter_preserves_building_hp() -> bool:
 		var kind := int(entry.get("kind", -1))
 		by_kind[kind] = int(entry.get("hp", -1))
 		if kind == int(EntityDef.Kind.SPEARMAN):
-			saw_spear = true
-			if int(entry.get("hp", -1)) != 3:
-				push_error("MatchGoalTest: spear hp not preserved in export")
-				return false
+			push_error("MatchGoalTest: export must not include mobile units")
+			return false
 		if kind == int(EntityDef.Kind.BARRACKS):
 			var roster: Array = entry.get("roster", []) as Array
 			if roster.size() != 1 or int(roster[0]) != int(EntityDef.Kind.SPEARMAN):
@@ -551,9 +517,6 @@ static func _test_node_enter_preserves_building_hp() -> bool:
 				return false
 	if not saw_meta:
 		push_error("MatchGoalTest: missing villagers meta in export")
-		return false
-	if not saw_spear:
-		push_error("MatchGoalTest: export must include living mobile units")
 		return false
 	if int(by_kind.get(int(EntityDef.Kind.TOWN_HALL), -1)) != 17:
 		push_error("MatchGoalTest: town hall hp not preserved in export")
@@ -695,9 +658,9 @@ static func _test_army_snapshot_export() -> bool:
 		mine.assigned_villagers = 2
 	state.idle_villagers = 3
 	var snap := state.export_player_army_snapshot()
-	## 建筑 + 存活机动单位 + 村民元条目。
-	if snap.size() != 4:
-		push_error("MatchGoalTest: expected 2 buildings + 1 mobile + meta, got %d" % snap.size())
+	## 建筑 + 村民元条目；机动单位由下一节点按花名册重建。
+	if snap.size() != 3:
+		push_error("MatchGoalTest: expected 2 buildings + meta, got %d" % snap.size())
 		return false
 	var kinds := {}
 	var saw_meta := false
@@ -723,8 +686,8 @@ static func _test_army_snapshot_export() -> bool:
 	if not kinds.has(int(EntityDef.Kind.TOWN_HALL)):
 		push_error("MatchGoalTest: snapshot missing town hall")
 		return false
-	if not kinds.has(int(EntityDef.Kind.SPEARMAN)):
-		push_error("MatchGoalTest: snapshot must include living mobile units")
+	if kinds.has(int(EntityDef.Kind.SPEARMAN)):
+		push_error("MatchGoalTest: snapshot must not include mobile units")
 		return false
 	if not kinds.has(int(EntityDef.Kind.GOLD_MINE)):
 		push_error("MatchGoalTest: snapshot missing building")
