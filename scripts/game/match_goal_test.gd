@@ -320,7 +320,7 @@ static func _test_economy_building_income() -> bool:
 			% [expect_wood, state.last_income_wood, state.wood]
 		)
 		return false
-	if state.population_cap() < MatchState.POPULATION_CAP + 2:
+	if state.population_cap() < MatchState.POPULATION_CAP + 5:
 		push_error("MatchGoalTest: house should raise population cap")
 		return false
 	if state.last_income_note.is_empty():
