@@ -6,8 +6,8 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 
 ## 当前系统
 
-- **入口**：`scenes/main/main_menu.tscn` → `run_map.tscn` →（战斗关卡）`match.tscn`
-- **远征**：`RunSession` autoload + `RunState` / `RunGraph`（线性关卡序列、时代、回列表）
+- **入口**：`scenes/main/main_menu.tscn` →（直进第 1 关）`match.tscn`；胜后自动下一关
+- **远征**：`RunSession` autoload + `RunState` / `RunGraph`（线性关卡序列、时代；无选关 UI）
 - **循环**：`MatchController`（进关即战；建造/产兵与交锋并行；目标由关卡配置）
 - **棋盘**：`FlatBoardView` 纯 2D 俯视格（己下敌上）
 - **即时战**：`AutoCombat` 连续移动/攻击 + 按难度持续刷怪
@@ -19,7 +19,7 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 |------|------|
 | `scripts/game/` | Run / MatchState、MatchController、AutoCombat、ContentCatalog |
 | `scripts/map/` | FlatBoardView |
-| `scripts/ui/` | 主菜单、线性关卡列表、对局 HUD、UiTheme |
+| `scripts/ui/` | 主菜单、对局 HUD、兼容跳转屏、UiTheme |
 | `scripts/autoload/` | GameSettings、RunSession |
 | `scripts/core/` | 加载烟测 |
 | `scenes/main/` | 主菜单、线性关卡、对局场景 |

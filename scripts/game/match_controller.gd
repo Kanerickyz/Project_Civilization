@@ -1,6 +1,6 @@
 class_name MatchController
 extends Node
-## 即时战状态机：进关即开战；建造/自动产兵与交锋并行（可接入远征节点目标）。
+## 即时战状态机：进关即开战；建造/自动产兵与交锋并行；远征胜后自动下一关。
 
 
 signal state_changed
@@ -458,14 +458,31 @@ func continue_after_battle() -> void:
 
 func restart_match() -> void:
 	if state.from_run:
+		## 整局重开：直进第 1 关，不经选关屏。
 		RunSession.begin_run()
-		get_tree().change_scene_to_file(RunSession.RUN_MAP_SCENE)
+		if RunSession.enter_first_battle():
+			get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
+		else:
+			get_tree().change_scene_to_file(RunSession.MENU_SCENE)
 		return
 	start_new_match()
 
 
+## 胜后：非终局自动进下一关；终局/无下一关回主菜单。败局由 restart/menu 处理。
+func advance_after_victory() -> void:
+	if not state.from_run:
+		return
+	if RunSession.is_ongoing() and RunSession.enter_next_battle():
+		get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
+		return
+	RunSession.clear_run()
+	get_tree().change_scene_to_file(RunSession.MENU_SCENE)
+
+
+## 兼容旧调用名：等同 advance_after_victory。
 func return_to_run_map() -> void:
-	get_tree().change_scene_to_file(RunSession.RUN_MAP_SCENE)
+	advance_after_victory()
+
 
 
 func phase_label() -> String:

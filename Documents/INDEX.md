@@ -12,7 +12,7 @@
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
 | [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | **设计指导（已批准）** · Supercell/CR UIUX 与视觉原则 |
-| [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | **已实现（最小）** · 线性关卡远征与回列表 |
+| [Features/ROGUE_RUN_NODES.md](./Features/ROGUE_RUN_NODES.md) | **已实现（最小）** · 线性关卡远征（无选关，胜后自动下一关） |
 | [Features/PVE_AUTOCHESS_LOOP.md](./Features/PVE_AUTOCHESS_LOOP.md) | **已实现（最小）** · 经营→部署→自动战 |
 | [Features/PVE_OUTPOSTS.md](./Features/PVE_OUTPOSTS.md) | **已实现（最小）** · 双前哨与有限敌军 |
 | [Features/DEPLOYMENT.md](./Features/DEPLOYMENT.md) | **已实现（最小）** · 己方下半场放置 |
@@ -25,7 +25,7 @@
 据点自走棋/
 ├── Documents/
 ├── scenes/main/main_menu.tscn
-├── scenes/main/run_map.tscn        # 线性关卡列表
+├── scenes/main/run_map.tscn        # 兼容跳转（无选关；直进下一关）
 ├── scenes/main/match.tscn          # 战斗节点对局
 ├── scripts/game/                   # run / match / 自动战
 ├── scripts/map/flat_board_view.gd  # 俯视格
@@ -41,7 +41,7 @@
 | 路径 | 职责 | 状态 |
 |------|------|------|
 | `scenes/main/main_menu.tscn` | 主菜单 | **已有** |
-| `scenes/main/run_map.tscn` | 远征线性关卡 | **已有** |
+| `scenes/main/run_map.tscn` | 兼容跳转（无选关） | **已有** |
 | `scenes/main/match.tscn` | 战斗节点：经营/部署/自动战 | **已有** |
 | `scripts/game/` | Run / Match / AutoCombat | **已有** |
 | `scripts/map/flat_board_view.gd` | 俯视棋盘绘制 | **已有** |
@@ -66,7 +66,7 @@
 |------|------|------|
 | 绿场拆除旧战术沙盘 | **已完成** | 旧实现见备份分支 |
 | 最小可玩 PvE 循环 | **已完成** | 金木、建筑、单位、据点/波次、自动战胜负 |
-| 最小可玩线性关卡远征 | **本切片** | 线性序列、回列表、败重开、时代一层 |
+| 最小可玩线性关卡远征 | **本切片** | 线性序列、无选关直进、胜后下一关、败重开、时代一层 |
 | 备战席 / 更多时代 / 数值 `.tres` 化 | 未做 | |
 
 ## 备份分支

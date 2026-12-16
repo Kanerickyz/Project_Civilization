@@ -1,7 +1,9 @@
 extends Control
-## 战斗关卡 HUD：即时战（进关即开战，可边建边打）；远征胜负回关卡列表。
+## 战斗关卡 HUD：即时战（进关即开战，可边建边打）；胜后自动下一关，终局回主菜单。
 ## 选中军事建筑招募/升级；选中资源建筑派工村民。
 
+
+const AUTO_ADVANCE_SEC := 1.2
 
 @onready var _board: FlatBoardView = %FlatBoardView
 @onready var _phase_label: Label = %PhaseLabel
@@ -31,6 +33,8 @@ var _drag_active: bool = false
 var _ghost: TextureRect = null
 var _building_buttons: Dictionary = {} # Kind -> Button
 var _manage_signature: String = ""
+var _auto_advance_scheduled: bool = false
+var _auto_advance_token: int = 0
 
 
 func _ready() -> void:
@@ -241,9 +245,13 @@ func _refresh() -> void:
 	_btn_restart.visible = lost or (st.phase == MatchState.Phase.RESULT and not st.from_run)
 	_btn_return.visible = st.from_run and won
 	if won and st.from_run and st.run_is_final:
-		_btn_return.text = "远征胜利·回列表"
+		_btn_return.text = "远征通关·回主菜单"
+		_auto_advance_scheduled = false
 	elif won and st.from_run:
-		_btn_return.text = "回关卡列表"
+		_btn_return.text = "下一关"
+		_schedule_auto_advance()
+	else:
+		_auto_advance_scheduled = false
 	if lost and st.from_run:
 		_btn_restart.text = "整局重开"
 
@@ -440,9 +448,34 @@ func _on_combat_hits(hits: Array) -> void:
 
 
 func _on_return_pressed() -> void:
-	_match.return_to_run_map()
+	_auto_advance_token += 1
+	_auto_advance_scheduled = false
+	_match.advance_after_victory()
+
+
+func _schedule_auto_advance() -> void:
+	if _auto_advance_scheduled:
+		return
+	_auto_advance_scheduled = true
+	_auto_advance_token += 1
+	var token := _auto_advance_token
+	get_tree().create_timer(AUTO_ADVANCE_SEC).timeout.connect(
+		func() -> void:
+			if token != _auto_advance_token:
+				return
+			if not is_instance_valid(self) or _match == null:
+				return
+			var st := _match.state
+			if st == null or st.phase != MatchState.Phase.RESULT:
+				return
+			if not st.result_text.begins_with("胜利") or st.run_is_final:
+				return
+			_match.advance_after_victory()
+	)
 
 
 func _on_menu_pressed() -> void:
+	_auto_advance_token += 1
+	_auto_advance_scheduled = false
 	RunSession.clear_run()
 	get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")

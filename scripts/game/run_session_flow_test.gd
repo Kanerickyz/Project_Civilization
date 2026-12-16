@@ -5,12 +5,57 @@ extends RefCounted
 
 static func run_all() -> bool:
 	var ok := true
+	ok = _test_enter_first_battle() and ok
 	ok = _test_enter_battle_config() and ok
 	ok = _test_win_writes_back() and ok
 	ok = _test_win_applies_node_rewards() and ok
 	ok = _test_lose_fails_run() and ok
 	ok = _test_army_persists_across_nodes() and ok
+	ok = _test_win_then_enter_next() and ok
 	return ok
+
+
+static func _test_enter_first_battle() -> bool:
+	var session := _session()
+	if session == null:
+		push_error("RunSessionFlowTest: RunSession missing")
+		return false
+	session.begin_run(169)
+	if not session.enter_first_battle():
+		push_error("RunSessionFlowTest: enter_first_battle failed")
+		return false
+	var config: Dictionary = session.take_pending_battle_config()
+	if config.is_empty():
+		push_error("RunSessionFlowTest: first battle config empty")
+		return false
+	var node_id := int(config.get("node_id", -1))
+	var node = session.active.graph.get_node(node_id)
+	if node == null or not node.is_battle():
+		push_error("RunSessionFlowTest: first pending is not a battle")
+		return false
+	print("RunSessionFlowTest: enter_first_battle OK node=%d" % node_id)
+	return true
+
+
+static func _test_win_then_enter_next() -> bool:
+	var session := _session()
+	session.begin_run(169)
+	var run: RunState = session.active
+	var battle_id := _first_reachable_battle(run)
+	if battle_id < 0 or not session.enter_battle_node(battle_id):
+		push_error("RunSessionFlowTest: no first battle for next-stage test")
+		return false
+	session.complete_pending_battle(true, 40, 40, 40, RunState.Age.DARK, "")
+	if not session.enter_next_battle():
+		push_error("RunSessionFlowTest: enter_next_battle after win failed")
+		return false
+	var config: Dictionary = session.take_pending_battle_config()
+	var next_id := int(config.get("node_id", -1))
+	if next_id < 0 or next_id == battle_id:
+		push_error("RunSessionFlowTest: next battle id invalid (%d after %d)" % [next_id, battle_id])
+		return false
+	print("RunSessionFlowTest: win_then_enter_next OK %d -> %d" % [battle_id, next_id])
+	return true
 
 
 static func _session() -> Node:
