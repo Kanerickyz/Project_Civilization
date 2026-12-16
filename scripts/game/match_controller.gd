@@ -515,7 +515,7 @@ func goal_hint() -> String:
 
 func _place_fixed_structures() -> void:
 	_preserve_run_meta_and_reset_board()
-	state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+	state.spawn(town_hall_def, MatchState.Faction.PLAYER, MatchState.town_hall_cell())
 	_place_enemy_outposts()
 	## 开局 1 名闲置村民占人口。
 	state.idle_villagers = maxi(state.idle_villagers, 1)
@@ -542,7 +542,7 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		if not MatchState.claims_cell(def):
 			continue
 		if kind == EntityDef.Kind.TOWN_HALL:
-			cell = Vector2i(2, 0)
+			cell = MatchState.town_hall_cell()
 		elif not state.is_player_half(cell) or state.occupancy.has(cell):
 			cell = _find_free_player_cell(cell)
 		if cell.x < 0:
@@ -570,7 +570,7 @@ func _place_from_army_snapshot(snapshot: Array) -> void:
 		elif def.population_cost > 0:
 			pop += def.population_cost
 	if not has_hall:
-		state.spawn(town_hall_def, MatchState.Faction.PLAYER, Vector2i(2, 0))
+		state.spawn(town_hall_def, MatchState.Faction.PLAYER, MatchState.town_hall_cell())
 	_place_enemy_outposts()
 	state.idle_villagers = restored_idle
 	state.population = pop + state.villager_total()
@@ -605,7 +605,11 @@ func _preserve_run_meta_and_reset_board() -> void:
 func _place_enemy_outposts() -> void:
 	if state.battle_goal != MatchState.BattleGoal.OUTPOSTS:
 		return
-	var slots: Array[Vector2i] = [Vector2i(1, 7), Vector2i(3, 7)]
+	var top := MatchState.ROWS - 1
+	var slots: Array[Vector2i] = [
+		Vector2i(1, top),
+		Vector2i(MatchState.COLS - 2, top),
+	]
 	var n := clampi(state.outpost_count, 1, slots.size())
 	for i in n:
 		var cell := slots[i]
@@ -619,7 +623,11 @@ func _find_free_player_cell(preferred: Vector2i) -> Vector2i:
 		return preferred
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	var from := MatchState.cell_center(preferred) if preferred.x >= 0 else Vector2(2.5, 1.5)
+	var from := (
+		MatchState.cell_center(preferred)
+		if preferred.x >= 0
+		else MatchState.cell_center(MatchState.town_hall_cell())
+	)
 	for y in range(MatchState.PLAYER_MAX_ROW + 1):
 		for x in MatchState.COLS:
 			var cell := Vector2i(x, y)

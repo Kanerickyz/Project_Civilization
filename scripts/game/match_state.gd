@@ -8,9 +8,11 @@ enum Phase { ECONOMY, DEPLOY, BATTLE, RESULT }
 enum BattleGoal { OUTPOSTS = 0, CLEAR_WAVES = 1 }
 enum Age { DARK = 1, FEUDAL = 2 }
 
-const COLS := 5
-const ROWS := 8
-const PLAYER_MAX_ROW := 3
+## 俯视战场参考格：加宽加长，竖屏仍一屏装下。
+const COLS := 7
+const ROWS := 12
+## 己方下半场：y ∈ [0, PLAYER_MAX_ROW]（约半场）。
+const PLAYER_MAX_ROW := 5
 const POPULATION_CAP := 16
 ## 皇室战争式个位经济：基础经营收入与建筑产量同量级。
 const BASE_FOOD_INCOME := 3
@@ -60,6 +62,11 @@ var last_income_note: String = ""
 
 static func cell_center(cell: Vector2i) -> Vector2:
 	return Vector2(float(cell.x) + 0.5, float(cell.y) + 0.5)
+
+
+## 城镇中心固定落点：底边居中格。
+static func town_hall_cell() -> Vector2i:
+	return Vector2i(int(COLS / 2), 0)
 
 
 static func pos_to_cell(pos: Vector2) -> Vector2i:
@@ -504,12 +511,13 @@ func export_player_army_snapshot() -> Array:
 	for entity in living:
 		if not claims_cell(entity.def):
 			continue
-		var cell := Vector2i(2, 0) if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
+		var hall := town_hall_cell()
+		var cell := hall if entity.def.kind == EntityDef.Kind.TOWN_HALL else entity.cell
 		if entity.def.kind != EntityDef.Kind.TOWN_HALL:
 			if not is_player_half(cell) or reserved.has(cell):
 				cell = _nearest_free_player_cell(entity.pos, reserved)
 		elif reserved.has(cell):
-			cell = _nearest_free_player_cell(Vector2(2.5, 0.5), reserved)
+			cell = _nearest_free_player_cell(cell_center(hall), reserved)
 		if cell.x < 0:
 			continue
 		reserved[cell] = true

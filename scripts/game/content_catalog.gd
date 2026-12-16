@@ -540,7 +540,7 @@ static func landmark_cavalry_school() -> EntityDef:
 ## 军事单位战斗数值对齐 AOE4（aoe4world/data）比例。
 ## 锚点：黑暗矛兵官方 HP80/攻7/移速1.25 → 盘面 12/3/0.925；射程按棋盘压缩（近战≈0.9，远程≈1.75，原≈3.5 已砍半）。
 ## 全体可移动单位移速相对原盘面值再统一砍半（玩家与敌军共用 ContentCatalog）。
-## 冲车攻城伤官方 200 对 5×8 盘过猛，HP 按比例、攻击压缩，仍靠对建筑双倍。
+## 冲车攻城伤官方 200 对 7×12 盘仍偏猛，HP 按比例、攻击压缩，仍靠对建筑双倍。
 static func spearman() -> EntityDef:
 	var def := EntityDef.new()
 	def.kind = EntityDef.Kind.SPEARMAN
