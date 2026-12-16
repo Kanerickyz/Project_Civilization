@@ -315,8 +315,8 @@ static func _assign_rewards(node: NodeData, rng: RandomNumberGenerator) -> void:
 		node.reward_gold = 0
 		node.reward_wood = 0
 		return
-	## 用归一难度档（约 0..8）加成，避免加长图后深度直接放大奖励。
-	var depth_bonus := maxi(node.difficulty, 0) * 3
+	## 用归一难度档（约 0..8）加成；奖励与局内个位经济同量级。
+	var depth_bonus := maxi(node.difficulty, 0)
 	## 0=食重 1=金重 2=木重 3=均衡；终局偏均衡且更高。
 	var focus := 3 if node.type == NodeType.FINAL else rng.randi_range(0, 3)
 	## 战斗类型略偏：据点偏金木、波次偏食木，保证图上可见差异。
@@ -324,24 +324,24 @@ static func _assign_rewards(node: NodeData, rng: RandomNumberGenerator) -> void:
 		focus = 1
 	if node.type == NodeType.WAVE_BATTLE and focus == 1 and rng.randf() < 0.45:
 		focus = 0
-	var base := 18 + depth_bonus
+	var base := 2 + depth_bonus
 	if node.type == NodeType.FINAL:
-		base += 20
+		base += 2
 	match focus:
 		0:
-			node.reward_food = base + rng.randi_range(16, 28)
-			node.reward_gold = rng.randi_range(4, 12)
-			node.reward_wood = rng.randi_range(4, 12)
+			node.reward_food = base + rng.randi_range(2, 4)
+			node.reward_gold = rng.randi_range(1, 3)
+			node.reward_wood = rng.randi_range(1, 3)
 		1:
-			node.reward_food = rng.randi_range(4, 12)
-			node.reward_gold = base + rng.randi_range(16, 28)
-			node.reward_wood = rng.randi_range(4, 12)
+			node.reward_food = rng.randi_range(1, 3)
+			node.reward_gold = base + rng.randi_range(2, 4)
+			node.reward_wood = rng.randi_range(1, 3)
 		2:
-			node.reward_food = rng.randi_range(4, 12)
-			node.reward_gold = rng.randi_range(4, 12)
-			node.reward_wood = base + rng.randi_range(16, 28)
+			node.reward_food = rng.randi_range(1, 3)
+			node.reward_gold = rng.randi_range(1, 3)
+			node.reward_wood = base + rng.randi_range(2, 4)
 		_:
-			var share := base + rng.randi_range(6, 14)
+			var share := base + rng.randi_range(1, 2)
 			node.reward_food = share
 			node.reward_gold = share
 			node.reward_wood = share

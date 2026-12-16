@@ -12,22 +12,23 @@ const COLS := 5
 const ROWS := 8
 const PLAYER_MAX_ROW := 3
 const POPULATION_CAP := 16
-const BASE_FOOD_INCOME := 20
-const BASE_GOLD_INCOME := 15
-const BASE_WOOD_INCOME := 15
+## 皇室战争式个位经济：基础经营收入与建筑产量同量级。
+const BASE_FOOD_INCOME := 3
+const BASE_GOLD_INCOME := 2
+const BASE_WOOD_INCOME := 2
 ## 即时战最长秒数（逐步刷敌 + 经营产兵并行，需留清场窗口）。
 const BATTLE_TIME_LIMIT := 90.0
 const UNIT_RADIUS := 0.22
 ## 升时代只耗黄金。
-const AGE_UP_GOLD := 60
+const AGE_UP_GOLD := 6
 const AGE_UP_WOOD := 0
 
 
 var phase: Phase = Phase.ECONOMY
 var round_index: int = 1
-var food: int = 100
-var gold: int = 80
-var wood: int = 120
+var food: int = 10
+var gold: int = 8
+var wood: int = 12
 var population: int = 0
 ## 闲置村民（未派工）；在岗数记在各资源建筑 assigned_villagers。
 var idle_villagers: int = 1
