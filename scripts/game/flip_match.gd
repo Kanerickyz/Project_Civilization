@@ -1,6 +1,6 @@
 class_name FlipMatch
 extends RefCounted
-## 单关：同副牌跨三轮；每轮 3×3 盖牌翻点，>21 本轮 0 分。
+## 单关：同副牌跨三轮，爆牌时可以用整趟共享的金牌重发本轮。
 
 
 signal state_changed
@@ -14,8 +14,10 @@ enum Phase {
 	PLAYING,
 	ROUND_OVER,
 	LEVEL_OVER,
+	BUST_CHOICE,
 }
 
+var chips: ChipRack
 var level_index: int = 0
 var target: int = 40
 var round_index: int = 0 ## 0..2 当前轮
@@ -28,7 +30,8 @@ var round_scores: Array[int] = [] ## 已结算轮得分
 var level_won: bool = false
 
 
-func start_level(p_level_index: int, seed_value: int = -1) -> void:
+func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null) -> void:
+	chips = rack if rack != null else ChipRack.new()
 	level_index = clampi(p_level_index, 0, LevelCatalog.LEVEL_COUNT - 1)
 	target = LevelCatalog.target_for(level_index)
 	round_index = 0
@@ -77,11 +80,32 @@ func flip(slot_index: int) -> bool:
 	slot_face_up[slot_index] = 1
 	flipped_order.append(slot_index)
 	var total := hand_total()
+	var busted := BlackjackScore.is_bust(total)
+	if busted:
+		phase = Phase.BUST_CHOICE
 	card_flipped.emit(slot_index, slot_cards[slot_index], total)
-	if BlackjackScore.is_bust(total):
-		_bust_round(total)
-		return true
+	if busted:
+		round_busted.emit(total)
+		if chips.remaining(ChipRack.Effect.REDEAL_ROUND) == 0:
+			forfeit_round()
+			return true
 	state_changed.emit()
+	return true
+
+
+func rescue_round(chip_index: int) -> bool:
+	if phase != Phase.BUST_CHOICE or not chips.spend(chip_index, ChipRack.Effect.REDEAL_ROUND):
+		return false
+	deck.discard_many(slot_cards)
+	_start_round()
+	state_changed.emit()
+	return true
+
+
+func forfeit_round() -> bool:
+	if phase != Phase.BUST_CHOICE:
+		return false
+	_settle_round(0)
 	return true
 
 
@@ -108,28 +132,12 @@ func _start_round() -> void:
 	phase = Phase.PLAYING
 	round_index = round_scores.size()
 	slot_cards = deck.draw_many(LevelCatalog.GRID_SIZE)
-	while slot_cards.size() < LevelCatalog.GRID_SIZE:
-		## 极端耗尽：再建一副补齐（正常 52 张三轮 27 张足够）。
-		var refill := PokerDeck.new()
-		refill.setup()
-		deck.draw_pile.append_array(refill.draw_pile)
-		deck.shuffle_draw()
-		var need := LevelCatalog.GRID_SIZE - slot_cards.size()
-		slot_cards.append_array(deck.draw_many(need))
+	# 第六次发牌时由 PokerDeck.ensure_draw 将弃牌洗回，始终只有一副牌。
 	slot_face_up = PackedByteArray()
 	slot_face_up.resize(LevelCatalog.GRID_SIZE)
 	for i in LevelCatalog.GRID_SIZE:
 		slot_face_up[i] = 0
 	flipped_order.clear()
-
-
-func _bust_round(total: int) -> void:
-	phase = Phase.ROUND_OVER
-	round_scores.append(0)
-	deck.discard_many(slot_cards)
-	round_busted.emit(total)
-	round_settled.emit(0, level_score())
-	state_changed.emit()
 
 
 func _settle_round(score: int) -> void:

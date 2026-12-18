@@ -9,9 +9,11 @@ var level_index: int = 0
 var run_seed: int = 0
 var active: bool = false
 var run_cleared: bool = false
+var chips: ChipRack
 
 
 func begin_run(p_seed: int = -1) -> void:
+	chips = ChipRack.new()
 	if p_seed < 0:
 		run_seed = int(Time.get_unix_time_from_system()) ^ int(randi())
 	else:
@@ -22,6 +24,7 @@ func begin_run(p_seed: int = -1) -> void:
 
 
 func clear_run() -> void:
+	chips = null
 	active = false
 	run_cleared = false
 	level_index = 0
