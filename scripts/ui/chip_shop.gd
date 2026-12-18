@@ -82,5 +82,5 @@ func _effect(kind: int) -> String:
 	if kind in ChipRack.CONVERSIONS:
 		return "选一张盖牌换色\n本趟保留 · 一次性"
 	if kind == ChipRack.Kind.PAIR:
-		return "出现相同牌面点数\n整轮得分 ×2"
+		return "加成前有两张同点\n整轮得分 ×2"
 	return "翻开牌全是该花色\n整轮得分 ×2"

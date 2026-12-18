@@ -5,6 +5,7 @@ extends RefCounted
 const COMMON := ChipRack.Kind.COMMON
 const SPADE := ChipRack.Kind.SPADES
 const HEART := ChipRack.Kind.HEARTS
+const Session := preload("res://scripts/autoload/run_session.gd")
 
 
 static func run_all() -> bool:
@@ -31,6 +32,8 @@ static func run_all() -> bool:
 	ok = _expect(flip.slot_cards.size(), 9, "grid 9") and ok
 	ok = _test_rescue() and ok
 	ok = _test_stakes() and ok
+	ok = _test_retry_and_conversion() and ok
+	ok = _test_forfeit_then_win() and ok
 	ok = _test_shop() and ok
 	ok = _test_stacked_chips() and ok
 	ok = _test_scoring() and ok
@@ -128,18 +131,99 @@ static func _test_stakes() -> bool:
 	ok = _expect(game.stakes.is_empty(), true, "lost immediately") and ok
 	ok = _expect(rack.count(SPADE), 0, "lost special") and ok
 	ok = _expect(game.rescue_round(COMMON), true, "rescue third round") and ok
-	ok = _expect(rack.count(COMMON), 1, "lost stake plus rescue cost") and ok
+	ok = _expect(rack.count(COMMON), 2, "one fee, common stake returned") and ok
+	ok = _expect(rack.count(SPADE), 1, "special returned on rescue") and ok
+	ok = _expect(game.rescue_round(COMMON), false, "no duplicate rescue refund") and ok
 	ok = _expect(game.stake(COMMON), true, "new bet after rescue") and ok
+	ok = _expect(game.stake(COMMON) and game.stake(SPADE), true, "restake refunded chips") and ok
 	ok = _expect(game.stake(COMMON), false, "no overdraft") and ok
 	_bust(game)
 	ok = _expect(game.phase, FlipMatch.Phase.ROUND_OVER, "no balance auto-settle") and ok
 	ok = _expect(game.returned_count, 0, "no return on bust") and ok
+	ok = _expect(game.rescue_round(COMMON), false, "cannot pay with staked common") and ok
 	game.advance_after_round()
 	ok = _expect(game.level_won, false, "failed attempt") and ok
 	ok = _expect(game.reward, 0, "no reward on failure") and ok
+	ok = _expect(rack.count(COMMON) + rack.count(SPADE), 0, "no refund before retry") and ok
+	ok = _expect(game.retry_refund_count(), 3, "only unreturned stakes") and ok
+	ok = _expect(game.claim_retry() and not game.claim_retry(), true, "claim once") and ok
 	game.start_level(1, 42, rack)
-	ok = _expect(rack.count(COMMON) + rack.count(SPADE), 0, "retry no refund") and ok
+	ok = _expect(rack.count(COMMON), 2, "retry excludes rescue fee and settled bets") and ok
+	ok = _expect(rack.count(SPADE), 1, "retry returns special once") and ok
 	ok = _expect(rack.rescues_left, 2, "retry preserves spent rescue") and ok
+	return ok
+
+
+static func _test_retry_and_conversion() -> bool:
+	var session := Session.new()
+	session.begin_run(1047)
+	var rack := session.chips
+	rack.reward_win(0)
+	var ok := _expect(rack.buy(ChipRack.Kind.TO_SPADES), true, "buy one consumable")
+	session.advance_after_win()
+	var game := FlipMatch.new()
+	var seed_value := session.run_seed ^ 9973
+	game.start_level(1, seed_value, rack, session.deck)
+	var original := game.slot_cards[0]
+	ok = _expect(original.suit != PokerCard.Suit.SPADES, true, "different initial suit") and ok
+	game.stake(ChipRack.Kind.TO_SPADES)
+	game.convert_slot(0)
+	game.stake(COMMON)
+	_bust(game)
+	ok = _expect(game.rescue_round(COMMON), true, "rescue after conversion") and ok
+	ok = _expect(rack.count(ChipRack.Kind.TO_SPADES), 0, "rescue excludes consumable") and ok
+	ok = _expect(original.suit, PokerCard.Suit.SPADES, "rescue keeps converted suit") and ok
+	ok = _expect(rack.count(COMMON), 2, "rescued stake immediately available") and ok
+	game.stake(COMMON)
+	_bust(game)
+	ok = _expect(game.forfeit_round(), true, "decline second rescue") and ok
+	ok = _expect(rack.count(COMMON), 1, "forfeit keeps loss") and ok
+	ok = _expect(session.retry_level(game), false, "no early retry") and ok
+	game.advance_after_round()
+	game.stake(COMMON)
+	_bust(game)
+	game.advance_after_round()
+	_bust(game)
+	game.advance_after_round()
+	ok = _expect(rack.count(COMMON), 0, "losses persist until retry click") and ok
+	ok = _expect(game.retry_refund_count(), 2, "forfeit and exhausted balance both eligible") and ok
+	ok = _expect(session.retry_level(game), true, "retry click refunds level") and ok
+	ok = _expect(session.retry_level(game), false, "repeat click blocked") and ok
+	ok = _expect(game.retry_refund_count(), 0, "retry empties ledger") and ok
+	game.start_level(1, seed_value, rack, session.deck)
+	ok = _expect(rack.count(COMMON), 2, "fee never refunded") and ok
+	ok = _expect(rack.rescues_left, 2, "retry does not replenish rescue limit") and ok
+	ok = _expect(rack.count(ChipRack.Kind.TO_SPADES), 0, "retry excludes consumable") and ok
+	ok = _expect(game.slot_cards[0] == original and original.suit == PokerCard.Suit.SPADES, true, "retry keeps same converted entity") and ok
+	session.free()
+	return ok
+
+
+static func _test_forfeit_then_win() -> bool:
+	var rack := ChipRack.new()
+	var game := FlipMatch.new()
+	game.start_level(0, 42, rack)
+	game.stake(COMMON)
+	_bust(game)
+	game.forfeit_round()
+	game.advance_after_round()
+	for round_i in 2:
+		game.start_flipping()
+		for i in 3:
+			game.slot_cards[i] = PokerCard.new(PokerCard.Suit.SPADES, 5)
+			game.flip(i)
+		game.stand()
+		game.advance_after_round()
+	var ok := _expect(game.level_won and not game.claim_retry(), true, "winner cannot refund forfeits")
+	ok = _expect(game.retry_refund_count(), 0, "discard losses when leaving won level") and ok
+	rack.leave_shop(0)
+	game.start_level(1, 42, rack)
+	for round_i in 3:
+		_bust(game)
+		game.forfeit_round()
+		game.advance_after_round()
+	ok = _expect(game.claim_retry(), true, "retry with no new stakes") and ok
+	ok = _expect(rack.count(COMMON), 4, "retry never refunds prior level") and ok
 	return ok
 
 
@@ -227,7 +311,8 @@ static func _test_stacked_chips() -> bool:
 	ok = _expect(game.tally.steps.size(), 2, "bust keeps both effects for display") and ok
 	ok = _expect(game.tally.steps[1].subtotal, 0, "no score on bust") and ok
 	ok = _expect(game.rescue_round(COMMON), true, "rescue after stack lost") and ok
-	ok = _expect(rack.count(SPADE), 0, "lost stack stays lost") and ok
+	ok = _expect(rack.count(SPADE), 2, "rescue returns each stacked chip") and ok
+	ok = _expect(rack.count(COMMON), 0, "stack rescue fee spent") and ok
 	ok = _expect(game.tally.steps.is_empty(), true, "fresh tally on redeal") and ok
 	return ok
 
@@ -317,12 +402,20 @@ static func _test_final_multipliers() -> bool:
 		PokerCard.new(PokerCard.Suit.HEARTS, 11),
 		PokerCard.new(PokerCard.Suit.SPADES, 12),
 	]
-	ok = _expect(BlackjackScore.score(court, [pair]), 40, "J and Q are different ranks") and ok
-	var soft := BlackjackScore.evaluate([
+	ok = _expect(BlackjackScore.score(court, [pair]), 80, "J and Q both count as ten") and ok
+	court[1].rank = 13
+	ok = _expect(BlackjackScore.score(court, [SPADE, pair]), 120, "J and K pair before suit bonus") and ok
+	court[0].rank = 5
+	ok = _expect(BlackjackScore.score(court, [HEART, pair]), 40, "doubled five does not pair with ten") and ok
+	var aces: Array[PokerCard] = [
 		PokerCard.new(PokerCard.Suit.HEARTS, 1),
 		PokerCard.new(PokerCard.Suit.SPADES, 1),
-	], [SPADE])
+	]
+	var soft := BlackjackScore.evaluate(aces, [SPADE, pair])
 	ok = _expect(soft.card_points, [1, 11], "ordered soft ace steps") and ok
+	ok = _expect(soft.value, 46, "one and eleven do not pair") and ok
+	aces.append(PokerCard.new(PokerCard.Suit.CLUBS, 10))
+	ok = _expect(BlackjackScore.score(aces, [pair]), 72, "two hard aces do pair") and ok
 	return ok
 
 

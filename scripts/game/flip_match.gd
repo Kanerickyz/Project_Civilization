@@ -1,6 +1,6 @@
 class_name FlipMatch
 extends RefCounted
-## 单关：翻牌前押注，停牌退还；爆牌先没收，再由未押通用筹码救场。
+## 单关：只记录实际押上桌的筹码。救场费和转换消耗不进入押注账。
 
 
 signal state_changed
@@ -41,6 +41,9 @@ var returned_count := 0
 var reward := 0
 var pending_conversion := -1
 var _before_conversion: Dictionary[PokerCard, PokerCard] = {}
+var _busted_stakes: Array[int] = [] ## 待决定是否救场的这一手
+var _retry_stakes: Array[int] = [] ## 本关放弃或无法救场的押注
+var _retry_claimed := false
 
 
 func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null, run_deck: PokerDeck = null) -> void:
@@ -50,6 +53,8 @@ func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null
 	round_index = 0
 	round_scores.clear()
 	level_won = false
+	_retry_stakes.clear()
+	_retry_claimed = false
 	reward = 0
 	deck = run_deck if run_deck != null else PokerDeck.new()
 	deck.setup(seed_value)
@@ -167,6 +172,7 @@ func flip(slot_index: int) -> bool:
 	if busted:
 		phase = Phase.BUST_CHOICE
 		lost_count = stakes.size()
+		_busted_stakes.append_array(stakes)
 		stakes.clear()
 	card_flipped.emit(slot_index, slot_cards[slot_index], total)
 	if busted:
@@ -181,6 +187,8 @@ func flip(slot_index: int) -> bool:
 func rescue_round(kind: int) -> bool:
 	if phase != Phase.BUST_CHOICE or kind != ChipRack.Kind.COMMON or not chips.spend_rescue():
 		return false
+	# 先扣未押的通用筹码，不能拿本手押注垫付救场费。
+	_refund(_busted_stakes)
 	deck.discard_many(slot_cards)
 	_start_round()
 	state_changed.emit()
@@ -190,8 +198,28 @@ func rescue_round(kind: int) -> bool:
 func forfeit_round() -> bool:
 	if phase != Phase.BUST_CHOICE:
 		return false
+	_retry_stakes.append_array(_busted_stakes)
+	_busted_stakes.clear()
 	_settle_round(0)
 	return true
+
+
+func retry_refund_count() -> int:
+	return _retry_stakes.size()
+
+
+func claim_retry() -> bool:
+	if phase != Phase.LEVEL_OVER or level_won or _retry_claimed:
+		return false
+	_retry_claimed = true
+	_refund(_retry_stakes)
+	return true
+
+
+func _refund(batch: Array[int]) -> void:
+	for kind in batch:
+		chips.return_chip(kind)
+	batch.clear()
 
 
 func stand() -> bool:
@@ -218,6 +246,7 @@ func _start_round() -> void:
 	_before_conversion.clear()
 	pending_conversion = -1
 	stakes.clear()
+	_busted_stakes.clear()
 	tally = BlackjackScore.new()
 	lost_count = 0
 	returned_count = 0
@@ -234,9 +263,7 @@ func _start_round() -> void:
 func _settle_round(score: int) -> void:
 	phase = Phase.ROUND_OVER
 	returned_count = stakes.size()
-	for kind in stakes:
-		chips.return_chip(kind)
-	stakes.clear()
+	_refund(stakes)
 	round_scores.append(score)
 	deck.discard_many(slot_cards)
 	round_settled.emit(score, level_score())
@@ -246,7 +273,9 @@ func _settle_round(score: int) -> void:
 func _finish_level() -> void:
 	phase = Phase.LEVEL_OVER
 	level_won = level_score() >= target
-	if level_won and chips.reward_win(level_index):
-		reward = ChipRack.LEVEL_REWARD
+	if level_won:
+		_retry_stakes.clear()
+		if chips.reward_win(level_index):
+			reward = ChipRack.LEVEL_REWARD
 	level_finished.emit(level_won, level_score(), target)
 	state_changed.emit()

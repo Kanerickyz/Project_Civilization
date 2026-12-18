@@ -66,12 +66,8 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 	var hard_total := 0
 	var soft_index := -1
 	var best_aces := -1
-	var ranks: Array[int] = []
-	var has_pair := false
 	for card in cards:
 		var kind: int = ChipRack.SUIT_KINDS[card.suit]
-		has_pair = has_pair or card.rank in ranks
-		ranks.append(card.rank)
 		hard_total += card.hard_points()
 		by_kind[kind] = by_kind.get(kind, 0) + card.hard_points()
 		# 原始点数不变时，让押注倍率最高的 A 取 11。
@@ -82,6 +78,12 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 	if soft_index >= 0 and result.points > hard_total:
 		result.card_points[soft_index] += 10
 		by_kind[ChipRack.SUIT_KINDS[cards[soft_index].suit]] += 10
+	# 软 A 分配后、花色加成前判断对子。J/Q/K 和 10 都算 10。
+	var has_pair := false
+	for p in result.card_points:
+		if result.card_points.count(p) >= 2:
+			has_pair = true
+			break
 	var single_suit := by_kind.size() == 1
 
 	# 保留桌上位置。先花色，再张数、通用，最后才应用整轮倍率。

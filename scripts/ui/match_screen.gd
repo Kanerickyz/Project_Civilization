@@ -78,7 +78,7 @@ func _build_table() -> void:
 	_bust = UiTheme.panel(_table, _grid.get_rect().grow(6), Color("#180b1270"), UiTheme.GOLD)
 	_signboard = UiTheme.panel(_bust, Rect2(18, 173, 312, 106), Color("#251921"), UiTheme.GOLD)
 	_banner = UiTheme.caption(_signboard, "", Rect2(0, 8, 312, 48), 29, UiTheme.RED)
-	UiTheme.caption(_signboard, "再投 1 枚通用筹码，重发本轮", Rect2(0, 60, 312, 32), 17, UiTheme.GOLD)
+	UiTheme.caption(_signboard, "花 1 枚通用，退本手押注并重发", Rect2(0, 60, 312, 32), 17, UiTheme.GOLD)
 	_grid.pivot_offset.x = _grid.size.x / 2
 	_table.add_child(_line)
 	_line.chip_popped.connect(_highlight_cards)
@@ -216,7 +216,7 @@ func _on_slot_pressed(index: int) -> void:
 		_hint.text = _stake_text()
 	else:
 		_stand.hide()
-		_hint.text = "爆牌！" if not _match.lost_count else "爆牌  ·  失去 %d 枚押注" % _match.lost_count
+		_hint.text = "爆牌！" if not _match.lost_count else "爆牌  ·  本手押注 %d 枚" % _match.lost_count
 	await get_tree().create_timer(0.28).timeout
 	if _match.phase == FlipMatch.Phase.PLAYING:
 		_enable_play()
@@ -243,8 +243,8 @@ func _on_slot_pressed(index: int) -> void:
 
 
 func _bust_text() -> String:
-	var loss := "失去 %d 枚押注  ·  " % _match.lost_count if _match.lost_count else ""
-	return loss + "拖通用筹码到金框内救场"
+	var refund := "救场退 %d 枚  ·  " % _match.lost_count if _match.lost_count else ""
+	return refund + "拖通用筹码到金框内救场"
 
 
 func _on_handling(handling: bool) -> void:
@@ -256,7 +256,7 @@ func _on_handling(handling: bool) -> void:
 		_hint.text = "松手投向金框内" if handling else _bust_text()
 		_signboard.visible = not handling
 	elif _match.phase == FlipMatch.Phase.BETTING:
-		_hint.text = "松手投向牌桌  ·  爆牌会失去全部押注" if handling else _stake_text()
+		_hint.text = "松手投向牌桌  ·  留 1 枚通用可救场" if handling else _stake_text()
 		_begin.disabled = handling
 		if not handling:
 			_enable_play()
@@ -283,7 +283,7 @@ func _on_landed(kind: int, center: Vector2, angle: float) -> void:
 	_forfeit.hide()
 	_bust.hide()
 	_signboard.show()
-	_hint.text = "救场成功！本轮可重新押注"
+	_hint.text = "救场成功  ·  已退本手押注，可重新投注"
 	await _collect()
 	_deal()
 
@@ -314,7 +314,7 @@ func _resolve_round() -> void:
 
 func _play_chips() -> void:
 	_pile.hide()
-	_hint.text = "爆牌  ·  押注全部作废" if _match.lost_count else "停牌  ·  按翻开顺序结算"
+	_hint.text = "爆牌  ·  本手加成作废" if _match.lost_count else "停牌  ·  按翻开顺序结算"
 	await _line.resolve(_match.tally, _throw)
 	_pile.show()
 
@@ -390,7 +390,10 @@ func _show_result() -> void:
 	if _match.reward > 0:
 		balance = "奖励 +%d 通用筹码  ·  现有 %d 枚" % [_match.reward, left]
 	UiTheme.caption(_result, balance, Rect2(10, 151, 316, 28), 15)
-	var primary := UiTheme.button(_result, "进入筹码商店" if won else "重试本关", Rect2(23, 194, 290, 52))
+	var action := "进入筹码商店" if won else "重试本关"
+	if not won and _match.retry_refund_count():
+		action = "重试本关  ·  退 %d 枚押注" % _match.retry_refund_count()
+	var primary := UiTheme.button(_result, action, Rect2(23, 194, 290, 52))
 	primary.visible = not cleared
 	primary.pressed.connect(_show_shop if won else _continue_run, CONNECT_ONE_SHOT)
 	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if cleared else 257, 290, 48), UiTheme.ACTION_RED)
@@ -412,8 +415,8 @@ func _continue_run() -> void:
 	if _match.level_won:
 		if not RunSession.advance_after_win():
 			return
-	else:
-		RunSession.retry_level()
+	elif not RunSession.retry_level(_match):
+		return
 	get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
 
 

@@ -54,6 +54,7 @@ func advance_after_win() -> bool:
 	return true
 
 
-func retry_level() -> void:
-	if not active and not run_cleared:
-		active = true
+func retry_level(game: FlipMatch) -> bool:
+	if not active or game.level_index != level_index or game.chips != chips or game.deck != deck:
+		return false
+	return game.claim_retry()
