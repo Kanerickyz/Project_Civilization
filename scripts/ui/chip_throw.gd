@@ -22,6 +22,8 @@ var _shadow: Panel
 var _sound: AudioStreamPlayer
 var _counts: Array[Label] = []
 var _rescue_count: Label
+var _special_hint: Label
+var _specials: Array[int] = []
 var _available: Array[bool] = []
 var _selected := -1
 var _pointer := RELEASED
@@ -37,7 +39,7 @@ static func texture_for(kind: int) -> Texture2D:
 	var texture := AtlasTexture.new()
 	texture.atlas = SUITS
 	var side := SUITS.get_height()
-	texture.region = Rect2(ChipRack.SUIT_KINDS.find(kind) * side, 0, side, side)
+	texture.region = Rect2((kind - 1) * side, 0, side, side)
 	texture.filter_clip = true
 	return texture
 
@@ -46,20 +48,37 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	UiTheme.picture(self, TRAY, Rect2(TRAY_POS, Vector2(361, 105)))
 	_rescue_count = UiTheme.caption(self, "", Rect2(24, 734, 101, 20), 12, UiTheme.GOLD)
-	UiTheme.caption(self, "花色筹码  ·  每枚 ×2，可叠加", Rect2(130, 734, 239, 20), 12, UiTheme.SCORE_BLUE)
+	UiTheme.caption(self, "特殊筹码", Rect2(130, 734, 239, 20), 13, UiTheme.SCORE_BLUE)
+	_special_hint = UiTheme.caption(self, "过关后可在商店购买\n花色加成、换色或整轮翻倍", Rect2(130, 755, 239, 59), 14)
 	_shadow = UiTheme.panel(self, Rect2(0, 0, 46, 46), Color.BLACK, Color.BLACK)
 	_shadow.add_theme_stylebox_override("panel", UiTheme.frame(Color.BLACK, Color.BLACK, 23))
 	_shadow.pivot_offset = Vector2(23, 23)
 	_shadow.hide()
 	for kind in ChipRack.Kind.size():
-		var pos := tray_center(kind)
-		_tokens.append(UiTheme.picture(self, texture_for(kind), Rect2(pos - HALF, HALF * 2)))
-		_counts.append(UiTheme.caption(self, "", Rect2(pos.x - 30, 798, 60, 20), 13))
+		_tokens.append(UiTheme.picture(self, texture_for(kind), Rect2(Vector2.ZERO, HALF * 2)))
+		_counts.append(UiTheme.caption(self, "", Rect2(0, 798, 78, 20), 13))
 		_available.append(false)
 	_sound = AudioStreamPlayer.new()
 	_sound.stream = CLINK
 	_sound.volume_db = -5.0
 	add_child(_sound)
+
+
+## 每次发牌时排一次槽，投完最后一枚也保留原位，方便回收。
+func arrange(game: FlipMatch) -> void:
+	_specials.clear()
+	for kind in range(1, ChipRack.Kind.size()):
+		if game.chips.count(kind):
+			_specials.append(kind)
+	_special_hint.visible = _specials.is_empty()
+	for kind in _tokens.size():
+		var present := kind == ChipRack.Kind.COMMON or kind in _specials
+		_tokens[kind].visible = present
+		_counts[kind].visible = present
+		if present:
+			_tokens[kind].position = tray_center(kind) - HALF
+			_counts[kind].position.x = tray_center(kind).x - 39
+	refresh(game)
 
 
 func refresh(game: FlipMatch) -> void:
@@ -73,9 +92,36 @@ func refresh(game: FlipMatch) -> void:
 		_counts[kind].modulate.a = 0.65 if amount == 0 else 1.0
 
 
-static func tray_center(kind: int) -> Vector2:
-	var x := 58 if kind == ChipRack.Kind.COMMON else 145 + ChipRack.SUIT_KINDS.find(kind) * 59
+func tray_center(kind: int) -> Vector2:
+	var x := 58.0
+	if kind != ChipRack.Kind.COMMON:
+		x = 233.5 + (_specials.find(kind) - (_specials.size() - 1) / 2.0) * 78
 	return TRAY_POS + Vector2(x, 50)
+
+
+func play_reward(amount: int, final_balance: int) -> void:
+	var common := ChipRack.Kind.COMMON
+	var destination := tray_center(common)
+	for i in amount:
+		var coin := UiTheme.picture(self, COMMON, Rect2(172, 105, 50, 50))
+		coin.z_index = 4
+		var fly := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fly.tween_method(func(t: float):
+			var center := Vector2(197, 130).lerp(destination, t)
+			coin.position = center - HALF + Vector2(90 * sin(t * PI), 0)
+			coin.scale = Vector2.ONE * (1.0 + 0.6 * sin(t * PI))
+			coin.rotation = t * TAU
+		, 0.0, 1.0, 0.42)
+		await fly.finished
+		coin.queue_free()
+		_sound.play()
+		_tokens[common].modulate.a = 1
+		_counts[common].modulate.a = 1
+		_counts[common].text = "通用 ×%d" % (final_balance - amount + i + 1)
+		var jump := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		for view in [_tokens[common], _counts[common]]:
+			jump.tween_property(view, "scale", Vector2.ONE, 0.22).from(Vector2(1.32, 1.32))
+		await jump.finished
 
 
 func _input(event: InputEvent) -> void:

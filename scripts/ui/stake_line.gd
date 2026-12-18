@@ -3,6 +3,7 @@ extends Control
 ## 按落桌顺序陈列押注。只回放计分明细，不改余额、分数或回合阶段。
 
 signal chip_popped(step: BlackjackScore.ChipStep)
+signal card_counted(index: int, points: int)
 
 const CENTER := Vector2(196.5, 607)
 const HALF := Vector2(21, 21)
@@ -46,10 +47,10 @@ func place(kind: int, center: Vector2, angle: float) -> void:
 	tween.tween_property(chip, "scale", Vector2.ONE, 0.24)
 
 
-func resolve(tally: BlackjackScore) -> void:
+func resolve(tally: BlackjackScore, tray: ChipThrow) -> void:
 	var bust := BlackjackScore.is_bust(tally.points)
-	_effect.text = "爆牌" if bust else "基础分"
-	_running.text = "本轮  %d 分" % (0 if bust else tally.points)
+	_effect.text = "爆牌" if bust else "逐张计分"
+	_running.text = "本轮  0 分"
 	_running.add_theme_color_override("font_color", UiTheme.RED if bust else UiTheme.SCORE_BLUE)
 	_bar.scale = Vector2(0.75, 0.75)
 	_bar.show()
@@ -57,15 +58,31 @@ func resolve(tally: BlackjackScore) -> void:
 	intro.tween_property(_bar, "scale", Vector2.ONE, 0.19)
 	await intro.finished
 	if not bust:
+		var running := 0
+		for i in tally.card_points.size():
+			var points := tally.card_points[i]
+			card_counted.emit(i, points)
+			_effect.text = "第 %d 张   +%d" % [i + 1, points]
+			_tick.pitch_scale = 0.90 + i * 0.07
+			_tick.play()
+			var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			count.tween_method(func(n: int): _running.text = "牌面  %d 分" % n, running, running + points, 0.19)
+			count.parallel().tween_property(_running, "scale", Vector2.ONE, 0.19).from(Vector2(1.12, 1.12))
+			count.tween_interval(0.24)
+			await count.finished
+			running += points
 		for i in tally.steps.size():
-			if tally.steps[i].kind != ChipRack.Kind.COMMON:
+			if tally.steps[i].kind in ChipRack.SUIT_KINDS:
 				await _pop_chip(i, tally.steps[i], false)
 		await _multiply_cards(tally)
 		for i in tally.steps.size():
 			if tally.steps[i].kind == ChipRack.Kind.COMMON:
 				await _pop_chip(i, tally.steps[i], false)
+		for i in tally.steps.size():
+			if tally.steps[i].kind == ChipRack.Kind.PAIR or tally.steps[i].kind in ChipRack.SINGLE_SUITS:
+				await _pop_chip(i, tally.steps[i], false)
 		if not _chips.is_empty():
-			await _return_chips(tally.steps)
+			await _return_chips(tally.steps, tray)
 	else:
 		for i in tally.steps.size():
 			await _pop_chip(i, tally.steps[i], true)
@@ -92,9 +109,13 @@ func _pop_chip(index: int, step: BlackjackScore.ChipStep, bust: bool) -> void:
 	var tilt := -0.14 if index % 2 == 0 else 0.14
 	var modifier := "+1" if step.kind == ChipRack.Kind.COMMON else "×%d" % step.multiplier
 	_effect.text = "%s  %s" % [ChipRack.TITLES[step.kind], modifier]
-	var stage := "本轮" if bust or step.kind == ChipRack.Kind.COMMON else "牌面"
+	var stage := "牌面" if not bust and step.kind in ChipRack.SUIT_KINDS else "本轮"
 	_running.text = "%s  %d 分" % [stage, step.subtotal]
-	_burst.text = "作废" if bust else "+%d" % step.bonus
+	_burst.text = "作废" if bust else ("+%d" % step.bonus if step.bonus else "未中")
+	if not bust and step.multiplier == 2 and step.kind not in ChipRack.SUIT_KINDS:
+		_burst.text = "×2"
+	if bust:
+		_effect.text = ChipRack.TITLES[step.kind] + "  失去"
 	_burst.add_theme_color_override("font_color", UiTheme.RED if bust else UiTheme.GOLD)
 	_burst.position = Vector2(clampf(home.x + HALF.x, 55, 338) - 53, home.y - 58)
 	_burst.rotation = tilt
@@ -122,10 +143,10 @@ func _pop_chip(index: int, step: BlackjackScore.ChipStep, bust: bool) -> void:
 	chip.z_index = 0
 
 
-func _return_chips(steps: Array[BlackjackScore.ChipStep]) -> void:
+func _return_chips(steps: Array[BlackjackScore.ChipStep], tray: ChipThrow) -> void:
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	for i in _chips.size():
-		var end := ChipThrow.tray_center(steps[i].kind) - HALF
+		var end := tray.tray_center(steps[i].kind) - HALF
 		_chips[i].z_index = 2
 		tween.tween_property(_chips[i], "position", end, 0.21).set_delay(0.035 * i)
 		tween.tween_property(_chips[i], "rotation", PI, 0.21).set_delay(0.035 * i)
