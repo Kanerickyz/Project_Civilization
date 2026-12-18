@@ -7,10 +7,10 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 ## 当前系统
 
 - **入口**：`scenes/main/main_menu.tscn` → `match.tscn`；通关进下一关
-- **闯关**：`RunSession` autoload（关卡下标、种子）
-- **对局**：`FlipMatch`（三轮、九点、爆牌/停牌、通关判定）
+- **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack`）
+- **对局**：`FlipMatch`（三轮、九张、爆牌选择/停牌、通关判定）
 - **牌组**：`PokerDeck` + `PokerCard`；计分 `BlackjackScore`
-- **表现**：`CardSlotView` 翻牌缩放；`MatchScreen` 顶栏/舞台/底栏
+- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`MatchScreen` 串联展示与结算
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
@@ -23,12 +23,13 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 | `scripts/core/` | 加载烟测 |
 | `scenes/main/` | 主菜单、对局场景 |
 | `assets/fonts/` | 中文 UI 字体 |
+| `assets/poker/` | 原创牌面图集、牌背、桌布、计分窗、筹码、音效 |
 | `tools/` | Godot 安装与验收脚本 |
 
 ## 表现与逻辑
 
-- 对局用全屏 `Control`；卡牌为程序绘制 Panel/Label。
-- 逻辑在 `FlipMatch`，绘制与输入在 `MatchScreen` / `CardSlotView`。
+- 对局用全屏 `Control`，逻辑牌桌居中，四花色 × 十三点数从图集裁出。
+- `FlipMatch` 的 `BUST_CHOICE` 冻结本轮，`ChipThrow` 命中落桌才通知逻辑扣牌并重发。放弃和用尽都走同一结算路径。
 - 关卡进度在 `RunSession`，场景重载时按 `level_index` 开新一关。
 
 ## 扩展约定
