@@ -15,13 +15,19 @@ enum Phase {
 	ROUND_OVER,
 	LEVEL_OVER,
 	BUST_CHOICE,
+	BETTING,
 }
+
+class DeckEntry:
+	enum State { UNKNOWN, REVEALED, DISCARDED }
+	var card: PokerCard
+	var state := State.UNKNOWN
 
 var chips: ChipRack
 var level_index: int = 0
 var target: int = LevelCatalog.target_for(0)
 var round_index: int = 0 ## 0..2 当前轮
-var phase: Phase = Phase.PLAYING
+var phase: Phase = Phase.BETTING
 var deck: PokerDeck = PokerDeck.new()
 var slot_cards: Array[PokerCard] = [] ## 本轮 9 张
 var slot_face_up: PackedByteArray = PackedByteArray() ## 0/1
@@ -33,9 +39,11 @@ var tally := BlackjackScore.new()
 var lost_count := 0
 var returned_count := 0
 var reward := 0
+var pending_conversion := -1
+var _before_conversion: Dictionary[PokerCard, PokerCard] = {}
 
 
-func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null) -> void:
+func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null, run_deck: PokerDeck = null) -> void:
 	chips = rack if rack != null else ChipRack.new()
 	level_index = clampi(p_level_index, 0, LevelCatalog.LEVEL_COUNT - 1)
 	target = LevelCatalog.target_for(level_index)
@@ -43,6 +51,7 @@ func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null
 	round_scores.clear()
 	level_won = false
 	reward = 0
+	deck = run_deck if run_deck != null else PokerDeck.new()
 	deck.setup(seed_value)
 	_start_round()
 	state_changed.emit()
@@ -71,17 +80,63 @@ func hand_score() -> int:
 
 
 func can_stake(kind: int) -> bool:
-	if phase != Phase.PLAYING or not flipped_order.is_empty() or chips == null:
+	if phase != Phase.BETTING or pending_conversion >= 0 or chips == null:
 		return false
 	return chips.count(kind) > 0
 
 
+func has_wagered() -> bool:
+	return not stakes.is_empty() or not _before_conversion.is_empty()
+
+
 func stake(kind: int) -> bool:
-	if not can_stake(kind) or not chips.take(kind):
+	if not can_stake(kind):
 		return false
-	stakes.append(kind)
+	if kind in ChipRack.CONVERSIONS:
+		pending_conversion = kind
+	else:
+		chips.take(kind)
+		stakes.append(kind)
 	state_changed.emit()
 	return true
+
+
+func convert_slot(slot: int) -> bool:
+	if phase != Phase.BETTING or pending_conversion < 0 or slot < 0 or slot >= slot_cards.size():
+		return false
+	if not chips.take(pending_conversion):
+		return false
+	var card := slot_cards[slot]
+	if not _before_conversion.has(card):
+		_before_conversion[card] = card.duplicate_card()
+	card.suit = ChipRack.CONVERSIONS.find(pending_conversion) as PokerCard.Suit
+	pending_conversion = -1
+	state_changed.emit()
+	return true
+
+
+func start_flipping() -> bool:
+	if phase != Phase.BETTING or pending_conversion >= 0 or slot_cards.is_empty():
+		return false
+	phase = Phase.PLAYING
+	state_changed.emit()
+	return true
+
+
+## 顺序固定，不区分未抽牌与桌上盖牌。暗改在翻开或弃置前仍显示原花色，避免对照反查点数。
+func deck_snapshot() -> Array[DeckEntry]:
+	var entries: Array[DeckEntry] = []
+	var revealed := _hand()
+	for card in deck.cards:
+		var entry := DeckEntry.new()
+		if card in deck.discard_pile:
+			entry.state = DeckEntry.State.DISCARDED
+		elif card in revealed:
+			entry.state = DeckEntry.State.REVEALED
+		var shown: PokerCard = _before_conversion.get(card, card) if entry.state == DeckEntry.State.UNKNOWN else card
+		entry.card = shown.duplicate_card()
+		entries.append(entry)
+	return entries
 
 
 func flipped_count() -> int:
@@ -159,7 +214,9 @@ func advance_after_round() -> void:
 
 
 func _start_round() -> void:
-	phase = Phase.PLAYING
+	phase = Phase.BETTING
+	_before_conversion.clear()
+	pending_conversion = -1
 	stakes.clear()
 	tally = BlackjackScore.new()
 	lost_count = 0

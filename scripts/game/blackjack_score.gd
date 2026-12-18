@@ -1,6 +1,6 @@
 class_name BlackjackScore
 extends RefCounted
-## 一次翻牌的计分明细。点数、停牌预览和逐枚结算共用同一份结果。
+## 一次翻牌的计分明细。停牌后才由界面按阶段揭示。
 
 class ChipStep:
 	var kind: int
@@ -10,6 +10,7 @@ class ChipStep:
 
 var points := 0
 var card_count := 0
+var card_points: Array[int] = []
 var face_score := 0
 var scaled_score := 0
 var value := 0
@@ -63,24 +64,33 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 	result.face_score = 0 if bust else result.points
 	var by_kind: Dictionary[int, int] = {}
 	var hard_total := 0
-	var soft_kind := -1
+	var soft_index := -1
+	var best_aces := -1
+	var ranks: Array[int] = []
+	var has_pair := false
 	for card in cards:
 		var kind: int = ChipRack.SUIT_KINDS[card.suit]
+		has_pair = has_pair or card.rank in ranks
+		ranks.append(card.rank)
 		hard_total += card.hard_points()
 		by_kind[kind] = by_kind.get(kind, 0) + card.hard_points()
 		# 原始点数不变时，让押注倍率最高的 A 取 11。
-		if card.rank == 1 and (soft_kind < 0 or stakes.count(kind) > stakes.count(soft_kind)):
-			soft_kind = kind
-	if soft_kind >= 0:
-		by_kind[soft_kind] += result.points - hard_total
+		if card.rank == 1 and stakes.count(kind) > best_aces:
+			soft_index = result.card_points.size()
+			best_aces = stakes.count(kind)
+		result.card_points.append(card.hard_points())
+	if soft_index >= 0 and result.points > hard_total:
+		result.card_points[soft_index] += 10
+		by_kind[ChipRack.SUIT_KINDS[cards[soft_index].suit]] += 10
+	var single_suit := by_kind.size() == 1
 
-	# 保留桌上位置。花色先叠乘，通用即使先投也最后结算。
+	# 保留桌上位置。先花色，再张数、通用，最后才应用整轮倍率。
 	var multipliers: Dictionary[int, int] = {}
 	for kind in stakes:
 		var step := ChipStep.new()
 		step.kind = kind
 		result.steps.append(step)
-		if kind == ChipRack.Kind.COMMON:
+		if kind not in ChipRack.SUIT_KINDS:
 			continue
 		multipliers[kind] = multipliers.get(kind, 1) * 2
 		step.multiplier = multipliers[kind]
@@ -96,4 +106,16 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 			step.bonus = 0 if bust else 1
 			result.value += step.bonus
 			step.subtotal = result.value
+	for step in result.steps:
+		var matched := false
+		if step.kind == ChipRack.Kind.PAIR:
+			matched = has_pair
+		elif step.kind in ChipRack.SINGLE_SUITS:
+			matched = single_suit and step.kind == ChipRack.SINGLE_SUITS[cards[0].suit]
+		else:
+			continue
+		step.multiplier = 2 if matched and not bust else 1
+		step.bonus = result.value if step.multiplier == 2 else 0
+		result.value += step.bonus
+		step.subtotal = result.value
 	return result
