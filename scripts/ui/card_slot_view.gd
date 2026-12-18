@@ -56,7 +56,9 @@ func _animate() -> Tween:
 
 func _lift(raised: bool) -> void:
 	if interactive:
-		_animate().tween_property(_paper, "position:y", -5.0 if raised else 0.0, 0.09)
+		var tween := _animate().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(_paper, "position:y", -6.0 if raised else 0.0, 0.14)
+		tween.parallel().tween_property(_paper, "rotation", -0.035 if raised else 0.0, 0.14)
 
 
 func deal() -> void:
@@ -77,17 +79,31 @@ func deal() -> void:
 func play_flip(card: PokerCard) -> void:
 	interactive = false
 	z_index = 1
-	var tween := _animate()
-	tween.tween_property(_paper, "position:y", -12.0, 0.11)
-	tween.parallel().tween_property(_paper, "rotation", -0.06, 0.11)
-	tween.parallel().tween_property(_paper, "scale", Vector2(1.06, 1.06), 0.07)
-	tween.tween_property(_paper, "scale", Vector2(0.02, 1.12), 0.075)
+	var tilt := -0.09 if slot_index % 2 == 0 else 0.09
+	var tween := _animate().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_paper, "position:y", -14.0, 0.11)
+	tween.parallel().tween_property(_paper, "rotation", tilt, 0.11)
+	tween.parallel().tween_property(_paper, "scale", Vector2(1.06, 1.06), 0.09)
+	tween.tween_property(_paper, "scale", Vector2(0.02, 1.12), 0.07).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func(): _paper.texture = face(card))
-	tween.tween_property(_paper, "scale", Vector2(1.07, 1.05), 0.10)
-	tween.parallel().tween_property(_paper, "rotation", 0.02, 0.10)
-	tween.tween_property(_paper, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.10)
-	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.10)
+	tween.tween_property(_paper, "scale", Vector2(1.09, 1.05), 0.09)
+	tween.parallel().tween_property(_paper, "rotation", -tilt * 0.6, 0.09)
+	tween.tween_property(_paper, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_BACK)
+	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.18).set_trans(Tween.TRANS_BACK)
+	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.17).set_trans(Tween.TRANS_BACK)
+	tween.tween_callback(func(): z_index = 0)
+
+
+func pulse() -> void:
+	z_index = 1
+	var tilt := 0.065 if slot_index % 2 else -0.065
+	var tween := _animate().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_paper, "position:y", -9.0, 0.12)
+	tween.parallel().tween_property(_paper, "rotation", tilt, 0.12)
+	tween.parallel().tween_property(_paper, "scale", Vector2(1.08, 1.08), 0.12)
+	tween.tween_property(_paper, "position:y", 0.0, 0.21)
+	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.21)
+	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.21)
 	tween.tween_callback(func(): z_index = 0)
 
 

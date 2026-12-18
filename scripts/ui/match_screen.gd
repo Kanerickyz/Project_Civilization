@@ -10,6 +10,7 @@ const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
 @onready var _overlay: ColorRect = %ResultOverlay
 @onready var _result: Control = $ResultOverlay/Result
 @onready var _throw := ChipThrow.new()
+@onready var _line := StakeLine.new()
 @onready var _flip_sound := AudioStreamPlayer.new()
 
 var _match := FlipMatch.new()
@@ -20,6 +21,7 @@ var _target: Label
 var _score: Label
 var _hand: Label
 var _hint: Label
+var _pile: Panel
 var _deck: Label
 var _stand: Button
 var _forfeit: Button
@@ -59,11 +61,11 @@ func _build_table() -> void:
 	_hint = UiTheme.caption(_table, "", Rect2(0, 623, 393, 31), 16)
 	_hint.add_theme_constant_override("outline_size", 3)
 	_hint.add_theme_color_override("font_outline_color", Color("#481a17"))
-	var pile := UiTheme.panel(_table, Rect2(17, 660, 119, 55), Color("#211d21"), Color("#c77b35"))
+	_pile = UiTheme.panel(_table, Rect2(17, 660, 119, 55), Color("#211d21"), Color("#c77b35"))
 	for i in 3:
-		var back := UiTheme.picture(pile, CardSlotView.BACK, Rect2(8 + i * 2, 9 - i, 30, 40))
+		var back := UiTheme.picture(_pile, CardSlotView.BACK, Rect2(8 + i * 2, 9 - i, 30, 40))
 		back.rotation_degrees = -8 + i * 7
-	_deck = UiTheme.caption(pile, "", Rect2(43, 3, 71, 48), 13)
+	_deck = UiTheme.caption(_pile, "", Rect2(43, 3, 71, 48), 13)
 	_stand = UiTheme.button(_table, "停牌结算", Rect2(147, 660, 229, 55))
 	_forfeit = UiTheme.button(_table, "放弃本轮  ·  0 分", Rect2(147, 660, 229, 55), UiTheme.ACTION_RED)
 	_stand.pressed.connect(_resolve_round)
@@ -73,6 +75,9 @@ func _build_table() -> void:
 	_signboard = UiTheme.panel(_bust, Rect2(18, 173, 312, 106), Color("#251921"), UiTheme.GOLD)
 	_banner = UiTheme.caption(_signboard, "", Rect2(0, 8, 312, 48), 29, UiTheme.RED)
 	UiTheme.caption(_signboard, "再投 1 枚通用筹码，重发本轮", Rect2(0, 60, 312, 32), 17, UiTheme.GOLD)
+	_grid.pivot_offset.x = _grid.size.x / 2
+	_table.add_child(_line)
+	_line.chip_popped.connect(_highlight_cards)
 	_table.add_child(_throw)
 	_throw.target = _bust.get_rect()
 	_throw.handling_changed.connect(_on_handling)
@@ -99,6 +104,8 @@ func _deal() -> void:
 	_throw.enabled = false
 	_forfeit.hide()
 	_bust.hide()
+	_grid.scale = Vector2.ONE
+	_hint.position.y = 623
 	_stand.show()
 	_stand.disabled = true
 	_throw.refresh(_match)
@@ -128,15 +135,22 @@ func _enable_play() -> void:
 func _stake_text() -> String:
 	var bets: Array[String] = []
 	var common := _match.stakes.count(ChipRack.Kind.COMMON)
+	for kind in ChipRack.SUIT_KINDS:
+		var count := _match.stakes.count(kind)
+		if count:
+			bets.append("%s×%d" % [ChipRack.TITLES[kind], 1 << count])
+	if _match.flipped_count() > 0:
+		var tally := _match.tally
+		var formula := "%d 分 × %d 张" % [tally.face_score, tally.card_count]
+		if common:
+			formula += " + 通用 %d" % common
+		if bets.is_empty():
+			return formula + "  ·  超过 21 点爆牌"
+		return "  ".join(bets) + "  ·  " + formula
 	if common:
 		bets.append("通用 +%d" % common)
-	for kind in ChipRack.SUIT_KINDS:
-		if kind in _match.stakes:
-			bets.append("%s ×2" % ChipRack.TITLES[kind])
 	if not bets.is_empty():
 		return "已押：" + "  ".join(bets)
-	if _match.flipped_count() > 0:
-		return "本轮未押注  ·  超过 21 点爆牌"
 	for kind in ChipRack.Kind.size():
 		if _match.can_stake(kind):
 			return "翻牌前可投筹码到牌桌，也可直接翻牌"
@@ -172,6 +186,8 @@ func _on_slot_pressed(index: int) -> void:
 	var shake := create_tween()
 	for delta in [6, -5, 3, 0]:
 		shake.tween_property(_grid, "position:x", origin + delta, 0.045)
+	if _match.lost_count:
+		await _play_chips()
 	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
 		# 留出导致爆牌的那张牌，便于核对本轮点数。
 		_signboard.position.y = 323 if index in [3, 4, 5] else 173
@@ -206,11 +222,16 @@ func _on_handling(handling: bool) -> void:
 			slot.interactive = not handling and _match.can_flip(slot.slot_index)
 
 
-func _on_landed(kind: int) -> void:
+func _on_landed(kind: int, center: Vector2, angle: float) -> void:
 	if _match.phase == FlipMatch.Phase.PLAYING:
 		if _match.stake(kind):
+			if _match.stakes.size() == 1:
+				# 留出一行摆放筹码，不盖牌面或缩小无押注时的九宫格。
+				var fit := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				fit.tween_property(_grid, "scale", Vector2(0.92, 0.92), 0.18)
+				_hint.position.y = 628
+			_line.place(kind, center, angle)
 			_throw.refresh(_match)
-			_pop(_hint)
 		return
 	if not _match.rescue_round(kind):
 		return
@@ -231,9 +252,39 @@ func _resolve_round() -> void:
 	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
 		if _forfeit.disabled or not _match.forfeit_round():
 			return
-	elif not _match.stand():
-		return
+	else:
+		if not _match.can_stand():
+			return
+		_busy = true
+		_stand.disabled = true
+		for slot in _slots:
+			slot.interactive = false
+		var press := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		press.tween_property(_stand, "scale", Vector2.ONE, 0.18).from(Vector2(0.86, 0.86))
+		press.parallel().tween_property(_stand, "rotation", 0.0, 0.18).from(-0.055)
+		for i in _match.flipped_order:
+			_slots[i].pulse()
+		await press.finished
+		_stand.hide()
+		await _play_chips()
+		if not _match.stand():
+			return
 	_show_settlement()
+
+
+func _play_chips() -> void:
+	_pile.hide()
+	_hint.text = "爆牌  ·  押注全部作废" if _match.lost_count else "花色加成后的牌面分 × 翻开张数 + 通用分"
+	await _line.resolve(_match.tally)
+	_pile.show()
+
+
+func _highlight_cards(step: BlackjackScore.ChipStep) -> void:
+	if step.bonus == 0:
+		return
+	for i in _match.flipped_order:
+		if step.kind == ChipRack.SUIT_KINDS[_match.slot_cards[i].suit]:
+			_slots[i].pulse()
 
 
 func _show_settlement() -> void:
@@ -254,7 +305,9 @@ func _show_settlement() -> void:
 		_hint.text = "爆牌 0 分"
 		if _match.lost_count:
 			_hint.text += "  ·  失去 %d 枚押注" % _match.lost_count
-	_score.text = str(_match.level_score())
+	var bank := _match.level_score()
+	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	count.tween_method(func(n: int): _score.text = str(n), bank - points, bank, 0.28)
 	_pop(_score)
 	await get_tree().create_timer(0.8).timeout
 	_match.advance_after_round()
