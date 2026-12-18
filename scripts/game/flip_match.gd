@@ -19,7 +19,7 @@ enum Phase {
 
 var chips: ChipRack
 var level_index: int = 0
-var target: int = 40
+var target: int = LevelCatalog.target_for(0)
 var round_index: int = 0 ## 0..2 当前轮
 var phase: Phase = Phase.PLAYING
 var deck: PokerDeck = PokerDeck.new()

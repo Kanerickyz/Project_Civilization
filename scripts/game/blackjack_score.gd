@@ -9,6 +9,9 @@ class ChipStep:
 	var subtotal: int
 
 var points := 0
+var card_count := 0
+var face_score := 0
+var scaled_score := 0
 var value := 0
 var steps: Array[ChipStep] = []
 
@@ -55,9 +58,10 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 	if cards.is_empty():
 		return result
 	result.points = total_from_cards(cards)
+	result.card_count = cards.size()
 	var bust := is_bust(result.points)
-	result.value = 0 if bust else result.points
-	var by_kind: Dictionary[int, int] = {ChipRack.Kind.COMMON: 1}
+	result.face_score = 0 if bust else result.points
+	var by_kind: Dictionary[int, int] = {}
 	var hard_total := 0
 	var soft_kind := -1
 	for card in cards:
@@ -70,18 +74,26 @@ static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackSc
 	if soft_kind >= 0:
 		by_kind[soft_kind] += result.points - hard_total
 
-	# 每次翻倍只加该花色当前的小计，不翻倍通用奖励或其他花色。
+	# 保留桌上位置。花色先叠乘，通用即使先投也最后结算。
 	var multipliers: Dictionary[int, int] = {}
 	for kind in stakes:
 		var step := ChipStep.new()
 		step.kind = kind
-		if kind != ChipRack.Kind.COMMON:
-			multipliers[kind] = multipliers.get(kind, 1) * 2
-		step.multiplier = multipliers.get(kind, 1)
-		step.bonus = 0 if bust else by_kind.get(kind, 0)
-		if kind != ChipRack.Kind.COMMON:
-			by_kind[kind] = step.bonus * 2
-		result.value += step.bonus
-		step.subtotal = result.value
 		result.steps.append(step)
+		if kind == ChipRack.Kind.COMMON:
+			continue
+		multipliers[kind] = multipliers.get(kind, 1) * 2
+		step.multiplier = multipliers[kind]
+		step.bonus = 0 if bust else by_kind.get(kind, 0)
+		by_kind[kind] = step.bonus * 2
+		result.face_score += step.bonus
+		step.subtotal = result.face_score
+
+	result.scaled_score = result.face_score * result.card_count
+	result.value = result.scaled_score
+	for step in result.steps:
+		if step.kind == ChipRack.Kind.COMMON:
+			step.bonus = 0 if bust else 1
+			result.value += step.bonus
+			step.subtotal = result.value
 	return result
