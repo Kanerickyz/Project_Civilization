@@ -1,6 +1,6 @@
 # 翻牌闯关 — 文档索引
 
-> 小丑牌味扑克翻牌 · 三轮九点 · 过线通关 · Godot 4.6 · 竖屏
+> 扑克翻牌 · 每关三轮，每轮九张 · 21 点 · Godot 4.6 · 竖屏
 
 玩法方向与已实现范围以 [GAME_VISION.md](./GAME_VISION.md) 为准。Features 里标明「已实现」的才可当作可玩功能。
 
@@ -11,8 +11,8 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 工程目录与系统划分 |
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
-| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现（最小）** · 翻牌闯关三关第一刀 |
-| [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | 历史 UI 原则存档；本切片视觉改为毡面/金色主行动 |
+| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现** · 三关翻牌与免死金牌 |
+| [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | 历史 UI 原则存档；现用暖色流纹牌桌 |
 
 ## 仓库里有什么
 
