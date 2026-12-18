@@ -16,6 +16,9 @@ var interactive := false:
 
 var _paper: TextureRect
 var _motion: Tween
+var _converted: TextureRect
+var _highlight: Panel
+var _bonus: Label
 
 
 static func face(card: PokerCard) -> AtlasTexture:
@@ -32,6 +35,13 @@ func _ready() -> void:
 	var shadow := UiTheme.panel(self, Rect2(1, 3, 102, 138), Color("#46241b"), UiTheme.INK)
 	shadow.modulate.a = 0.8
 	_paper = UiTheme.picture(self, BACK, Rect2(Vector2.ZERO, CARD_SIZE))
+	_converted = UiTheme.picture(_paper, null, Rect2(28, 46, 48, 48))
+	_highlight = UiTheme.panel(self, Rect2(-4, -5, 112, 150), Color.TRANSPARENT, UiTheme.GOLD)
+	_bonus = UiTheme.caption(self, "", Rect2(0, 0, 104, 54), 34, UiTheme.GOLD)
+	_bonus.add_theme_constant_override("outline_size", 9)
+	_bonus.add_theme_color_override("font_outline_color", UiTheme.INK)
+	_highlight.hide()
+	_bonus.hide()
 	mouse_entered.connect(_lift.bind(true))
 	mouse_exited.connect(_lift.bind(false))
 
@@ -63,6 +73,7 @@ func _lift(raised: bool) -> void:
 
 func deal() -> void:
 	interactive = false
+	_converted.hide()
 	_paper.texture = BACK
 	_paper.scale = Vector2(0.85, 0.85)
 	_paper.rotation = -0.08
@@ -76,8 +87,15 @@ func deal() -> void:
 	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.21)
 
 
+func mark_conversion(icon: Texture2D) -> void:
+	_converted.texture = icon
+	_converted.show()
+	pulse()
+
+
 func play_flip(card: PokerCard) -> void:
 	interactive = false
+	_converted.hide()
 	z_index = 1
 	var tilt := -0.09 if slot_index % 2 == 0 else 0.09
 	var tween := _animate().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -105,6 +123,20 @@ func pulse() -> void:
 	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.21)
 	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.21)
 	tween.tween_callback(func(): z_index = 0)
+
+
+func pop_points(points: int) -> void:
+	pulse()
+	_highlight.show()
+	_bonus.text = "+%d" % points
+	_bonus.show()
+	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_bonus, "position:y", 4.0, 0.18).from(44.0)
+	tween.parallel().tween_property(_bonus, "scale", Vector2.ONE, 0.16).from(Vector2(0.4, 0.4))
+	tween.tween_interval(0.13)
+	tween.tween_property(_bonus, "scale", Vector2.ZERO, 0.08)
+	tween.tween_callback(_bonus.hide)
+	tween.tween_callback(_highlight.hide)
 
 
 func collect() -> void:

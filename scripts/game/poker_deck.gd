@@ -3,6 +3,7 @@ extends RefCounted
 ## 52 张标准牌：抽牌 / 弃牌；不够时把弃牌洗回。
 
 
+var cards: Array[PokerCard] = [] ## 一趟内固定的 52 个实体，改花色不换对象。
 var draw_pile: Array[PokerCard] = []
 var discard_pile: Array[PokerCard] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -13,11 +14,12 @@ func setup(seed_value: int = -1) -> void:
 		_rng.randomize()
 	else:
 		_rng.seed = seed_value
-	draw_pile.clear()
+	if cards.is_empty():
+		for suit_i in PokerCard.Suit.size():
+			for rank in range(1, 14):
+				cards.append(PokerCard.new(suit_i as PokerCard.Suit, rank))
+	draw_pile = cards.duplicate()
 	discard_pile.clear()
-	for suit_i in PokerCard.Suit.size():
-		for rank in range(1, 14):
-			draw_pile.append(PokerCard.new(suit_i as PokerCard.Suit, rank))
 	shuffle_draw()
 
 

@@ -7,10 +7,10 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 ## 当前系统
 
 - **入口**：`scenes/main/main_menu.tscn` → `match.tscn`；通关进下一关
-- **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack`）
+- **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack` 和 `PokerDeck`）
 - **对局**：`FlipMatch`（三轮、九张、桌上押注、爆牌选择/停牌、通关判定）
-- **牌组**：`PokerDeck` + `PokerCard`；`BlackjackScore` 分开计算原始软点与花色叠乘、张数倍率、通用加分，输出预览和结算共用的明细
-- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`StakeLine` 展示桌面押注与逐枚回放；`ChipShop` 关间购买；`MatchScreen` 串联展示与结算
+- **牌组**：`PokerDeck` 保留 52 个 `PokerCard` 对象，切关时重洗而不重建。`BlackjackScore` 按原始点数判爆，输出逐张牌分、花色叠乘、张数倍率、通用加分和整轮倍率明细
+- **表现**：`CardSlotView` 起牌、翻面与逐张弹分；`ChipThrow` 投掷与奖励入槽；`StakeLine` 展示筹码与计分明细；`ChipShop` 关间购买与刷新；`DeckView` 只接收公开牌库快照；`MatchScreen` 串联展示与结算
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
@@ -29,8 +29,9 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 ## 表现与逻辑
 
 - 对局用全屏 `Control`，逻辑牌桌居中，四花色 × 十三点数从图集裁出。
-- `ChipThrow` 命中落桌后，`FlipMatch` 按阶段处理翻牌前押注或爆牌后的救场。停牌全退，爆牌先清空桌上押注；`BUST_CHOICE` 等待救场或放弃。放弃和耗尽共用结算路径。
-- `RunSession` 持有整趟 `ChipRack`，管理未押余额、每关一次的奖励、救场上限和商店购买。过关后离开商店再推进 `level_index`；重试沿用当前余额。
+- `BETTING` 允许押注或选取换色目标，选定才消耗一次性筹码；`start_flipping()` 锁定押注后进入 `PLAYING`。停牌全退桌上押注，爆牌先清空桌上押注；`BUST_CHOICE` 等待救场或放弃。放弃和耗尽共用结算路径。
+- `FlipMatch` 分开记录本次爆牌押注和本关未退款损失。救场先扣费再退本手；放弃或无法救场才把本手押注转入本关损失。正常停牌、转换消耗及救场费不计入损失。
+- `RunSession` 持有整趟 `ChipRack`，管理未押余额、每关一次的奖励、救场上限和商店购买。失败点击重试时，校验当前关、筹码盘和牌组后调用 `claim_retry()` 一次性退回损失，再重载场景；通关则清空损失，离开商店再推进 `level_index`。
 
 ## 扩展约定
 
