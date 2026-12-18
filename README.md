@@ -1,10 +1,10 @@
-# 据点自走棋（Project_Civilization）
+# 翻牌闯关（Project_Civilization）
 
-帝国时代 4 核心循环 → 回合制自走棋化 → **PvE 据点**。Godot 4.6。竖屏纯 2D 俯视格。
+小丑牌味**扑克翻牌闯关**：每关三轮 3×3 盖牌，靠近 21 不爆，三轮得分过线通关。Godot 4.6。竖屏。
 
 方向与已实现范围见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。
 
-绿场前快照：`backup/pre-greenfield-pve-20261207`。更早战术战棋：`backup/pre-pve-autochess-20261207`。
+旧据点自走棋已拆除；历史见备份分支与 git。
 
 ## 运行
 
@@ -14,7 +14,7 @@ bash tools/run_light_verify.sh
 godot --path .
 ```
 
-主菜单「开始对局」进入经营 → 部署 → 自动战。
+主菜单「开始闯关」进入关卡 1。
 
 ## 文档
 

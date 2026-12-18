@@ -19,16 +19,16 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.08, 0.14, 0.2, 1)
+color = Color(0.05, 0.14, 0.10, 1)
 
 [node name="AccentTop" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 120.0
+offset_bottom = 140.0
 grow_horizontal = 2
 mouse_filter = 2
-color = Color(0.14, 0.26, 0.4, 1)
+color = Color(0.08, 0.32, 0.20, 1)
 
 [node name="AccentBottom" type="ColorRect" parent="."]
 layout_mode = 1
@@ -36,35 +36,35 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -220.0
+offset_top = -240.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-color = Color(0.1, 0.18, 0.28, 1)
+color = Color(0.07, 0.22, 0.16, 1)
 
 [node name="Hero" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
 offset_left = 24.0
-offset_top = 72.0
+offset_top = 80.0
 offset_right = -24.0
-offset_bottom = 260.0
+offset_bottom = 320.0
 grow_horizontal = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Hero"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 34
-text = "据点自走棋"
+text = "翻牌闯关"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Hero"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "线性关卡 · 帝国循环 · PvE"
+text = "小丑牌味 · 九点翻牌 · 三轮通关"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -72,7 +72,7 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "直进第1关 · 胜后自动下一关 · 败则整局重开"
+text = "翻牌累计不超过 21 · 三轮得分之和达标即过关"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -94,7 +94,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-text = "开始远征"
+text = "开始闯关"
 
 [node name="ExitButton" type="Button" parent="BottomActions"]
 unique_name_in_owner = true
@@ -113,4 +113,4 @@ offset_top = -36.0
 offset_right = 220.0
 offset_bottom = -12.0
 grow_vertical = 0
-text = "v0.1.81"
+text = "v0.1.126"

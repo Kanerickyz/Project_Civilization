@@ -1,483 +1,214 @@
 extends Control
-## 战斗关卡 HUD：即时战（进关即开战，可边建边打）；胜后自动下一关，终局回主菜单。
-## HUD/按钮在 CanvasLayer 覆盖于战场之上；选中军事建筑招募/升级；选中资源建筑派工村民。
+## 翻牌闯关主舞台：顶栏目标/得分，中部 3×3，底栏停牌与牌堆信息。
 
 
-const AUTO_ADVANCE_SEC := 1.2
-
-@onready var _board: FlatBoardView = %FlatBoardView
-@onready var _phase_label: Label = %PhaseLabel
-@onready var _food_icon: TextureRect = %FoodIcon
-@onready var _food_label: Label = %FoodLabel
-@onready var _gold_icon: TextureRect = %GoldIcon
-@onready var _gold_label: Label = %GoldLabel
-@onready var _wood_icon: TextureRect = %WoodIcon
-@onready var _wood_label: Label = %WoodLabel
-@onready var _pop_label: Label = %PopLabel
-@onready var _hint_label: Label = %HintLabel
-@onready var _result_label: Label = %ResultLabel
-@onready var _unit_row: HBoxContainer = %UnitRow
-@onready var _build_grid: GridContainer = %BuildGrid
-@onready var _btn_age: Button = %AgeUp
-@onready var _btn_deploy: Button = %ToDeploy
-@onready var _btn_battle: Button = %StartBattle
-@onready var _btn_next: Button = %NextRound
-@onready var _btn_restart: Button = %Restart
-@onready var _btn_return: Button = %ReturnMap
-@onready var _btn_menu: Button = %BackMenu
 @onready var _background: ColorRect = $Background
-@onready var _hud_root: Control = %HudRoot
+@onready var _level_label: Label = %LevelLabel
+@onready var _target_label: Label = %TargetLabel
+@onready var _score_label: Label = %ScoreLabel
+@onready var _round_label: Label = %RoundLabel
+@onready var _hand_label: Label = %HandLabel
+@onready var _hint_label: Label = %HintLabel
+@onready var _deck_label: Label = %DeckLabel
+@onready var _stand_button: Button = %StandButton
+@onready var _card_grid: GridContainer = %CardGrid
+@onready var _overlay: ColorRect = %ResultOverlay
+@onready var _overlay_title: Label = %OverlayTitle
+@onready var _overlay_body: Label = %OverlayBody
+@onready var _overlay_primary: Button = %OverlayPrimary
+@onready var _overlay_secondary: Button = %OverlaySecondary
 
-var _match: MatchController
-var _drag_kind: EntityDef.Kind = EntityDef.Kind.HOUSE
-var _drag_active: bool = false
-var _ghost: TextureRect = null
-var _building_buttons: Dictionary = {} # Kind -> Button
-var _manage_signature: String = ""
-var _auto_advance_scheduled: bool = false
-var _auto_advance_token: int = 0
+var _match: FlipMatch = FlipMatch.new()
+var _slots: Array[CardSlotView] = []
+var _busy: bool = false
 
 
 func _ready() -> void:
 	UiTheme.apply(self)
-	UiTheme.style_background(_background)
-	UiTheme.style_label(_phase_label)
-	UiTheme.style_label(_food_label)
-	UiTheme.style_label(_gold_label)
-	UiTheme.style_label(_wood_label)
-	UiTheme.style_label(_pop_label, true)
+	UiTheme.style_background_felt(_background)
+	for label in [_level_label, _target_label, _score_label, _round_label, _hand_label]:
+		UiTheme.style_label(label)
 	UiTheme.style_label(_hint_label, true)
-	UiTheme.style_label(_result_label)
-	_match = MatchController.new()
-	_match.name = "MatchController"
-	add_child(_match)
-	_build_building_buttons()
-	_style_action_buttons()
-	_apply_icons()
-	_board.cell_pressed.connect(_on_cell_pressed)
-	_match.state_changed.connect(_refresh)
-	_match.battle_tick_advanced.connect(_refresh)
-	_match.combat_hits.connect(_on_combat_hits)
-	_btn_age.pressed.connect(func() -> void: _match.try_age_up())
-	_btn_deploy.pressed.connect(_match.begin_deploy_from_economy)
-	_btn_battle.pressed.connect(_match.start_battle)
-	_btn_next.pressed.connect(_match.continue_after_battle)
-	_btn_restart.pressed.connect(_match.restart_match)
-	_btn_return.pressed.connect(_on_return_pressed)
-	_btn_menu.pressed.connect(_on_menu_pressed)
-	## 即时制：进关即开战，隐藏「进入部署 / 开战」。
-	_btn_deploy.visible = false
-	_btn_battle.visible = false
-	_btn_next.text = "继续作战"
-	_refresh()
+	UiTheme.style_label(_deck_label, true)
+	UiTheme.style_button(_stand_button, UiTheme.Role.PRIMARY, 52.0)
+	UiTheme.style_button(_overlay_primary, UiTheme.Role.PRIMARY, 48.0)
+	UiTheme.style_button(_overlay_secondary, UiTheme.Role.TERTIARY, 44.0)
+
+	_stand_button.pressed.connect(_on_stand_pressed)
+	_overlay_primary.pressed.connect(_on_overlay_primary)
+	_overlay_secondary.pressed.connect(_on_overlay_secondary)
+	_overlay.visible = false
+
+	_build_slots()
+	_match.state_changed.connect(_refresh_hud)
+	_match.card_flipped.connect(_on_card_flipped)
+	_match.round_busted.connect(_on_round_busted)
+	_match.round_settled.connect(_on_round_settled)
+	_match.level_finished.connect(_on_level_finished)
+
+	if not RunSession.has_active_run():
+		RunSession.begin_run()
+	var seed_value := RunSession.run_seed ^ (RunSession.level_index * 9973)
+	_match.start_level(RunSession.level_index, seed_value)
+	_sync_board()
+	_refresh_hud()
 
 
-func _style_action_buttons() -> void:
-	for btn in _building_buttons.values():
-		UiTheme.style_button(btn, UiTheme.Role.TERTIARY, 40.0)
-	UiTheme.style_button(_btn_age, UiTheme.Role.SECONDARY, 44.0)
-	UiTheme.style_button(_btn_deploy, UiTheme.Role.SECONDARY, 48.0)
-	UiTheme.style_button(_btn_battle, UiTheme.Role.PRIMARY, 52.0)
-	UiTheme.style_button(_btn_next, UiTheme.Role.SECONDARY, 44.0)
-	UiTheme.style_button(_btn_restart, UiTheme.Role.SECONDARY, 44.0)
-	UiTheme.style_button(_btn_return, UiTheme.Role.PRIMARY, 48.0)
-	UiTheme.style_button(_btn_menu, UiTheme.Role.DANGER, 44.0)
-
-
-func _build_building_buttons() -> void:
-	for child in _build_grid.get_children():
+func _build_slots() -> void:
+	for child in _card_grid.get_children():
 		child.queue_free()
-	_building_buttons.clear()
-	for kind in ContentCatalog.buildable_building_kinds():
-		var def := ContentCatalog.def_for_kind(kind)
-		var btn := Button.new()
-		btn.text = _button_label_for(kind, def, MatchState.Age.DARK)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 40)
-		btn.add_theme_font_size_override("font_size", 11)
-		_build_grid.add_child(btn)
-		_building_buttons[kind] = btn
-		_bind_build(btn, kind)
-		_set_button_icon(btn, kind)
+	_slots.clear()
+	for i in LevelCatalog.GRID_SIZE:
+		var slot := CardSlotView.new()
+		slot.slot_index = i
+		slot.pressed_slot.connect(_on_slot_pressed)
+		_card_grid.add_child(slot)
+		_slots.append(slot)
 
 
-func _button_label_for(kind: EntityDef.Kind, def: EntityDef, age: int) -> String:
-	var squad := ContentCatalog.squad_summary(kind, age)
-	if not squad.is_empty():
-		return "%s·招" % def.display_name
-	var yield_bits: PackedStringArray = []
-	if def.food_income > 0:
-		yield_bits.append("食%d" % def.food_income)
-	if def.gold_income > 0:
-		yield_bits.append("金%d" % def.gold_income)
-	if def.wood_income > 0:
-		yield_bits.append("木%d" % def.wood_income)
-	if def.population_bonus > 0:
-		yield_bits.append("人+%d" % def.population_bonus)
-	if ContentCatalog.is_resource_workplace(kind):
-		return "%s·派工" % def.display_name if yield_bits.is_empty() else "%s·%s×民" % [
-			def.display_name, "/".join(yield_bits)
-		]
-	if yield_bits.is_empty():
-		return def.display_name
-	return "%s·%s" % [def.display_name, "/".join(yield_bits)]
+func _sync_board() -> void:
+	for i in _slots.size():
+		var slot := _slots[i]
+		var card: PokerCard = null
+		var face := false
+		if i < _match.slot_cards.size():
+			card = _match.slot_cards[i]
+			face = _match.slot_face_up[i] == 1
+		slot.set_card_data(card, face)
+		slot.interactive = _match.phase == FlipMatch.Phase.PLAYING and not face
+		slot.modulate = Color.WHITE
+		slot.scale = Vector2.ONE
 
 
-func _bind_build(button: Button, kind: EntityDef.Kind) -> void:
-	button.pressed.connect(func() -> void: _match.select_build(kind))
-	button.button_down.connect(_begin_build_drag.bind(kind))
-
-
-func _apply_icons() -> void:
-	_food_icon.texture = IconCatalog.texture(IconCatalog.FOOD)
-	_gold_icon.texture = IconCatalog.texture(IconCatalog.GOLD)
-	_wood_icon.texture = IconCatalog.texture(IconCatalog.WOOD)
-	for kind in _building_buttons.keys():
-		_set_button_icon(_building_buttons[kind], kind)
-
-
-func _set_button_icon(button: Button, kind: EntityDef.Kind) -> void:
-	var tex := IconCatalog.texture_for_kind(kind)
-	if tex == null:
-		return
-	button.icon = tex
-	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 22)
-
-
-func _begin_build_drag(kind: EntityDef.Kind) -> void:
-	var st := _match.state
-	if st == null:
-		return
-	if not st.is_buildable_phase():
-		return
-	if not st.can_build_kind(kind):
-		return
-	_drag_kind = kind
-	_drag_active = true
-	_match.select_build(kind)
-	_ensure_ghost(kind)
-
-
-func _ensure_ghost(kind: EntityDef.Kind) -> void:
-	if _ghost == null:
-		_ghost = TextureRect.new()
-		_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_ghost.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_ghost.custom_minimum_size = Vector2(48, 48)
-		_ghost.size = Vector2(48, 48)
-		_ghost.z_index = 40
-		_ghost.modulate = Color(1, 1, 1, 0.85)
-		## 幽灵须在 HUD CanvasLayer 上，否则会被战场挡住。
-		_hud_root.add_child(_ghost)
-	_ghost.texture = IconCatalog.texture_for_kind(kind)
-	_ghost.visible = true
-	_ghost.global_position = get_global_mouse_position() - Vector2(24, 56)
-
-
-func _clear_drag() -> void:
-	_drag_active = false
-	if _ghost != null:
-		_ghost.visible = false
-	_hint_label.modulate = Color(1, 1, 1, 1)
-
-
-func _input(event: InputEvent) -> void:
-	if not _drag_active:
-		return
-	if event is InputEventMouseMotion:
-		if _ghost != null:
-			# Keep ghost above the finger/cursor so counts stay readable.
-			_ghost.global_position = get_global_mouse_position() - Vector2(24, 56)
-		_hint_label.modulate = (
-			Color(1.1, 1.05, 0.7, 1.0) if _board_cell_under_pointer().x >= 0 else Color(1, 1, 1, 1)
-		)
-	elif event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if not mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			var cell := _board_cell_under_pointer()
-			_clear_drag()
-			if cell.x >= 0:
-				_match.select_build(_drag_kind)
-				_match.try_place_at(cell)
-
-
-func _board_cell_under_pointer() -> Vector2i:
-	var local := _board.get_local_mouse_position()
-	if not Rect2(Vector2.ZERO, _board.size).has_point(local):
-		return Vector2i(-1, -1)
-	return _board.cell_at_local(local)
-
-
-func _refresh() -> void:
-	_board.set_match_state(_match.state)
-	var st := _match.state
-	var title := st.run_node_title if st.from_run and not st.run_node_title.is_empty() else "战斗"
-	_phase_label.text = "%s · %s · %s" % [title, _match.phase_label(), st.age_label()]
-	_food_label.text = str(st.food)
-	_gold_label.text = str(st.gold)
-	_wood_label.text = str(st.wood)
-	_pop_label.text = "人口 %d/%d · 民闲%d" % [
-		st.population, st.population_cap(), st.idle_villagers
-	]
-	_refresh_hint(st)
-	_rebuild_manage_row(st)
-	if st.result_text.is_empty() and not st.last_income_note.is_empty():
-		_result_label.text = st.last_income_note
+func _refresh_hud() -> void:
+	_level_label.text = LevelCatalog.level_title(_match.level_index)
+	_target_label.text = "目标 %d" % _match.target
+	_score_label.text = "本关 %d / %d" % [_match.level_score(), _match.target]
+	_round_label.text = "第 %d / %d 轮" % [_match.round_index + 1, LevelCatalog.ROUNDS_PER_LEVEL]
+	var hand := _match.hand_total()
+	_hand_label.text = "本轮 %d" % hand
+	if hand > 21:
+		_hand_label.add_theme_color_override("font_color", UiTheme.COLOR_DANGER)
+	elif hand >= 18:
+		_hand_label.add_theme_color_override("font_color", UiTheme.COLOR_PRIMARY)
 	else:
-		_result_label.text = st.result_text
-	var buildable := st.is_buildable_phase()
-	for kind in _building_buttons.keys():
-		var btn := _building_buttons[kind] as Button
-		btn.disabled = not buildable or not st.can_build_kind(kind)
-		var def := ContentCatalog.def_for_kind(kind)
-		btn.text = _button_label_for(kind, def, st.age)
-	_btn_age.disabled = not buildable or not st.can_age_up()
-	_btn_age.text = "升时代(金%d)" % MatchState.AGE_UP_GOLD
-	_btn_deploy.visible = false
-	_btn_battle.visible = false
-	var can_continue := (
-		st.phase == MatchState.Phase.RESULT
-		and st.result_text.begins_with("超时")
-	)
-	_btn_next.disabled = not can_continue
-	var won := st.phase == MatchState.Phase.RESULT and st.result_text.begins_with("胜利")
-	var lost := st.phase == MatchState.Phase.RESULT and st.result_text.begins_with("失败")
-	_btn_restart.visible = lost or (st.phase == MatchState.Phase.RESULT and not st.from_run)
-	_btn_return.visible = st.from_run and won
-	if won and st.from_run and st.run_is_final:
-		_btn_return.text = "远征通关·回主菜单"
-		_auto_advance_scheduled = false
-	elif won and st.from_run:
-		_btn_return.text = "下一关"
-		_schedule_auto_advance()
-	else:
-		_auto_advance_scheduled = false
-	if lost and st.from_run:
-		_btn_restart.text = "整局重开"
+		_hand_label.add_theme_color_override("font_color", UiTheme.COLOR_TEXT)
+
+	_deck_label.text = "牌堆 %d · 弃牌 %d" % [_match.deck.remaining(), _match.deck.discarded()]
+	_stand_button.disabled = not _match.can_stand() or _busy
+	_stand_button.visible = _match.phase == FlipMatch.Phase.PLAYING
+
+	match _match.phase:
+		FlipMatch.Phase.PLAYING:
+			if _match.flipped_count() == 0:
+				_hint_label.text = "点选盖牌翻开 · 尽量靠近 21 且不爆"
+			else:
+				_hint_label.text = "可继续翻牌，或提前停牌结算本轮"
+		FlipMatch.Phase.ROUND_OVER:
+			_hint_label.text = "本轮结束"
+		FlipMatch.Phase.LEVEL_OVER:
+			_hint_label.text = "本关结束"
 
 
-func _refresh_hint(st: MatchState) -> void:
-	var building := _match.selected_building()
-	if st.phase == MatchState.Phase.BATTLE and building == null:
-		_hint_label.text = "%s · 即时战 %.1fs / %.0fs · 可边建边打" % [
-			_match.goal_hint(), st.battle_time, MatchState.BATTLE_TIME_LIMIT
-		]
+func _on_slot_pressed(slot_index: int) -> void:
+	if _busy or _match.phase != FlipMatch.Phase.PLAYING:
 		return
-	if building != null:
-		_hint_label.text = _building_manage_hint(building, st)
+	if not _match.can_flip(slot_index):
 		return
-	var selected := _match.def_for_kind(_match.selected_kind)
-	var squad_txt := ContentCatalog.squad_summary(_match.selected_kind, st.age)
-	var income_txt := ContentCatalog.income_summary(selected)
-	var cost_txt := _cost_text(selected)
-	if squad_txt.is_empty():
-		if income_txt.is_empty():
-			_hint_label.text = "%s · 选中：%s（%s）· 拖到棋盘建造 / 点建筑管理" % [
-				_match.goal_hint(), selected.display_name, cost_txt
-			]
+	_match.flip(slot_index)
+
+
+func _on_card_flipped(slot_index: int, _card: PokerCard, _hand_total: int) -> void:
+	if slot_index >= 0 and slot_index < _slots.size():
+		_slots[slot_index].set_card_data(_match.slot_cards[slot_index], false)
+		_slots[slot_index].play_flip_to_face()
+		_slots[slot_index].interactive = false
+	_refresh_hud()
+
+
+func _on_round_busted(_hand_total: int) -> void:
+	_busy = true
+	_stand_button.disabled = true
+	for slot in _slots:
+		slot.interactive = false
+		slot.play_bust_shake()
+		slot.modulate = Color(1.0, 0.55, 0.55, 1.0)
+	_hint_label.text = "爆牌！本轮 0 分"
+	_refresh_hud()
+	await get_tree().create_timer(0.85).timeout
+	_busy = false
+	_advance_from_round()
+
+
+func _on_round_settled(round_score: int, _level_score: int) -> void:
+	## 爆牌由 _on_round_busted 推进；停牌在此推进。
+	if round_score <= 0:
+		return
+	_busy = true
+	_stand_button.disabled = true
+	for slot in _slots:
+		slot.interactive = false
+	_hint_label.text = "本轮得分 +%d" % round_score
+	_refresh_hud()
+	await get_tree().create_timer(0.7).timeout
+	_busy = false
+	_advance_from_round()
+
+
+func _advance_from_round() -> void:
+	if _match.phase != FlipMatch.Phase.ROUND_OVER:
+		return
+	_match.advance_after_round()
+	if _match.phase == FlipMatch.Phase.PLAYING:
+		_sync_board()
+	_refresh_hud()
+
+
+func _on_level_finished(won: bool, level_score: int, target: int) -> void:
+	_busy = true
+	_stand_button.visible = false
+	_overlay.visible = true
+	if won:
+		_overlay_title.text = "通关！"
+		_overlay_body.text = "得分 %d ≥ 目标 %d" % [level_score, target]
+		if LevelCatalog.is_final_level(_match.level_index):
+			_overlay_primary.text = "回主菜单"
+			_overlay_secondary.visible = false
 		else:
-			_hint_label.text = "%s · 选中：%s（%s）· %s · 建成后自动收获" % [
-				_match.goal_hint(),
-				selected.display_name,
-				cost_txt,
-				income_txt,
-			]
+			_overlay_primary.text = "下一关"
+			_overlay_secondary.text = "回主菜单"
+			_overlay_secondary.visible = true
 	else:
-		_hint_label.text = "%s · 选中：%s（%s）· %s · 有经济建筑时自动出兵" % [
-			_match.goal_hint(), selected.display_name, cost_txt, squad_txt
-		]
+		_overlay_title.text = "未达标"
+		_overlay_body.text = "得分 %d < 目标 %d" % [level_score, target]
+		_overlay_primary.text = "重试本关"
+		_overlay_secondary.text = "回主菜单"
+		_overlay_secondary.visible = true
+	_refresh_hud()
 
 
-func _building_manage_hint(building: BoardEntity, st: MatchState) -> String:
-	var name := building.def.display_name
-	if ContentCatalog.is_military_producer(building.def.kind):
-		var auto_note := "自动出兵中" if _match.player_has_economy_and_military() else "需再建经济建筑才自动出兵"
-		var cd_note := ""
-		if building.produce_cooldown > 0.0:
-			cd_note = " · 产兵冷却 %.1fs" % building.produce_cooldown
-		var slots := ContentCatalog.max_roster_slots(building.def.kind)
-		if slots > 0:
-			return "%s · %s 花名册 %d/%d：%s · %s%s · 可手动加招/升级" % [
-				_match.goal_hint(),
-				name,
-				building.roster.size(),
-				slots,
-				ContentCatalog.roster_summary(building.roster),
-				auto_note,
-				cd_note,
-			]
-		return "%s · %s 花名册 %d：%s · %s%s（食/高级食+金）" % [
-			_match.goal_hint(),
-			name,
-			building.roster.size(),
-			ContentCatalog.roster_summary(building.roster),
-			auto_note,
-			cd_note,
-		]
-	if ContentCatalog.is_resource_workplace(building.def.kind):
-		var mult := maxi(building.assigned_villagers, 1)
-		var food_y := building.def.food_income * mult
-		var gold_y := building.def.gold_income * mult
-		var wood_y := building.def.wood_income * mult
-		return "%s · %s 自动收获×%d · 产出 食%d 金%d 木%d · 闲置村民%d" % [
-			_match.goal_hint(), name, mult, food_y, gold_y, wood_y, st.idle_villagers
-		]
-	if building.def.kind == EntityDef.Kind.TOWN_HALL:
-		return "%s · 城镇中心 · 续战+1村民 · 当前闲置 %d / 在岗 %d" % [
-			_match.goal_hint(), st.idle_villagers, st.assigned_villager_total()
-		]
-	return "%s · 已选 %s" % [_match.goal_hint(), name]
-
-
-func _rebuild_manage_row(st: MatchState) -> void:
-	var building := _match.selected_building()
-	var manageable := building != null and st.is_buildable_phase()
-	var signature := "none"
-	if manageable:
-		## 产兵冷却取整进签名，冷却结束时重建按钮可再点。
-		signature = "%d:%d:%d:%d:%d:%s" % [
-			building.id,
-			st.age,
-			st.idle_villagers,
-			building.assigned_villagers,
-			ceili(building.produce_cooldown * 10.0),
-			ContentCatalog.roster_summary(building.roster),
-		]
-		for raw in building.unlocked_kinds:
-			signature += "|%d" % int(raw)
-	if signature == _manage_signature and _unit_row.get_child_count() > 0:
-		_unit_row.visible = manageable
+func _on_stand_pressed() -> void:
+	if _busy:
 		return
-	_manage_signature = signature
-	for child in _unit_row.get_children():
-		child.queue_free()
-	_unit_row.visible = manageable
-	if not manageable:
-		return
-	if ContentCatalog.is_military_producer(building.def.kind):
-		for unit_kind in ContentCatalog.trainable_kinds_for_building(building, st.age):
-			var unit_def := ContentCatalog.def_for_kind(unit_kind)
-			var btn := Button.new()
-			btn.text = "招·%s %s" % [unit_def.display_name, _cost_text(unit_def)]
-			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn.custom_minimum_size = Vector2(0, 44)
-			btn.disabled = not _can_recruit(st, building, unit_def)
-			_set_button_icon(btn, unit_kind)
-			UiTheme.style_button(btn, UiTheme.Role.PRIMARY, 44.0)
-			btn.pressed.connect(_match.try_recruit_unit.bind(unit_kind))
-			_unit_row.add_child(btn)
-		var upgrade := ContentCatalog.building_unit_upgrade(building.def.kind)
-		if not upgrade.is_empty():
-			var up_kind := int(upgrade.get("unit_kind", -1))
-			var already := false
-			for raw in building.unlocked_kinds:
-				if int(raw) == up_kind:
-					already = true
-					break
-			var up_btn := Button.new()
-			up_btn.text = str(upgrade.get("label", "升级"))
-			up_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			up_btn.custom_minimum_size = Vector2(0, 44)
-			up_btn.disabled = already or st.age < int(upgrade.get("min_age", 1)) or not _can_pay(
-				st,
-				int(upgrade.get("food_cost", 0)),
-				int(upgrade.get("gold_cost", 0)),
-				int(upgrade.get("wood_cost", 0))
-			)
-			UiTheme.style_button(up_btn, UiTheme.Role.SECONDARY, 44.0)
-			up_btn.pressed.connect(_match.try_upgrade_selected_building)
-			_unit_row.add_child(up_btn)
-		return
-	if ContentCatalog.is_resource_workplace(building.def.kind):
-		var assign_btn := Button.new()
-		assign_btn.text = "派工+1"
-		assign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		assign_btn.custom_minimum_size = Vector2(0, 44)
-		assign_btn.disabled = st.idle_villagers <= 0
-		assign_btn.icon = IconCatalog.texture_for_kind(EntityDef.Kind.VILLAGER)
-		assign_btn.expand_icon = true
-		assign_btn.add_theme_constant_override("icon_max_width", 22)
-		UiTheme.style_button(assign_btn, UiTheme.Role.PRIMARY, 44.0)
-		assign_btn.pressed.connect(_match.try_assign_villager)
-		_unit_row.add_child(assign_btn)
-		var unassign_btn := Button.new()
-		unassign_btn.text = "撤回-1"
-		unassign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		unassign_btn.custom_minimum_size = Vector2(0, 44)
-		unassign_btn.disabled = building.assigned_villagers <= 0
-		UiTheme.style_button(unassign_btn, UiTheme.Role.SECONDARY, 44.0)
-		unassign_btn.pressed.connect(_match.try_unassign_villager)
-		_unit_row.add_child(unassign_btn)
+	_match.stand()
 
 
-func _can_recruit(st: MatchState, building: BoardEntity, unit_def: EntityDef) -> bool:
-	if building.produce_cooldown > 0.0:
-		return false
-	var slots := ContentCatalog.max_roster_slots(building.def.kind)
-	if slots > 0 and building.roster.size() >= slots:
-		return false
-	if st.population + unit_def.population_cost > st.population_cap():
-		return false
-	return _can_pay(st, unit_def.food_cost, unit_def.gold_cost, unit_def.wood_cost)
+func _on_overlay_primary() -> void:
+	if _match.level_won:
+		if LevelCatalog.is_final_level(_match.level_index):
+			RunSession.clear_run()
+			get_tree().change_scene_to_file(RunSession.MENU_SCENE)
+			return
+		if RunSession.advance_after_win():
+			get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
+		else:
+			RunSession.clear_run()
+			get_tree().change_scene_to_file(RunSession.MENU_SCENE)
+	else:
+		RunSession.active = true
+		get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
 
 
-func _can_pay(st: MatchState, food_cost: int, gold_cost: int, wood_cost: int) -> bool:
-	return st.food >= food_cost and st.gold >= gold_cost and st.wood >= wood_cost
-
-
-func _cost_text(def: EntityDef, squad_food: int = 0) -> String:
-	var bits: PackedStringArray = []
-	var food_need := def.food_cost + maxi(squad_food, 0)
-	if food_need > 0:
-		bits.append("食%d" % food_need)
-	if def.gold_cost > 0:
-		bits.append("金%d" % def.gold_cost)
-	if def.wood_cost > 0:
-		bits.append("木%d" % def.wood_cost)
-	if bits.is_empty():
-		return "免费"
-	return " ".join(bits)
-
-
-func _on_cell_pressed(cell: Vector2i) -> void:
-	_match.try_place_at(cell)
-
-
-func _on_combat_hits(hits: Array) -> void:
-	_board.ingest_combat_hits(hits)
-
-
-func _on_return_pressed() -> void:
-	_auto_advance_token += 1
-	_auto_advance_scheduled = false
-	_match.advance_after_victory()
-
-
-func _schedule_auto_advance() -> void:
-	if _auto_advance_scheduled:
-		return
-	_auto_advance_scheduled = true
-	_auto_advance_token += 1
-	var token := _auto_advance_token
-	get_tree().create_timer(AUTO_ADVANCE_SEC).timeout.connect(
-		func() -> void:
-			if token != _auto_advance_token:
-				return
-			if not is_instance_valid(self) or _match == null:
-				return
-			var st := _match.state
-			if st == null or st.phase != MatchState.Phase.RESULT:
-				return
-			if not st.result_text.begins_with("胜利") or st.run_is_final:
-				return
-			_match.advance_after_victory()
-	)
-
-
-func _on_menu_pressed() -> void:
-	_auto_advance_token += 1
-	_auto_advance_scheduled = false
+func _on_overlay_secondary() -> void:
 	RunSession.clear_run()
-	get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")
+	get_tree().change_scene_to_file(RunSession.MENU_SCENE)

@@ -1,34 +1,35 @@
 class_name UiTheme
 extends RefCounted
-## 中文字体 + Supercell/CR 式行动色与厚描边面板（见 Documents/Features/SUPERCELL_UIUX.md）。
+## 中文字体 + 小丑牌味深绿毡面 / 金色主行动。
 
 
 const FONT_PATH := "res://resources/ui/ui_font.tres"
 const FALLBACK_FONT_PATH := "res://assets/fonts/DroidSansFallbackFull.ttf"
 
-## 黄主 / 绿次 / 蓝底 / 红通知
-const COLOR_PRIMARY := Color(0.96, 0.78, 0.16, 1.0)
-const COLOR_PRIMARY_HOVER := Color(1.0, 0.86, 0.28, 1.0)
-const COLOR_PRIMARY_PRESSED := Color(0.82, 0.64, 0.10, 1.0)
-const COLOR_SECONDARY := Color(0.32, 0.72, 0.40, 1.0)
-const COLOR_SECONDARY_HOVER := Color(0.42, 0.82, 0.50, 1.0)
-const COLOR_SECONDARY_PRESSED := Color(0.24, 0.58, 0.32, 1.0)
-const COLOR_TERTIARY := Color(0.28, 0.48, 0.78, 1.0)
-const COLOR_TERTIARY_HOVER := Color(0.38, 0.58, 0.88, 1.0)
-const COLOR_TERTIARY_PRESSED := Color(0.20, 0.36, 0.62, 1.0)
-const COLOR_DANGER := Color(0.86, 0.28, 0.26, 1.0)
-const COLOR_DANGER_HOVER := Color(0.95, 0.40, 0.36, 1.0)
-const COLOR_DANGER_PRESSED := Color(0.70, 0.20, 0.18, 1.0)
-const COLOR_PANEL := Color(0.14, 0.26, 0.40, 1.0)
-const COLOR_PANEL_SOFT := Color(0.10, 0.16, 0.24, 1.0)
-const COLOR_BG := Color(0.08, 0.14, 0.20, 1.0)
-const COLOR_OUTLINE := Color(0.06, 0.07, 0.09, 1.0)
-const COLOR_TEXT := Color(0.98, 0.97, 0.94, 1.0)
-const COLOR_TEXT_MUTED := Color(0.78, 0.84, 0.90, 1.0)
+## 金主 / 绿次 / 蓝底 / 红通知（毡面绿背景）
+const COLOR_PRIMARY := Color(0.96, 0.78, 0.22, 1.0)
+const COLOR_PRIMARY_HOVER := Color(1.0, 0.88, 0.36, 1.0)
+const COLOR_PRIMARY_PRESSED := Color(0.82, 0.64, 0.12, 1.0)
+const COLOR_SECONDARY := Color(0.28, 0.70, 0.42, 1.0)
+const COLOR_SECONDARY_HOVER := Color(0.38, 0.80, 0.52, 1.0)
+const COLOR_SECONDARY_PRESSED := Color(0.20, 0.56, 0.34, 1.0)
+const COLOR_TERTIARY := Color(0.30, 0.42, 0.72, 1.0)
+const COLOR_TERTIARY_HOVER := Color(0.40, 0.52, 0.82, 1.0)
+const COLOR_TERTIARY_PRESSED := Color(0.22, 0.32, 0.58, 1.0)
+const COLOR_DANGER := Color(0.88, 0.28, 0.30, 1.0)
+const COLOR_DANGER_HOVER := Color(0.96, 0.40, 0.40, 1.0)
+const COLOR_DANGER_PRESSED := Color(0.72, 0.18, 0.20, 1.0)
+const COLOR_PANEL := Color(0.10, 0.28, 0.20, 1.0)
+const COLOR_PANEL_SOFT := Color(0.07, 0.18, 0.14, 1.0)
+const COLOR_BG := Color(0.05, 0.14, 0.10, 1.0)
+const COLOR_FELT := Color(0.06, 0.28, 0.18, 1.0)
+const COLOR_OUTLINE := Color(0.04, 0.05, 0.05, 1.0)
+const COLOR_TEXT := Color(0.98, 0.96, 0.90, 1.0)
+const COLOR_TEXT_MUTED := Color(0.78, 0.86, 0.80, 1.0)
 
 const BORDER_THICK := 3
 const BORDER_THIN := 2
-const CORNER := 10
+const CORNER := 12
 
 
 enum Role {
@@ -96,6 +97,10 @@ static func style_background(rect: ColorRect, soft: bool = false) -> void:
 	rect.color = COLOR_PANEL_SOFT if soft else COLOR_BG
 
 
+static func style_background_felt(rect: ColorRect) -> void:
+	rect.color = COLOR_FELT
+
+
 static func _role_colors(role: Role) -> Dictionary:
 	match role:
 		Role.PRIMARY:
@@ -119,46 +124,33 @@ static func _role_colors(role: Role) -> Dictionary:
 				"pressed": COLOR_DANGER_PRESSED,
 				"disabled": Color(0.42, 0.24, 0.24, 0.7),
 			}
-		Role.NEUTRAL:
-			return {
-				"normal": Color(0.22, 0.28, 0.34, 1.0),
-				"hover": Color(0.30, 0.36, 0.42, 1.0),
-				"pressed": Color(0.16, 0.20, 0.26, 1.0),
-				"disabled": Color(0.18, 0.20, 0.24, 0.7),
-			}
-		_:
+		Role.TERTIARY:
 			return {
 				"normal": COLOR_TERTIARY,
 				"hover": COLOR_TERTIARY_HOVER,
 				"pressed": COLOR_TERTIARY_PRESSED,
-				"disabled": Color(0.24, 0.30, 0.42, 0.7),
+				"disabled": Color(0.28, 0.32, 0.42, 0.7),
+			}
+		_:
+			return {
+				"normal": COLOR_PANEL,
+				"hover": Color(0.16, 0.36, 0.26, 1.0),
+				"pressed": Color(0.08, 0.22, 0.16, 1.0),
+				"disabled": Color(0.20, 0.24, 0.22, 0.7),
 			}
 
 
-static func _make_box(fill: Color, border_w: int) -> StyleBoxFlat:
+static func _make_box(color: Color, border: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = fill
+	box.bg_color = color
 	box.border_color = COLOR_OUTLINE
-	box.set_border_width_all(border_w)
+	box.set_border_width_all(border)
 	box.set_corner_radius_all(CORNER)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
+	box.content_margin_left = 12
+	box.content_margin_right = 12
 	box.content_margin_top = 8
 	box.content_margin_bottom = 8
-	box.shadow_color = Color(0, 0, 0, 0.35)
-	box.shadow_size = 2
-	box.shadow_offset = Vector2(0, 2)
 	return box
-
-
-static func _apply_to_control(control: Control, font: Font) -> void:
-	control.add_theme_font_override("font", font)
-	if control is RichTextLabel:
-		control.add_theme_font_override("normal_font", font)
-		control.add_theme_font_override("bold_font", font)
-		control.add_theme_font_override("italics_font", font)
-		control.add_theme_font_override("bold_italics_font", font)
-		control.add_theme_font_override("mono_font", font)
 
 
 static func _apply_recursive(node: Node, font: Font) -> void:
@@ -166,3 +158,15 @@ static func _apply_recursive(node: Node, font: Font) -> void:
 		if child is Control:
 			_apply_to_control(child as Control, font)
 		_apply_recursive(child, font)
+
+
+static func _apply_to_control(control: Control, font: Font) -> void:
+	control.add_theme_font_override("font", font)
+	if control is Button:
+		(control as Button).add_theme_font_override("font", font)
+	elif control is Label:
+		(control as Label).add_theme_font_override("font", font)
+	elif control is LineEdit:
+		(control as LineEdit).add_theme_font_override("font", font)
+	elif control is RichTextLabel:
+		(control as RichTextLabel).add_theme_font_override("normal_font", font)

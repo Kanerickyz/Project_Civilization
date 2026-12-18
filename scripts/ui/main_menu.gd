@@ -34,11 +34,7 @@ func _refresh_version_label() -> void:
 
 
 func _on_start_pressed() -> void:
-	## 无选关：开局直进第 1 关。
 	RunSession.begin_run()
-	if not RunSession.enter_first_battle():
-		push_error("MainMenu: no first battle after begin_run")
-		return
 	get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
 
 

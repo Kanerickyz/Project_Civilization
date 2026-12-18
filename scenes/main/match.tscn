@@ -1,7 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/match_screen.gd" id="1_match"]
-[ext_resource type="Script" path="res://scripts/map/flat_board_view.gd" id="2_board"]
 
 [node name="MatchScreen" type="Control"]
 layout_mode = 3
@@ -20,250 +19,159 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.08, 0.14, 0.2, 1)
+color = Color(0.06, 0.28, 0.18, 1)
 
-[node name="FlatBoardView" type="Control" parent="."]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 8.0
-offset_top = 88.0
-offset_right = -8.0
-offset_bottom = -220.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 0
-script = ExtResource("2_board")
-
-[node name="HudLayer" type="CanvasLayer" parent="."]
-unique_name_in_owner = true
-layer = 10
-
-[node name="HudRoot" type="Control" parent="HudLayer"]
-unique_name_in_owner = true
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="TopHud" type="VBoxContainer" parent="HudLayer/HudRoot"]
+[node name="TopBar" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_left = 10.0
-offset_top = 10.0
-offset_right = -10.0
-offset_bottom = 96.0
+offset_left = 16.0
+offset_top = 20.0
+offset_right = -16.0
+offset_bottom = 160.0
 grow_horizontal = 2
-mouse_filter = 0
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="PhaseLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
+[node name="LevelRow" type="HBoxContainer" parent="TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LevelLabel" type="Label" parent="TopBar/LevelRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "关卡 1"
+
+[node name="TargetLabel" type="Label" parent="TopBar/LevelRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "第 1 回合 · 经营"
+text = "目标 40"
+horizontal_alignment = 2
+
+[node name="ScoreLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "本关 0 / 40"
 horizontal_alignment = 1
 
-[node name="ResourceRow" type="HBoxContainer" parent="HudLayer/HudRoot/TopHud"]
-layout_mode = 2
-theme_override_constants/separation = 8
-alignment = 1
-
-[node name="FoodIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="FoodLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
+[node name="RoundLabel" type="Label" parent="TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "100"
-
-[node name="GoldIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="GoldLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "80"
-
-[node name="WoodIcon" type="TextureRect" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="WoodLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "120"
-
-[node name="PopLabel" type="Label" parent="HudLayer/HudRoot/TopHud/ResourceRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "人口 0/8"
-
-[node name="HintLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "点选建造，再点己方半场放置"
+theme_override_font_sizes/font_size = 15
+text = "第 1 / 3 轮"
 horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="ResultLabel" type="Label" parent="HudLayer/HudRoot/TopHud"]
+[node name="HandLabel" type="Label" parent="TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 28
+text = "本轮 0"
 horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="BottomHud" type="VBoxContainer" parent="HudLayer/HudRoot"]
+[node name="Stage" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 170.0
+offset_bottom = -190.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CardGrid" type="GridContainer" parent="Stage"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 3
+
+[node name="BottomBar" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 10.0
-offset_top = -210.0
-offset_right = -10.0
-offset_bottom = -10.0
+offset_left = 20.0
+offset_top = -180.0
+offset_right = -20.0
+offset_bottom = -20.0
 grow_horizontal = 2
 grow_vertical = 0
-mouse_filter = 0
-theme_override_constants/separation = 6
+theme_override_constants/separation = 10
 
-[node name="UnitRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
+[node name="HintLabel" type="Label" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
-alignment = 1
+theme_override_font_sizes/font_size = 13
+text = "点选盖牌翻开"
+horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="BuySpearman" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
+[node name="DeckLabel" type="Label" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 12
-text = "矛兵"
+text = "牌堆 52 · 弃牌 0"
+horizontal_alignment = 1
 
-[node name="BuyArcher" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "弓箭手"
-
-[node name="BuyManAtArms" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "甲胄兵"
-
-[node name="BuyHorseman" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "骑手"
-
-[node name="BuyRam" type="Button" parent="HudLayer/HudRoot/BottomHud/UnitRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "冲车"
-
-[node name="BuildScroll" type="ScrollContainer" parent="HudLayer/HudRoot/BottomHud"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-size_flags_vertical = 0
-horizontal_scroll_mode = 0
-vertical_scroll_mode = 1
-
-[node name="BuildGrid" type="GridContainer" parent="HudLayer/HudRoot/BottomHud/BuildScroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
-columns = 4
-
-[node name="AgeRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
-layout_mode = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="AgeUp" type="Button" parent="HudLayer/HudRoot/BottomHud/AgeRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "升时代"
-
-[node name="ActionRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
-layout_mode = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="ToDeploy" type="Button" parent="HudLayer/HudRoot/BottomHud/ActionRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "进入部署"
-
-[node name="StartBattle" type="Button" parent="HudLayer/HudRoot/BottomHud/ActionRow"]
+[node name="StandButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-text = "开战"
+text = "停牌结算"
 
-[node name="FooterRow" type="HBoxContainer" parent="HudLayer/HudRoot/BottomHud"]
-layout_mode = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="NextRound" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
+[node name="ResultOverlay" type="ColorRect" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-disabled = true
-text = "下回合经营"
-
-[node name="Restart" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
 visible = false
-text = "再来一局"
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.06, 0.04, 0.78)
 
-[node name="ReturnMap" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
+[node name="OverlayPanel" type="VBoxContainer" parent="ResultOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -140.0
+offset_right = 150.0
+offset_bottom = 140.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 14
+
+[node name="OverlayTitle" type="Label" parent="ResultOverlay/OverlayPanel"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-visible = false
-text = "回关卡列表"
+theme_override_font_sizes/font_size = 28
+text = "通关！"
+horizontal_alignment = 1
 
-[node name="BackMenu" type="Button" parent="HudLayer/HudRoot/BottomHud/FooterRow"]
+[node name="OverlayBody" type="Label" parent="ResultOverlay/OverlayPanel"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-text = "主菜单"
+theme_override_font_sizes/font_size = 15
+text = "得分 40 ≥ 目标 40"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="OverlayPrimary" type="Button" parent="ResultOverlay/OverlayPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "下一关"
+
+[node name="OverlaySecondary" type="Button" parent="ResultOverlay/OverlayPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "回主菜单"
