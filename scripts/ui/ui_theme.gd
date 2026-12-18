@@ -1,172 +1,102 @@
 class_name UiTheme
 extends RefCounted
-## 中文字体 + 小丑牌味深绿毡面 / 金色主行动。
+## 竖屏逻辑点 393×852；expand 多出来的空间交给全屏流纹桌布。
+
+const CREAM := Color("#fff2d2")
+const GOLD := Color("#ffd15d")
+const RED := Color("#ff654a")
+const MINT := Color("#5be3d3")
+const INK := Color("#281318")
+const FONT := preload("res://resources/ui/ui_font.tres")
 
 
-const FONT_PATH := "res://resources/ui/ui_font.tres"
-const FALLBACK_FONT_PATH := "res://assets/fonts/DroidSansFallbackFull.ttf"
-
-## 金主 / 绿次 / 蓝底 / 红通知（毡面绿背景）
-const COLOR_PRIMARY := Color(0.96, 0.78, 0.22, 1.0)
-const COLOR_PRIMARY_HOVER := Color(1.0, 0.88, 0.36, 1.0)
-const COLOR_PRIMARY_PRESSED := Color(0.82, 0.64, 0.12, 1.0)
-const COLOR_SECONDARY := Color(0.28, 0.70, 0.42, 1.0)
-const COLOR_SECONDARY_HOVER := Color(0.38, 0.80, 0.52, 1.0)
-const COLOR_SECONDARY_PRESSED := Color(0.20, 0.56, 0.34, 1.0)
-const COLOR_TERTIARY := Color(0.30, 0.42, 0.72, 1.0)
-const COLOR_TERTIARY_HOVER := Color(0.40, 0.52, 0.82, 1.0)
-const COLOR_TERTIARY_PRESSED := Color(0.22, 0.32, 0.58, 1.0)
-const COLOR_DANGER := Color(0.88, 0.28, 0.30, 1.0)
-const COLOR_DANGER_HOVER := Color(0.96, 0.40, 0.40, 1.0)
-const COLOR_DANGER_PRESSED := Color(0.72, 0.18, 0.20, 1.0)
-const COLOR_PANEL := Color(0.10, 0.28, 0.20, 1.0)
-const COLOR_PANEL_SOFT := Color(0.07, 0.18, 0.14, 1.0)
-const COLOR_BG := Color(0.05, 0.14, 0.10, 1.0)
-const COLOR_FELT := Color(0.06, 0.28, 0.18, 1.0)
-const COLOR_OUTLINE := Color(0.04, 0.05, 0.05, 1.0)
-const COLOR_TEXT := Color(0.98, 0.96, 0.90, 1.0)
-const COLOR_TEXT_MUTED := Color(0.78, 0.86, 0.80, 1.0)
-
-const BORDER_THICK := 3
-const BORDER_THIN := 2
-const CORNER := 12
+static func picture(parent: Control, texture: Texture2D, rect: Rect2) -> TextureRect:
+	var view := TextureRect.new()
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.texture = texture
+	view.position = rect.position
+	view.size = rect.size
+	view.pivot_offset = rect.size / 2
+	parent.add_child(view)
+	return view
 
 
-enum Role {
-	PRIMARY,
-	SECONDARY,
-	TERTIARY,
-	DANGER,
-	NEUTRAL,
-}
+static func caption(parent: Control, text: String, rect: Rect2, points: int, ink := CREAM) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.position = rect.position
+	label.size = rect.size
+	label.pivot_offset = rect.size / 2
+	var font := FontVariation.new()
+	font.base_font = FONT
+	font.variation_embolden = 0.65 if points < 21 else 0.85
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", points)
+	label.add_theme_color_override("font_color", ink)
+	label.add_theme_color_override("font_shadow_color", Color("#240d12b0"))
+	label.add_theme_constant_override("shadow_offset_y", 2 if points < 24 else 3)
+	label.text = text
+	parent.add_child(label)
+	return label
 
 
-static func load_font() -> Font:
-	var font: Font = load(FONT_PATH) as Font
-	if font == null:
-		font = load(FALLBACK_FONT_PATH) as Font
-	return font
-
-
-static func apply(root: Control) -> void:
-	var font := load_font()
-	if font == null:
-		return
-	_apply_to_control(root, font)
-	_apply_recursive(root, font)
-
-
-static func apply_to_node(node: Control) -> void:
-	var font := load_font()
-	if font == null:
-		return
-	_apply_to_control(node, font)
-
-
-static func style_button(button: Button, role: Role, min_height: float = 44.0) -> void:
-	apply_to_node(button)
-	button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, min_height)
-	button.add_theme_font_size_override("font_size", 15 if role == Role.PRIMARY else 13)
-	button.add_theme_color_override("font_color", COLOR_TEXT)
-	button.add_theme_color_override("font_hover_color", COLOR_TEXT)
-	button.add_theme_color_override("font_pressed_color", COLOR_TEXT)
-	button.add_theme_color_override("font_disabled_color", Color(0.75, 0.78, 0.82, 0.65))
-	button.add_theme_color_override("font_outline_color", COLOR_OUTLINE)
-	button.add_theme_constant_override("outline_size", 2)
-	var colors := _role_colors(role)
-	button.add_theme_stylebox_override("normal", _make_box(colors["normal"], BORDER_THICK))
-	button.add_theme_stylebox_override("hover", _make_box(colors["hover"], BORDER_THICK))
-	button.add_theme_stylebox_override("pressed", _make_box(colors["pressed"], BORDER_THICK))
-	button.add_theme_stylebox_override("disabled", _make_box(colors["disabled"], BORDER_THIN))
-	button.add_theme_stylebox_override("focus", _make_box(colors["hover"], BORDER_THICK))
-
-
-static func style_panel(panel: Panel) -> void:
-	apply_to_node(panel)
-	panel.add_theme_stylebox_override("panel", _make_box(COLOR_PANEL, BORDER_THICK))
-
-
-static func style_label(label: Label, muted: bool = false) -> void:
-	apply_to_node(label)
-	label.add_theme_color_override("font_color", COLOR_TEXT_MUTED if muted else COLOR_TEXT)
-	label.add_theme_color_override("font_outline_color", COLOR_OUTLINE)
-	label.add_theme_constant_override("outline_size", 2 if not muted else 1)
-
-
-static func style_background(rect: ColorRect, soft: bool = false) -> void:
-	rect.color = COLOR_PANEL_SOFT if soft else COLOR_BG
-
-
-static func style_background_felt(rect: ColorRect) -> void:
-	rect.color = COLOR_FELT
-
-
-static func _role_colors(role: Role) -> Dictionary:
-	match role:
-		Role.PRIMARY:
-			return {
-				"normal": COLOR_PRIMARY,
-				"hover": COLOR_PRIMARY_HOVER,
-				"pressed": COLOR_PRIMARY_PRESSED,
-				"disabled": Color(0.45, 0.40, 0.22, 0.7),
-			}
-		Role.SECONDARY:
-			return {
-				"normal": COLOR_SECONDARY,
-				"hover": COLOR_SECONDARY_HOVER,
-				"pressed": COLOR_SECONDARY_PRESSED,
-				"disabled": Color(0.28, 0.40, 0.30, 0.7),
-			}
-		Role.DANGER:
-			return {
-				"normal": COLOR_DANGER,
-				"hover": COLOR_DANGER_HOVER,
-				"pressed": COLOR_DANGER_PRESSED,
-				"disabled": Color(0.42, 0.24, 0.24, 0.7),
-			}
-		Role.TERTIARY:
-			return {
-				"normal": COLOR_TERTIARY,
-				"hover": COLOR_TERTIARY_HOVER,
-				"pressed": COLOR_TERTIARY_PRESSED,
-				"disabled": Color(0.28, 0.32, 0.42, 0.7),
-			}
-		_:
-			return {
-				"normal": COLOR_PANEL,
-				"hover": Color(0.16, 0.36, 0.26, 1.0),
-				"pressed": Color(0.08, 0.22, 0.16, 1.0),
-				"disabled": Color(0.20, 0.24, 0.22, 0.7),
-			}
-
-
-static func _make_box(color: Color, border: int) -> StyleBoxFlat:
+static func frame(fill: Color, edge: Color, radius: int = 10) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = COLOR_OUTLINE
-	box.set_border_width_all(border)
-	box.set_corner_radius_all(CORNER)
-	box.content_margin_left = 12
-	box.content_margin_right = 12
-	box.content_margin_top = 8
-	box.content_margin_bottom = 8
+	box.bg_color = fill
+	box.border_color = edge
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(radius)
+	box.shadow_offset = Vector2(0, 4)
+	box.shadow_size = 3 if fill.a == 1.0 else 0
+	box.shadow_color = Color("#1c0b10ba")
 	return box
 
 
-static func _apply_recursive(node: Node, font: Font) -> void:
-	for child in node.get_children():
-		if child is Control:
-			_apply_to_control(child as Control, font)
-		_apply_recursive(child, font)
+static func panel(parent: Control, rect: Rect2, fill := Color("#102333"), edge := GOLD) -> Panel:
+	var panel_view := Panel.new()
+	panel_view.position = rect.position
+	panel_view.size = rect.size
+	panel_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel_view.add_theme_stylebox_override("panel", frame(fill, edge))
+	parent.add_child(panel_view)
+	return panel_view
 
 
-static func _apply_to_control(control: Control, font: Font) -> void:
-	control.add_theme_font_override("font", font)
-	if control is Button:
-		(control as Button).add_theme_font_override("font", font)
-	elif control is Label:
-		(control as Label).add_theme_font_override("font", font)
-	elif control is LineEdit:
-		(control as LineEdit).add_theme_font_override("font", font)
-	elif control is RichTextLabel:
-		(control as RichTextLabel).add_theme_font_override("normal_font", font)
+static func button(parent: Control, text: String, rect: Rect2, fill := Color("#067d9a")) -> Button:
+	var action := Button.new()
+	action.text = text
+	action.position = rect.position
+	action.size = rect.size
+	action.pivot_offset = rect.size / 2
+	action.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var font := FontVariation.new()
+	font.base_font = FONT
+	font.variation_embolden = 0.8
+	action.add_theme_font_override("font", font)
+	action.add_theme_font_size_override("font_size", 21)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var tint := fill
+		if state == "hover":
+			tint = fill.lightened(0.12)
+		elif state == "pressed":
+			tint = fill.darkened(0.15)
+		elif state == "disabled":
+			tint = Color("#56423c")
+		var style := frame(tint, tint.lightened(0.45))
+		style.border_width_bottom = 5
+		style.shadow_color = INK
+		style.shadow_size = 2
+		style.shadow_offset = Vector2(0, 2)
+		action.add_theme_stylebox_override(state, style)
+	action.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	action.add_theme_color_override("font_color", Color.WHITE)
+	action.add_theme_color_override("font_outline_color", Color("#21111a88"))
+	action.add_theme_color_override("font_disabled_color", Color("#d5b998"))
+	action.add_theme_constant_override("outline_size", 3)
+	action.button_down.connect(func(): action.scale = Vector2(0.96, 0.96))
+	action.button_up.connect(func(): action.scale = Vector2.ONE)
+	parent.add_child(action)
+	return action

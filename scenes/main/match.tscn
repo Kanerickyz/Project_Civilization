@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/match_screen.gd" id="1_match"]
+[ext_resource type="Texture2D" path="res://assets/poker/marble.webp" id="2_felt"]
 
 [node name="MatchScreen" type="Control"]
 layout_mode = 3
@@ -11,7 +12,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_match")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,109 +20,34 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.06, 0.28, 0.18, 1)
+texture = ExtResource("2_felt")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="TopBar" type="VBoxContainer" parent="."]
+[node name="Table" type="Control" parent="."]
 layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 16.0
-offset_top = 20.0
-offset_right = -16.0
-offset_bottom = 160.0
-grow_horizontal = 2
-theme_override_constants/separation = 4
-
-[node name="LevelRow" type="HBoxContainer" parent="TopBar"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="LevelLabel" type="Label" parent="TopBar/LevelRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
-text = "关卡 1"
-
-[node name="TargetLabel" type="Label" parent="TopBar/LevelRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "目标 40"
-horizontal_alignment = 2
-
-[node name="ScoreLabel" type="Label" parent="TopBar"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "本关 0 / 40"
-horizontal_alignment = 1
-
-[node name="RoundLabel" type="Label" parent="TopBar"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "第 1 / 3 轮"
-horizontal_alignment = 1
-
-[node name="HandLabel" type="Label" parent="TopBar"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 28
-text = "本轮 0"
-horizontal_alignment = 1
-
-[node name="Stage" type="CenterContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = 170.0
-offset_bottom = -190.0
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -196.5
+offset_top = -426.0
+offset_right = 196.5
+offset_bottom = 426.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="CardGrid" type="GridContainer" parent="Stage"]
+[node name="CardGrid" type="GridContainer" parent="Table"]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 10
+layout_mode = 0
+offset_left = 28.0
+offset_top = 176.0
+offset_right = 364.0
+offset_bottom = 616.0
+theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 10
 columns = 3
-
-[node name="BottomBar" type="VBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 20.0
-offset_top = -180.0
-offset_right = -20.0
-offset_bottom = -20.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 10
-
-[node name="HintLabel" type="Label" parent="BottomBar"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "点选盖牌翻开"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="DeckLabel" type="Label" parent="BottomBar"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "牌堆 52 · 弃牌 0"
-horizontal_alignment = 1
-
-[node name="StandButton" type="Button" parent="BottomBar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
-layout_mode = 2
-text = "停牌结算"
 
 [node name="ResultOverlay" type="ColorRect" parent="."]
 unique_name_in_owner = true
@@ -132,46 +58,17 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.06, 0.04, 0.78)
+color = Color(0.08, 0.03, 0.05, 0.78)
 
-[node name="OverlayPanel" type="VBoxContainer" parent="ResultOverlay"]
+[node name="Result" type="Control" parent="ResultOverlay"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -150.0
-offset_top = -140.0
-offset_right = 150.0
-offset_bottom = 140.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 14
-
-[node name="OverlayTitle" type="Label" parent="ResultOverlay/OverlayPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 28
-text = "通关！"
-horizontal_alignment = 1
-
-[node name="OverlayBody" type="Label" parent="ResultOverlay/OverlayPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "得分 40 ≥ 目标 40"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="OverlayPrimary" type="Button" parent="ResultOverlay/OverlayPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-text = "下一关"
-
-[node name="OverlaySecondary" type="Button" parent="ResultOverlay/OverlayPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-text = "回主菜单"
+offset_left = -168.0
+offset_top = -163.0
+offset_right = 168.0
+offset_bottom = 163.0
+pivot_offset = Vector2(168, 163)

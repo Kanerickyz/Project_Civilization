@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="Texture2D" path="res://assets/poker/marble.webp" id="2_felt"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -11,7 +12,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,98 +20,20 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.05, 0.14, 0.10, 1)
+texture = ExtResource("2_felt")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="AccentTop" type="ColorRect" parent="."]
+[node name="Menu" type="Control" parent="."]
 layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_bottom = 140.0
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -196.5
+offset_top = -426.0
+offset_right = 196.5
+offset_bottom = 426.0
 grow_horizontal = 2
-mouse_filter = 2
-color = Color(0.08, 0.32, 0.20, 1)
-
-[node name="AccentBottom" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -240.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-color = Color(0.07, 0.22, 0.16, 1)
-
-[node name="Hero" type="VBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 24.0
-offset_top = 80.0
-offset_right = -24.0
-offset_bottom = 320.0
-grow_horizontal = 2
-theme_override_constants/separation = 12
-
-[node name="Title" type="Label" parent="Hero"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 34
-text = "翻牌闯关"
-horizontal_alignment = 1
-
-[node name="Subtitle" type="Label" parent="Hero"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "小丑牌味 · 九点翻牌 · 三轮通关"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="Blurb" type="Label" parent="Hero"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "翻牌累计不超过 21 · 三轮得分之和达标即过关"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="BottomActions" type="VBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 28.0
-offset_top = -200.0
-offset_right = -28.0
-offset_bottom = -48.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 12
-
-[node name="StartButton" type="Button" parent="BottomActions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
-layout_mode = 2
-text = "开始闯关"
-
-[node name="ExitButton" type="Button" parent="BottomActions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-text = "退出"
-
-[node name="VersionLabel" type="Label" parent="."]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -36.0
-offset_right = 220.0
-offset_bottom = -12.0
-grow_vertical = 0
-text = "v0.1.126"
+grow_vertical = 2

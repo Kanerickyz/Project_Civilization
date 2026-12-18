@@ -1,147 +1,99 @@
 class_name CardSlotView
 extends Control
-## 单格扑克牌：盖牌 / 翻面；小丑牌味缩放弹跳。
-
+## 容器只布局命中框。抬起、收拢、翻开、回落都作用于内部纸牌。
 
 signal pressed_slot(slot_index: int)
 
-const CARD_SIZE := Vector2(96, 132)
+const CARD_SIZE := Vector2(104, 140)
+const BACK := preload("res://assets/poker/back.png")
+const FACES := preload("res://assets/poker/faces.png")
 
-var slot_index: int = 0
-var face_up: bool = false
-var card: PokerCard = null
-var interactive: bool = true
+var slot_index: int
+var interactive := false:
+	set(value):
+		interactive = value
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if value else CURSOR_ARROW
 
-var _face: Panel
-var _back: Panel
-var _rank_label: Label
-var _suit_label: Label
-var _center_suit: Label
-var _flip_tween: Tween
+var _paper: TextureRect
+var _motion: Tween
+
+
+static func face(card: PokerCard) -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	texture.atlas = FACES
+	var tile := Vector2(FACES.get_width() / 13.0, FACES.get_height() / 4.0)
+	texture.region = Rect2(Vector2(card.rank - 1, card.suit) * tile, tile)
+	texture.filter_clip = true
+	return texture
 
 
 func _ready() -> void:
 	custom_minimum_size = CARD_SIZE
-	size = CARD_SIZE
-	pivot_offset = CARD_SIZE * 0.5
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	_build()
-	_refresh()
-	gui_input.connect(_on_gui_input)
+	var shadow := UiTheme.panel(self, Rect2(1, 3, 102, 138), Color("#46241b"), UiTheme.INK)
+	shadow.modulate.a = 0.8
+	_paper = UiTheme.picture(self, BACK, Rect2(Vector2.ZERO, CARD_SIZE))
+	mouse_entered.connect(_lift.bind(true))
+	mouse_exited.connect(_lift.bind(false))
 
 
-func set_card_data(p_card: PokerCard, p_face_up: bool) -> void:
-	card = p_card
-	face_up = p_face_up
-	_refresh()
-
-
-func play_flip_to_face() -> void:
-	if face_up:
+func _gui_input(event: InputEvent) -> void:
+	if not interactive:
 		return
-	face_up = true
-	if _flip_tween != null and _flip_tween.is_valid():
-		_flip_tween.kill()
-	_flip_tween = create_tween()
-	_flip_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	scale = Vector2(1.0, 1.0)
-	_flip_tween.tween_property(self, "scale", Vector2(0.08, 1.05), 0.08)
-	_flip_tween.tween_callback(_refresh)
-	_flip_tween.tween_property(self, "scale", Vector2(1.08, 1.08), 0.12)
-	_flip_tween.tween_property(self, "scale", Vector2.ONE, 0.08)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		accept_event()
+		pressed_slot.emit(slot_index)
+	elif event is InputEventScreenTouch and event.pressed:
+		accept_event()
+		pressed_slot.emit(slot_index)
 
 
-func play_bust_shake() -> void:
-	if _flip_tween != null and _flip_tween.is_valid():
-		_flip_tween.kill()
-	_flip_tween = create_tween()
-	var origin := position
-	_flip_tween.tween_property(self, "position", origin + Vector2(6, 0), 0.04)
-	_flip_tween.tween_property(self, "position", origin + Vector2(-6, 0), 0.04)
-	_flip_tween.tween_property(self, "position", origin, 0.04)
+func _animate() -> Tween:
+	if _motion and _motion.is_valid():
+		_motion.kill()
+	_motion = create_tween()
+	return _motion
 
 
-func _build() -> void:
-	_back = Panel.new()
-	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_back)
-
-	_face = Panel.new()
-	_face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_face)
-
-	_rank_label = Label.new()
-	_rank_label.position = Vector2(8, 6)
-	_rank_label.add_theme_font_size_override("font_size", 22)
-	_face.add_child(_rank_label)
-
-	_suit_label = Label.new()
-	_suit_label.position = Vector2(8, 30)
-	_suit_label.add_theme_font_size_override("font_size", 18)
-	_face.add_child(_suit_label)
-
-	_center_suit = Label.new()
-	_center_suit.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_suit.offset_left = -24
-	_center_suit.offset_top = -24
-	_center_suit.offset_right = 24
-	_center_suit.offset_bottom = 24
-	_center_suit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center_suit.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_center_suit.add_theme_font_size_override("font_size", 36)
-	_face.add_child(_center_suit)
-
-	_style_back()
-	_style_face(false)
+func _lift(raised: bool) -> void:
+	if interactive:
+		_animate().tween_property(_paper, "position:y", -5.0 if raised else 0.0, 0.09)
 
 
-func _style_back() -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.18, 0.22, 0.48, 1.0)
-	box.border_color = Color(0.92, 0.78, 0.28, 1.0)
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(10)
-	box.shadow_color = Color(0, 0, 0, 0.35)
-	box.shadow_size = 4
-	box.shadow_offset = Vector2(0, 3)
-	_back.add_theme_stylebox_override("panel", box)
+func deal() -> void:
+	interactive = false
+	_paper.texture = BACK
+	_paper.scale = Vector2(0.85, 0.85)
+	_paper.rotation = -0.08
+	_paper.position = Vector2(-6, -20)
+	modulate.a = 0.0
+	var tween := _animate()
+	tween.tween_interval(slot_index * 0.025)
+	tween.tween_property(self, "modulate:a", 1.0, 0.11)
+	tween.parallel().tween_property(_paper, "position", Vector2.ZERO, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.21)
+	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.21)
 
 
-func _style_face(is_red: bool) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.97, 0.95, 0.90, 1.0)
-	box.border_color = Color(0.12, 0.10, 0.08, 1.0)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
-	box.shadow_color = Color(0, 0, 0, 0.28)
-	box.shadow_size = 4
-	box.shadow_offset = Vector2(0, 3)
-	_face.add_theme_stylebox_override("panel", box)
-	var ink := Color(0.82, 0.16, 0.18, 1.0) if is_red else Color(0.10, 0.10, 0.12, 1.0)
-	for label in [_rank_label, _suit_label, _center_suit]:
-		label.add_theme_color_override("font_color", ink)
-		label.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
-		label.add_theme_constant_override("outline_size", 1)
+func play_flip(card: PokerCard) -> void:
+	interactive = false
+	z_index = 1
+	var tween := _animate()
+	tween.tween_property(_paper, "position:y", -12.0, 0.11)
+	tween.parallel().tween_property(_paper, "rotation", -0.06, 0.11)
+	tween.parallel().tween_property(_paper, "scale", Vector2(1.06, 1.06), 0.07)
+	tween.tween_property(_paper, "scale", Vector2(0.02, 1.12), 0.075)
+	tween.tween_callback(func(): _paper.texture = face(card))
+	tween.tween_property(_paper, "scale", Vector2(1.07, 1.05), 0.10)
+	tween.parallel().tween_property(_paper, "rotation", 0.02, 0.10)
+	tween.tween_property(_paper, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.10)
+	tween.parallel().tween_property(_paper, "scale", Vector2.ONE, 0.10)
+	tween.tween_callback(func(): z_index = 0)
 
 
-func _refresh() -> void:
-	_back.visible = not face_up
-	_face.visible = face_up
-	if card == null:
-		return
-	_style_face(card.is_red())
-	_rank_label.text = card.rank_label()
-	_suit_label.text = card.suit_symbol()
-	_center_suit.text = card.suit_symbol()
-
-
-func _on_gui_input(event: InputEvent) -> void:
-	if not interactive or face_up:
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			pressed_slot.emit(slot_index)
-			accept_event()
+func collect() -> void:
+	interactive = false
+	z_index = 0
+	var tween := _animate()
+	tween.tween_property(_paper, "scale", Vector2(0.88, 0.88), 0.15)
+	tween.parallel().tween_property(self, "modulate:a", 0.0, 0.15)
