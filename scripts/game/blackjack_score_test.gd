@@ -1,6 +1,10 @@
 class_name BlackjackScoreTest
 extends RefCounted
-## 软 A 与爆牌规则烟测。
+## 软 A、押注、结算、整趟筹码与关间购买。
+
+const COMMON := ChipRack.Kind.COMMON
+const SPADE := ChipRack.Kind.SPADES
+const HEART := ChipRack.Kind.HEARTS
 
 
 static func run_all() -> bool:
@@ -26,6 +30,9 @@ static func run_all() -> bool:
 	ok = _expect(flip.target, 40, "level1 target") and ok
 	ok = _expect(flip.slot_cards.size(), 9, "grid 9") and ok
 	ok = _test_rescue() and ok
+	ok = _test_stakes() and ok
+	ok = _test_shop() and ok
+	ok = _test_scoring() and ok
 	return ok
 
 
@@ -33,26 +40,31 @@ static func _test_rescue() -> bool:
 	var rack := ChipRack.new()
 	var game := FlipMatch.new()
 	game.start_level(0, 42, rack)
-	var ok := _expect(game.rescue_round(1), false, "no rescue while playing")
+	var ok := _expect(game.rescue_round(COMMON), false, "no rescue while playing")
+	rack.reward_win(0)
+	rack.leave_shop(0)
 	game.flip(0)
 	game.stand()
 	var banked := game.level_score()
 	game.advance_after_round()
-	for index in [1, 0, 2]:
+	for index in ChipRack.RESCUE_LIMIT:
 		_bust(game)
 		ok = _expect(game.phase, FlipMatch.Phase.BUST_CHOICE, "await decision") and ok
 		game.advance_after_round()
 		ok = _expect(game.can_stand() or game.can_flip(8), false, "frozen hand") and ok
 		ok = _expect(game.rescue_round(-1), false, "invalid chip") and ok
 		var old_cards := game.slot_cards
-		ok = _expect(game.rescue_round(index), true, "rescue") and ok
-		ok = _expect(game.rescue_round(2) or game.forfeit_round(), false, "one decision") and ok
+		ok = _expect(game.rescue_round(SPADE), false, "only common rescues") and ok
+		ok = _expect(game.rescue_round(COMMON), true, "rescue") and ok
+		ok = _expect(game.rescue_round(COMMON) or game.forfeit_round(), false, "one decision") and ok
+		ok = _expect(rack.rescues_left, 2 - index, "rescue limit") and ok
 		ok = _expect(game.round_index, 1, "same round") and ok
 		ok = _expect(game.level_score(), banked, "bank protected") and ok
 		ok = _expect(game.flipped_count(), 0, "fresh hand") and ok
 		ok = _expect(game.deck.discard_pile.slice(-9), old_cards, "discard all nine") and ok
 	_bust(game)
 	ok = _expect(game.round_scores, [banked, 0], "exhausted auto-settle") and ok
+	ok = _expect(rack.count(COMMON), 2, "limit independent of inventory") and ok
 	game.advance_after_round()
 	ok = _expect(game.deck.remaining(), 43, "sixth deal reshuffles") and ok
 	ok = _expect(game.deck.discarded(), 0, "discards reused") and ok
@@ -63,7 +75,107 @@ static func _test_rescue() -> bool:
 	_bust(game)
 	ok = _expect(game.forfeit_round(), true, "forfeit") and ok
 	ok = _expect(game.forfeit_round() or game.rescue_round(0), false, "no second settlement") and ok
-	ok = _expect(game.chips.remaining(ChipRack.Effect.REDEAL_ROUND), 3, "forfeit free") and ok
+	ok = _expect(game.chips.count(COMMON), 3, "forfeit free") and ok
+	return ok
+
+
+static func _test_stakes() -> bool:
+	var rack := ChipRack.new()
+	var game := FlipMatch.new()
+	rack.reward_win(0)
+	rack.buy(SPADE)
+	rack.leave_shop(0)
+	game.start_level(1, 42, rack)
+	game.slot_cards[0] = PokerCard.new(PokerCard.Suit.SPADES, 8)
+	game.slot_cards[1] = PokerCard.new(PokerCard.Suit.HEARTS, 9)
+	var ok := _expect(game.stake(SPADE), true, "stake spade")
+	game.flip(0)
+	ok = _expect(game.stake(COMMON), false, "stake locked on first flip") and ok
+	game.flip(1)
+	ok = _expect(game.hand_total(), 17, "17 points") and ok
+	ok = _expect(game.hand_score(), 25, "25 score") and ok
+	game.stand()
+	ok = _expect(game.stand(), false, "stand once") and ok
+	ok = _expect(game.returned_count, 1, "one returned stake") and ok
+	ok = _expect(game.level_score(), 25, "no 21 cap") and ok
+	ok = _expect(rack.count(SPADE), 1, "return spade") and ok
+	game.advance_after_round()
+	game.slot_cards[0] = PokerCard.new(PokerCard.Suit.SPADES, 5)
+	game.stake(COMMON)
+	game.stake(COMMON)
+	game.flip(0)
+	ok = _expect(game.hand_score(), 7, "two commons, owned but unbet spade") and ok
+	game.stand()
+	ok = _expect(rack.count(COMMON), 3, "return all commons") and ok
+	game.advance_after_round()
+	game.stake(SPADE)
+	game.stake(COMMON)
+	_bust(game)
+	ok = _expect(game.stakes.is_empty(), true, "lost immediately") and ok
+	ok = _expect(rack.count(SPADE), 0, "lost special") and ok
+	ok = _expect(game.rescue_round(COMMON), true, "rescue third round") and ok
+	ok = _expect(rack.count(COMMON), 1, "lost stake plus rescue cost") and ok
+	ok = _expect(game.stake(COMMON), true, "new bet after rescue") and ok
+	ok = _expect(game.stake(COMMON), false, "no overdraft") and ok
+	_bust(game)
+	ok = _expect(game.phase, FlipMatch.Phase.ROUND_OVER, "no balance auto-settle") and ok
+	ok = _expect(game.returned_count, 0, "no return on bust") and ok
+	game.advance_after_round()
+	ok = _expect(game.level_won, false, "failed attempt") and ok
+	ok = _expect(game.reward, 0, "no reward on failure") and ok
+	game.start_level(1, 42, rack)
+	ok = _expect(rack.count(COMMON) + rack.count(SPADE), 0, "retry no refund") and ok
+	ok = _expect(rack.rescues_left, 2, "retry preserves spent rescue") and ok
+	return ok
+
+
+static func _test_shop() -> bool:
+	var game := FlipMatch.new()
+	var rack := ChipRack.new()
+	var ok := _expect(rack.buy(SPADE), false, "no shop at start")
+	for level in LevelCatalog.LEVEL_COUNT:
+		game.start_level(level, 7, rack)
+		var before := rack.count(COMMON)
+		for i in LevelCatalog.ROUNDS_PER_LEVEL:
+			game.slot_cards[0] = PokerCard.new(PokerCard.Suit.SPADES, 1)
+			game.slot_cards[1] = PokerCard.new(PokerCard.Suit.HEARTS, 10)
+			game.flip(0)
+			game.flip(1)
+			game.stand()
+			game.advance_after_round()
+		game.advance_after_round()
+		ok = _expect(game.level_won, true, "won level %d" % level) and ok
+		ok = _expect(rack.reward_win(level), false, "reward once") and ok
+		ok = _expect(rack.count(COMMON), before + 2, "reward amount") and ok
+		if level == 0:
+			ok = _expect(rack.buy(-1) or rack.buy(COMMON), false, "invalid shop item") and ok
+			ok = _expect(rack.buy(SPADE) and rack.buy(SPADE), true, "buy two") and ok
+			ok = _expect(rack.buy(HEART), false, "insufficient funds") and ok
+			ok = _expect(rack.count(COMMON), 1, "correct price") and ok
+			rack.leave_shop(level)
+		elif level == 1:
+			ok = _expect(rack.leave_shop(level), true, "skip shop") and ok
+			ok = _expect(rack.buy(HEART), false, "shop closed") and ok
+		else:
+			ok = _expect(rack.buy(HEART), false, "no shop after final") and ok
+	game.start_level(0, 42, rack)
+	ok = _expect(game.stake(SPADE) and not game.stake(SPADE), true, "no duplicate suit") and ok
+	ok = _expect(rack.count(SPADE), 1, "spare special untouched") and ok
+	return ok
+
+
+static func _test_scoring() -> bool:
+	var cards: Array[PokerCard] = [
+		PokerCard.new(PokerCard.Suit.HEARTS, 1),
+		PokerCard.new(PokerCard.Suit.SPADES, 1),
+		PokerCard.new(PokerCard.Suit.SPADES, 9),
+	]
+	var ok := _expect(BlackjackScore.score(cards, [SPADE]), 41, "matched A takes 11")
+	ok = _expect(BlackjackScore.score(cards, [SPADE, HEART, COMMON]), 43, "two suits") and ok
+	cards.append(PokerCard.new(PokerCard.Suit.CLUBS, 3))
+	ok = _expect(BlackjackScore.score(cards, [SPADE]), 24, "matched A must take 1") and ok
+	cards.append(PokerCard.new(PokerCard.Suit.CLUBS, 10))
+	ok = _expect(BlackjackScore.score(cards, [SPADE, COMMON]), 0, "bust no bonus") and ok
 	return ok
 
 

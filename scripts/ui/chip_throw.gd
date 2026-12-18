@@ -6,11 +6,12 @@ signal handling_changed(busy: bool)
 signal released(on_target: bool)
 signal landed(index: int)
 
-const GOLD := preload("res://assets/poker/gold.png")
+const COMMON := preload("res://assets/poker/gold.png")
+const SUITS := preload("res://assets/poker/suit_chips.png")
 const TRAY := preload("res://assets/poker/tray.png")
 const CLINK := preload("res://assets/poker/clink.wav")
-const TRAY_POS := Vector2(16, 733)
-const HALF := Vector2(34, 34)
+const TRAY_POS := Vector2(16, 726)
+const HALF := Vector2(25, 25)
 const MOUSE := -1
 const RELEASED := -2
 
@@ -19,7 +20,9 @@ var target: Rect2
 var _tokens: Array[TextureRect] = []
 var _shadow: Panel
 var _sound: AudioStreamPlayer
-var _caption: Label
+var _counts: Array[Label] = []
+var _rescue_count: Label
+var _available: Array[bool] = []
 var _selected := -1
 var _pointer := RELEASED
 var _grab_offset: Vector2
@@ -28,31 +31,51 @@ var _last_time: int
 var _velocity: Vector2
 
 
+static func texture_for(kind: int) -> Texture2D:
+	if kind == ChipRack.Kind.COMMON:
+		return COMMON
+	var texture := AtlasTexture.new()
+	texture.atlas = SUITS
+	var side := SUITS.get_height()
+	texture.region = Rect2(ChipRack.SUIT_KINDS.find(kind) * side, 0, side, side)
+	texture.filter_clip = true
+	return texture
+
+
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	UiTheme.picture(self, TRAY, Rect2(TRAY_POS, Vector2(361, 89)))
-	UiTheme.caption(self, ChipRack.TITLES[ChipRack.Kind.GOLD], Rect2(27, 744, 98, 28), 18, UiTheme.GOLD)
-	_caption = UiTheme.caption(self, "", Rect2(27, 779, 98, 23), 13)
-	_shadow = UiTheme.panel(self, Rect2(0, 0, 60, 60), Color.BLACK, Color.BLACK)
-	_shadow.add_theme_stylebox_override("panel", UiTheme.frame(Color.BLACK, Color.BLACK, 30))
-	_shadow.pivot_offset = Vector2(30, 30)
+	UiTheme.picture(self, TRAY, Rect2(TRAY_POS, Vector2(361, 105)))
+	_rescue_count = UiTheme.caption(self, "", Rect2(24, 734, 101, 20), 12, UiTheme.GOLD)
+	UiTheme.caption(self, "花色筹码  ·  对应牌得分 ×2", Rect2(130, 734, 239, 20), 12, UiTheme.SCORE_BLUE)
+	_shadow = UiTheme.panel(self, Rect2(0, 0, 46, 46), Color.BLACK, Color.BLACK)
+	_shadow.add_theme_stylebox_override("panel", UiTheme.frame(Color.BLACK, Color.BLACK, 23))
+	_shadow.pivot_offset = Vector2(23, 23)
 	_shadow.hide()
-	for i in ChipRack.CAPACITY:
-		_tokens.append(UiTheme.picture(self, GOLD, Rect2(_home(i) - HALF, HALF * 2)))
+	for kind in ChipRack.Kind.size():
+		var pos := _home(kind)
+		_tokens.append(UiTheme.picture(self, texture_for(kind), Rect2(pos - HALF, HALF * 2)))
+		_counts.append(UiTheme.caption(self, "", Rect2(pos.x - 30, 798, 60, 20), 13))
+		_available.append(false)
 	_sound = AudioStreamPlayer.new()
 	_sound.stream = CLINK
 	_sound.volume_db = -5.0
 	add_child(_sound)
 
 
-func refresh(rack: ChipRack) -> void:
-	for i in _tokens.size():
-		_tokens[i].visible = rack.kind_at(i) == ChipRack.Kind.GOLD
-	_caption.text = "三关共用" if rack.remaining(ChipRack.Effect.REDEAL_ROUND) else "已用完"
+func refresh(game: FlipMatch) -> void:
+	_rescue_count.text = "救场剩 %d 次" % game.chips.rescues_left
+	var rescue := game.phase == FlipMatch.Phase.BUST_CHOICE
+	for kind in _tokens.size():
+		var amount := game.chips.count(kind)
+		_counts[kind].text = "%s ×%d" % [ChipRack.TITLES[kind], amount]
+		_available[kind] = (kind == ChipRack.Kind.COMMON and game.chips.can_rescue()) if rescue else game.can_stake(kind)
+		_tokens[kind].modulate.a = 0.25 if amount == 0 else 1.0
+		_counts[kind].modulate.a = 0.65 if amount == 0 else 1.0
 
 
-func _home(index: int) -> Vector2:
-	return TRAY_POS + Vector2(149 + 79 * index, 42)
+func _home(kind: int) -> Vector2:
+	var x := 58 if kind == ChipRack.Kind.COMMON else 145 + ChipRack.SUIT_KINDS.find(kind) * 59
+	return TRAY_POS + Vector2(x, 50)
 
 
 func _input(event: InputEvent) -> void:
@@ -72,7 +95,7 @@ func _pointer_event(id: int, pos: Vector2, down: bool, up: bool, canceled: bool)
 	var point := get_global_transform_with_canvas().affine_inverse() * pos
 	if down and _selected < 0:
 		for i in _tokens.size():
-			if _tokens[i].visible and point.distance_to(_home(i)) <= 36:
+			if _available[i] and point.distance_to(_home(i)) <= 29:
 				_selected = i
 				_pointer = id
 				_grab_offset = _home(i) - point
@@ -154,6 +177,7 @@ func _finish(hit: bool) -> void:
 	var index := _selected
 	_shadow.hide()
 	_tokens[index].z_index = 0
+	_pose(_home(index), 0, 0)
 	_selected = -1
 	if hit:
 		landed.emit(index)

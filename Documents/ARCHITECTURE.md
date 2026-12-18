@@ -8,9 +8,9 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 
 - **入口**：`scenes/main/main_menu.tscn` → `match.tscn`；通关进下一关
 - **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack`）
-- **对局**：`FlipMatch`（三轮、九张、爆牌选择/停牌、通关判定）
-- **牌组**：`PokerDeck` + `PokerCard`；计分 `BlackjackScore`
-- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`MatchScreen` 串联展示与结算
+- **对局**：`FlipMatch`（三轮、九张、桌上押注、爆牌选择/停牌、通关判定）
+- **牌组**：`PokerDeck` + `PokerCard`；`BlackjackScore` 分开计算原始软点和含押注的得分
+- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`ChipShop` 关间购买；`MatchScreen` 串联展示与结算
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
@@ -29,8 +29,8 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 ## 表现与逻辑
 
 - 对局用全屏 `Control`，逻辑牌桌居中，四花色 × 十三点数从图集裁出。
-- `FlipMatch` 的 `BUST_CHOICE` 冻结本轮，`ChipThrow` 命中落桌才通知逻辑扣牌并重发。放弃和用尽都走同一结算路径。
-- 关卡进度在 `RunSession`，场景重载时按 `level_index` 开新一关。
+- `ChipThrow` 命中落桌后，`FlipMatch` 按阶段处理翻牌前押注或爆牌后的救场。停牌全退，爆牌先清空桌上押注；`BUST_CHOICE` 等待救场或放弃。放弃和耗尽共用结算路径。
+- `RunSession` 持有整趟 `ChipRack`，管理未押余额、每关一次的奖励、救场上限和商店购买。过关后离开商店再推进 `level_index`；重试沿用当前余额。
 
 ## 扩展约定
 
