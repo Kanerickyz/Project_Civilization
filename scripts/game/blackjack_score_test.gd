@@ -158,9 +158,33 @@ static func _test_shop() -> bool:
 			ok = _expect(rack.buy(HEART), false, "shop closed") and ok
 		else:
 			ok = _expect(rack.buy(HEART), false, "no shop after final") and ok
-	game.start_level(0, 42, rack)
-	ok = _expect(game.stake(SPADE) and not game.stake(SPADE), true, "no duplicate suit") and ok
-	ok = _expect(rack.count(SPADE), 1, "spare special untouched") and ok
+	game.start_level(2, 42, rack)
+	game.slot_cards[0] = PokerCard.new(PokerCard.Suit.SPADES, 8)
+	game.slot_cards[1] = PokerCard.new(PokerCard.Suit.HEARTS, 9)
+	ok = _expect(game.stake(SPADE) and game.stake(SPADE), true, "stake same suit twice") and ok
+	ok = _expect(game.stake(SPADE), false, "no third chip in inventory") and ok
+	ok = _expect(rack.count(SPADE), 0, "both spades on table") and ok
+	game.flip(0)
+	game.flip(1)
+	ok = _expect(game.hand_total(), 17, "stack does not change points") and ok
+	ok = _expect(game.hand_score(), 41, "8 x4 plus 9") and ok
+	ok = _expect(game.tally.steps[0].subtotal, 25, "first double") and ok
+	ok = _expect(game.tally.steps[1].multiplier, 4, "second multiplier") and ok
+	ok = _expect(game.tally.steps[1].bonus, 16, "second double adds 16") and ok
+	ok = _expect(game.level_score(), 0, "preview does not bank") and ok
+	game.stand()
+	ok = _expect(game.level_score(), 41, "bank final total only") and ok
+	ok = _expect(rack.count(SPADE), 2, "both spades returned") and ok
+	game.advance_after_round()
+	game.stake(SPADE)
+	game.stake(SPADE)
+	_bust(game)
+	ok = _expect(game.lost_count, 2, "stack lost on bust") and ok
+	ok = _expect(game.tally.steps.size(), 2, "bust keeps both effects for display") and ok
+	ok = _expect(game.tally.steps[1].subtotal, 0, "no score on bust") and ok
+	ok = _expect(game.rescue_round(COMMON), true, "rescue after stack lost") and ok
+	ok = _expect(rack.count(SPADE), 0, "lost stack stays lost") and ok
+	ok = _expect(game.tally.steps.is_empty(), true, "fresh tally on redeal") and ok
 	return ok
 
 
@@ -172,6 +196,11 @@ static func _test_scoring() -> bool:
 	]
 	var ok := _expect(BlackjackScore.score(cards, [SPADE]), 41, "matched A takes 11")
 	ok = _expect(BlackjackScore.score(cards, [SPADE, HEART, COMMON]), 43, "two suits") and ok
+	ok = _expect(BlackjackScore.score(cards, [HEART, SPADE, COMMON, SPADE]), 83, "best soft A x4") and ok
+	ok = _expect(BlackjackScore.score(cards, [SPADE, SPADE, SPADE]), 161, "two matched cards x8") and ok
+	var sequence := BlackjackScore.evaluate(cards, [COMMON, SPADE, ChipRack.Kind.CLUBS, SPADE])
+	ok = _expect(sequence.steps[2].bonus, 0, "unmatched suit no gain") and ok
+	ok = _expect(sequence.value, 82, "common never multiplied") and ok
 	cards.append(PokerCard.new(PokerCard.Suit.CLUBS, 3))
 	ok = _expect(BlackjackScore.score(cards, [SPADE]), 24, "matched A must take 1") and ok
 	cards.append(PokerCard.new(PokerCard.Suit.CLUBS, 10))

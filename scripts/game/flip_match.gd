@@ -29,6 +29,7 @@ var flipped_order: Array[int] = [] ## 翻开顺序（slot 下标）
 var round_scores: Array[int] = [] ## 已结算轮得分
 var level_won: bool = false
 var stakes: Array[int] = []
+var tally := BlackjackScore.new()
 var lost_count := 0
 var returned_count := 0
 var reward := 0
@@ -62,17 +63,17 @@ func _hand() -> Array[PokerCard]:
 
 
 func hand_total() -> int:
-	return BlackjackScore.total_from_cards(_hand())
+	return tally.points
 
 
 func hand_score() -> int:
-	return BlackjackScore.score(_hand(), stakes)
+	return tally.value
 
 
 func can_stake(kind: int) -> bool:
 	if phase != Phase.PLAYING or not flipped_order.is_empty() or chips == null:
 		return false
-	return chips.count(kind) > 0 and (kind == ChipRack.Kind.COMMON or kind not in stakes)
+	return chips.count(kind) > 0
 
 
 func stake(kind: int) -> bool:
@@ -104,6 +105,8 @@ func flip(slot_index: int) -> bool:
 		return false
 	slot_face_up[slot_index] = 1
 	flipped_order.append(slot_index)
+	# 先保留本手逐枚明细；爆牌后桌上筹码立即清空，动画只读明细。
+	tally = BlackjackScore.evaluate(_hand(), stakes)
 	var total := hand_total()
 	var busted := BlackjackScore.is_bust(total)
 	if busted:
@@ -158,6 +161,7 @@ func advance_after_round() -> void:
 func _start_round() -> void:
 	phase = Phase.PLAYING
 	stakes.clear()
+	tally = BlackjackScore.new()
 	lost_count = 0
 	returned_count = 0
 	round_index = round_scores.size()
