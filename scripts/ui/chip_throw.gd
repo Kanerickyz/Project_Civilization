@@ -4,7 +4,7 @@ extends Control
 
 signal handling_changed(busy: bool)
 signal released(on_target: bool)
-signal landed(index: int)
+signal landed(kind: int, center: Vector2, angle: float)
 
 const COMMON := preload("res://assets/poker/gold.png")
 const SUITS := preload("res://assets/poker/suit_chips.png")
@@ -46,13 +46,13 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	UiTheme.picture(self, TRAY, Rect2(TRAY_POS, Vector2(361, 105)))
 	_rescue_count = UiTheme.caption(self, "", Rect2(24, 734, 101, 20), 12, UiTheme.GOLD)
-	UiTheme.caption(self, "花色筹码  ·  对应牌得分 ×2", Rect2(130, 734, 239, 20), 12, UiTheme.SCORE_BLUE)
+	UiTheme.caption(self, "花色筹码  ·  每枚 ×2，可叠加", Rect2(130, 734, 239, 20), 12, UiTheme.SCORE_BLUE)
 	_shadow = UiTheme.panel(self, Rect2(0, 0, 46, 46), Color.BLACK, Color.BLACK)
 	_shadow.add_theme_stylebox_override("panel", UiTheme.frame(Color.BLACK, Color.BLACK, 23))
 	_shadow.pivot_offset = Vector2(23, 23)
 	_shadow.hide()
 	for kind in ChipRack.Kind.size():
-		var pos := _home(kind)
+		var pos := tray_center(kind)
 		_tokens.append(UiTheme.picture(self, texture_for(kind), Rect2(pos - HALF, HALF * 2)))
 		_counts.append(UiTheme.caption(self, "", Rect2(pos.x - 30, 798, 60, 20), 13))
 		_available.append(false)
@@ -73,7 +73,7 @@ func refresh(game: FlipMatch) -> void:
 		_counts[kind].modulate.a = 0.65 if amount == 0 else 1.0
 
 
-func _home(kind: int) -> Vector2:
+static func tray_center(kind: int) -> Vector2:
 	var x := 58 if kind == ChipRack.Kind.COMMON else 145 + ChipRack.SUIT_KINDS.find(kind) * 59
 	return TRAY_POS + Vector2(x, 50)
 
@@ -95,10 +95,10 @@ func _pointer_event(id: int, pos: Vector2, down: bool, up: bool, canceled: bool)
 	var point := get_global_transform_with_canvas().affine_inverse() * pos
 	if down and _selected < 0:
 		for i in _tokens.size():
-			if _available[i] and point.distance_to(_home(i)) <= 29:
+			if _available[i] and point.distance_to(tray_center(i)) <= 29:
 				_selected = i
 				_pointer = id
-				_grab_offset = _home(i) - point
+				_grab_offset = tray_center(i) - point
 				_last_point = point
 				_last_time = Time.get_ticks_msec()
 				_velocity = Vector2.ZERO
@@ -142,13 +142,13 @@ func _release(start: Vector2, canceled: bool) -> void:
 		var inset := target.grow(-12)
 		end = (start + drift.limit_length(46.0)).clamp(inset.position, inset.end)
 	else:
-		hit = _velocity.y < -320 and target.has_point(end) and start.y < _home(_selected).y - 15
+		hit = _velocity.y < -320 and target.has_point(end) and start.y < tray_center(_selected).y - 15
 	released.emit(hit and not canceled)
 	var tween := create_tween()
 	if not hit or canceled:
 		var peak := start + drift.limit_length(34.0)
 		tween.tween_method(_pose.bind(8.0, 0.1), start, peak, 0.08)
-		tween.tween_method(_pose.bind(0.0, 0.0), peak, _home(_selected), 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_method(_pose.bind(0.0, 0.0), peak, tray_center(_selected), 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		var spin := (TAU + speed * 0.002) * (-1 if _velocity.x < 0 else 1)
 		var height := 32.0 + speed * 0.024
@@ -157,9 +157,10 @@ func _release(start: Vector2, canceled: bool) -> void:
 		, 0.0, 1.0, 0.38 + speed * 0.00004)
 		tween.tween_callback(_sound.play)
 		tween.tween_method(func(t: float):
-			_pose(end, 13 * sin(PI * t), spin + 0.35 * t)
+			_pose(end, 15 * sin(PI * t), spin + 0.35 * t)
+			_tokens[_selected].scale *= Vector2(1.0 + 0.08 * cos(PI * t), 1.0 - 0.12 * cos(PI * t))
 		, 0.0, 1.0, 0.17)
-		tween.tween_interval(0.10)
+		tween.tween_property(_tokens[_selected], "scale", Vector2.ONE, 0.08).set_trans(Tween.TRANS_BACK)
 	tween.tween_callback(_finish.bind(hit and not canceled))
 
 
@@ -175,10 +176,12 @@ func _pose(center: Vector2, height: float, angle: float) -> void:
 
 func _finish(hit: bool) -> void:
 	var index := _selected
+	var center := _tokens[index].position + HALF
+	var angle := _tokens[index].rotation
 	_shadow.hide()
 	_tokens[index].z_index = 0
-	_pose(_home(index), 0, 0)
+	_pose(tray_center(index), 0, 0)
 	_selected = -1
 	if hit:
-		landed.emit(index)
+		landed.emit(index, center, angle)
 	handling_changed.emit(false)

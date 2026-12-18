@@ -1,6 +1,19 @@
 class_name BlackjackScore
 extends RefCounted
-## 软 A：不爆时按 11，否则按 1。
+## 一次翻牌的计分明细。点数、停牌预览和逐枚结算共用同一份结果。
+
+class ChipStep:
+	var kind: int
+	var multiplier: int
+	var bonus: int
+	var subtotal: int
+
+var points := 0
+var card_count := 0
+var face_score := 0
+var scaled_score := 0
+var value := 0
+var steps: Array[ChipStep] = []
 
 
 static func total_from_cards(cards: Array) -> int:
@@ -36,21 +49,51 @@ static func is_bust(total: int) -> bool:
 	return total > 21
 
 
-## 先定原始软点，再算花色额外得分。至多一个 A 可取 11，优先分给命中的 A。
 static func score(cards: Array[PokerCard], stakes: Array[int]) -> int:
-	var total := total_from_cards(cards)
-	if cards.is_empty() or is_bust(total):
-		return 0
-	var bonus := stakes.count(ChipRack.Kind.COMMON)
+	return evaluate(cards, stakes).value
+
+
+static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackScore:
+	var result := BlackjackScore.new()
+	if cards.is_empty():
+		return result
+	result.points = total_from_cards(cards)
+	result.card_count = cards.size()
+	var bust := is_bust(result.points)
+	result.face_score = 0 if bust else result.points
+	var by_kind: Dictionary[int, int] = {}
 	var hard_total := 0
-	var matched_ace := false
+	var soft_kind := -1
 	for card in cards:
-		var points := card.hard_points()
-		hard_total += points
-		if ChipRack.SUIT_KINDS[card.suit] in stakes:
-			bonus += points
-			if card.rank == 1:
-				matched_ace = true
-	if matched_ace:
-		bonus += total - hard_total
-	return total + bonus
+		var kind: int = ChipRack.SUIT_KINDS[card.suit]
+		hard_total += card.hard_points()
+		by_kind[kind] = by_kind.get(kind, 0) + card.hard_points()
+		# 原始点数不变时，让押注倍率最高的 A 取 11。
+		if card.rank == 1 and (soft_kind < 0 or stakes.count(kind) > stakes.count(soft_kind)):
+			soft_kind = kind
+	if soft_kind >= 0:
+		by_kind[soft_kind] += result.points - hard_total
+
+	# 保留桌上位置。花色先叠乘，通用即使先投也最后结算。
+	var multipliers: Dictionary[int, int] = {}
+	for kind in stakes:
+		var step := ChipStep.new()
+		step.kind = kind
+		result.steps.append(step)
+		if kind == ChipRack.Kind.COMMON:
+			continue
+		multipliers[kind] = multipliers.get(kind, 1) * 2
+		step.multiplier = multipliers[kind]
+		step.bonus = 0 if bust else by_kind.get(kind, 0)
+		by_kind[kind] = step.bonus * 2
+		result.face_score += step.bonus
+		step.subtotal = result.face_score
+
+	result.scaled_score = result.face_score * result.card_count
+	result.value = result.scaled_score
+	for step in result.steps:
+		if step.kind == ChipRack.Kind.COMMON:
+			step.bonus = 0 if bust else 1
+			result.value += step.bonus
+			step.subtotal = result.value
+	return result

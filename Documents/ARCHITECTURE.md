@@ -9,8 +9,8 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 - **入口**：`scenes/main/main_menu.tscn` → `match.tscn`；通关进下一关
 - **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack`）
 - **对局**：`FlipMatch`（三轮、九张、桌上押注、爆牌选择/停牌、通关判定）
-- **牌组**：`PokerDeck` + `PokerCard`；`BlackjackScore` 分开计算原始软点和含押注的得分
-- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`ChipShop` 关间购买；`MatchScreen` 串联展示与结算
+- **牌组**：`PokerDeck` + `PokerCard`；`BlackjackScore` 分开计算原始软点与花色叠乘、张数倍率、通用加分，输出预览和结算共用的明细
+- **表现**：`CardSlotView` 起牌与翻面；`ChipThrow` 拖拽、甩出及落桌；`StakeLine` 展示桌面押注与逐枚回放；`ChipShop` 关间购买；`MatchScreen` 串联展示与结算
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录

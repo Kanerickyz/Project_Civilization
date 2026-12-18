@@ -22,7 +22,7 @@ func open(rack: ChipRack, next_level: int) -> void:
 	UiTheme.caption(self, "筹码商店", Rect2(10, 10, 337, 59), 27)
 	UiTheme.picture(self, ChipThrow.COMMON, Rect2(61, 79, 38, 38))
 	_balance = UiTheme.caption(self, "", Rect2(99, 78, 201, 38), 19, UiTheme.GOLD)
-	UiTheme.caption(self, "翻牌前投出，对应花色每张得分翻倍", Rect2(0, 119, 357, 26), 15)
+	UiTheme.caption(self, "翻牌前投出，每枚使对应花色得分翻倍", Rect2(0, 119, 357, 26), 15)
 	for i in ChipRack.SUIT_KINDS.size():
 		var kind: int = ChipRack.SUIT_KINDS[i]
 		var x := 14 + (i % 2) * 169
@@ -34,7 +34,7 @@ func open(rack: ChipRack, next_level: int) -> void:
 		buy.add_theme_font_size_override("font_size", 16)
 		buy.pressed.connect(_buy.bind(kind))
 		_offers[kind] = buy
-	_message = UiTheme.caption(self, "同花色每轮只能押一枚", Rect2(0, 479, 357, 28), 15, UiTheme.GOLD)
+	_message = UiTheme.caption(self, "同花色可叠加：1 枚 ×2，2 枚 ×4，3 枚 ×8", Rect2(0, 479, 357, 28), 15, UiTheme.GOLD)
 	_next = UiTheme.button(self, "跳过商店，进入第 %d 关" % next_level, Rect2(19, 520, 319, 57))
 	_next.pressed.connect(func(): finished.emit())
 	UiTheme.caption(self, "救场需要留 1 枚未押的通用筹码", Rect2(0, 583, 357, 24), 13)

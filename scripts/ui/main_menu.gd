@@ -20,8 +20,8 @@ func _ready() -> void:
 	UiTheme.panel(_menu, Rect2(26, 276, 341, 225), Color("#34191a"))
 	UiTheme.panel(_menu, Rect2(35, 285, 323, 78), Color("#bd4018"))
 	UiTheme.caption(_menu, "翻牌闯关", Rect2(35, 285, 323, 78), 43)
-	UiTheme.caption(_menu, "每关三轮，累计得分达标过关", Rect2(26, 378, 341, 32), 18, UiTheme.GOLD)
-	UiTheme.caption(_menu, "翻牌前可押注，停牌收分并退回筹码\n超过 21 点爆牌，失去桌上全部押注", Rect2(26, 413, 341, 70), 16)
+	UiTheme.caption(_menu, "花色加成后的牌面分 × 翻开张数 + 通用分", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
+	UiTheme.caption(_menu, "每关三轮，累计得分达标过关\n翻牌前可押注，停牌收分并退回筹码\n原始点数超过 21 爆牌，失去全部押注", Rect2(26, 403, 341, 88), 16)
 	for i in ChipRack.STARTING_CHIPS:
 		UiTheme.picture(_menu, ChipThrow.COMMON, Rect2(119 + i * 52, 510, 52, 52))
 	var intro := "开局 %d 枚通用筹码，每押 1 枚 +1 分\n留 1 枚可救场重发，整趟最多 %d 次"
