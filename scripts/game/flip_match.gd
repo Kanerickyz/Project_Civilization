@@ -1,6 +1,6 @@
 class_name FlipMatch
 extends RefCounted
-## 单关：同副牌跨三轮，爆牌时可以用整趟共享的金牌重发本轮。
+## 单关：翻牌前押注，停牌退还；爆牌先没收，再由未押通用筹码救场。
 
 
 signal state_changed
@@ -28,6 +28,10 @@ var slot_face_up: PackedByteArray = PackedByteArray() ## 0/1
 var flipped_order: Array[int] = [] ## 翻开顺序（slot 下标）
 var round_scores: Array[int] = [] ## 已结算轮得分
 var level_won: bool = false
+var stakes: Array[int] = []
+var lost_count := 0
+var returned_count := 0
+var reward := 0
 
 
 func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null) -> void:
@@ -37,6 +41,7 @@ func start_level(p_level_index: int, seed_value: int = -1, rack: ChipRack = null
 	round_index = 0
 	round_scores.clear()
 	level_won = false
+	reward = 0
 	deck.setup(seed_value)
 	_start_round()
 	state_changed.emit()
@@ -49,13 +54,33 @@ func level_score() -> int:
 	return sum
 
 
-func hand_total() -> int:
-	var cards: Array = []
+func _hand() -> Array[PokerCard]:
+	var cards: Array[PokerCard] = []
 	for slot_i in flipped_order:
-		if slot_i < 0 or slot_i >= slot_cards.size():
-			continue
 		cards.append(slot_cards[slot_i])
-	return BlackjackScore.total_from_cards(cards)
+	return cards
+
+
+func hand_total() -> int:
+	return BlackjackScore.total_from_cards(_hand())
+
+
+func hand_score() -> int:
+	return BlackjackScore.score(_hand(), stakes)
+
+
+func can_stake(kind: int) -> bool:
+	if phase != Phase.PLAYING or not flipped_order.is_empty() or chips == null:
+		return false
+	return chips.count(kind) > 0 and (kind == ChipRack.Kind.COMMON or kind not in stakes)
+
+
+func stake(kind: int) -> bool:
+	if not can_stake(kind) or not chips.take(kind):
+		return false
+	stakes.append(kind)
+	state_changed.emit()
+	return true
 
 
 func flipped_count() -> int:
@@ -83,18 +108,20 @@ func flip(slot_index: int) -> bool:
 	var busted := BlackjackScore.is_bust(total)
 	if busted:
 		phase = Phase.BUST_CHOICE
+		lost_count = stakes.size()
+		stakes.clear()
 	card_flipped.emit(slot_index, slot_cards[slot_index], total)
 	if busted:
 		round_busted.emit(total)
-		if chips.remaining(ChipRack.Effect.REDEAL_ROUND) == 0:
+		if not chips.can_rescue():
 			forfeit_round()
 			return true
 	state_changed.emit()
 	return true
 
 
-func rescue_round(chip_index: int) -> bool:
-	if phase != Phase.BUST_CHOICE or not chips.spend(chip_index, ChipRack.Effect.REDEAL_ROUND):
+func rescue_round(kind: int) -> bool:
+	if phase != Phase.BUST_CHOICE or kind != ChipRack.Kind.COMMON or not chips.spend_rescue():
 		return false
 	deck.discard_many(slot_cards)
 	_start_round()
@@ -112,7 +139,7 @@ func forfeit_round() -> bool:
 func stand() -> bool:
 	if not can_stand():
 		return false
-	_settle_round(hand_total())
+	_settle_round(hand_score())
 	return true
 
 
@@ -130,6 +157,9 @@ func advance_after_round() -> void:
 
 func _start_round() -> void:
 	phase = Phase.PLAYING
+	stakes.clear()
+	lost_count = 0
+	returned_count = 0
 	round_index = round_scores.size()
 	slot_cards = deck.draw_many(LevelCatalog.GRID_SIZE)
 	# 第六次发牌时由 PokerDeck.ensure_draw 将弃牌洗回，始终只有一副牌。
@@ -142,15 +172,20 @@ func _start_round() -> void:
 
 func _settle_round(score: int) -> void:
 	phase = Phase.ROUND_OVER
-	var banked := clampi(score, 0, 21)
-	round_scores.append(banked)
+	returned_count = stakes.size()
+	for kind in stakes:
+		chips.return_chip(kind)
+	stakes.clear()
+	round_scores.append(score)
 	deck.discard_many(slot_cards)
-	round_settled.emit(banked, level_score())
+	round_settled.emit(score, level_score())
 	state_changed.emit()
 
 
 func _finish_level() -> void:
 	phase = Phase.LEVEL_OVER
 	level_won = level_score() >= target
+	if level_won and chips.reward_win(level_index):
+		reward = ChipRack.LEVEL_REWARD
 	level_finished.emit(level_won, level_score(), target)
 	state_changed.emit()

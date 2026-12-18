@@ -34,3 +34,23 @@ static func total_from_ranks(ranks: Array[int]) -> int:
 
 static func is_bust(total: int) -> bool:
 	return total > 21
+
+
+## 先定原始软点，再算花色额外得分。至多一个 A 可取 11，优先分给命中的 A。
+static func score(cards: Array[PokerCard], stakes: Array[int]) -> int:
+	var total := total_from_cards(cards)
+	if cards.is_empty() or is_bust(total):
+		return 0
+	var bonus := stakes.count(ChipRack.Kind.COMMON)
+	var hard_total := 0
+	var matched_ace := false
+	for card in cards:
+		var points := card.hard_points()
+		hard_total += points
+		if ChipRack.SUIT_KINDS[card.suit] in stakes:
+			bonus += points
+			if card.rank == 1:
+				matched_ace = true
+	if matched_ace:
+		bonus += total - hard_total
+	return total + bonus

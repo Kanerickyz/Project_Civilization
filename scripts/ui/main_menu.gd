@@ -21,15 +21,16 @@ func _ready() -> void:
 	UiTheme.panel(_menu, Rect2(35, 285, 323, 78), Color("#bd4018"))
 	UiTheme.caption(_menu, "翻牌闯关", Rect2(35, 285, 323, 78), 43)
 	UiTheme.caption(_menu, "每关三轮，累计得分达标过关", Rect2(26, 378, 341, 32), 18, UiTheme.GOLD)
-	UiTheme.caption(_menu, "翻牌靠近 21 点，停牌收分\n爆牌时投出金牌，可重发本轮", Rect2(26, 413, 341, 70), 16)
-	for i in ChipRack.CAPACITY:
-		UiTheme.picture(_menu, ChipThrow.GOLD, Rect2(119 + i * 52, 510, 52, 52))
-	UiTheme.caption(_menu, "三关共用三枚免死金牌", Rect2(0, 565, 393, 32), 16)
+	UiTheme.caption(_menu, "翻牌前可押注，停牌收分并退回筹码\n超过 21 点爆牌，失去桌上全部押注", Rect2(26, 413, 341, 70), 16)
+	for i in ChipRack.STARTING_CHIPS:
+		UiTheme.picture(_menu, ChipThrow.COMMON, Rect2(119 + i * 52, 510, 52, 52))
+	var intro := "开局 %d 枚通用筹码，每押 1 枚 +1 分\n留 1 枚可救场重发，整趟最多 %d 次"
+	UiTheme.caption(_menu, intro % [ChipRack.STARTING_CHIPS, ChipRack.RESCUE_LIMIT], Rect2(0, 560, 393, 59), 15)
 	var start := UiTheme.button(_menu, "开始闯关", Rect2(43, 627, 307, 62))
 	start.pressed.connect(_start)
 	start.grab_focus()
 	if not OS.has_feature("web"):
-		var exit := UiTheme.button(_menu, "退出", Rect2(43, 704, 307, 52), Color("#98351f"))
+		var exit := UiTheme.button(_menu, "退出", Rect2(43, 704, 307, 52), UiTheme.ACTION_RED)
 		exit.pressed.connect(get_tree().quit)
 	var version := str(ProjectSettings.get_setting("application/config/version"))
 	UiTheme.caption(_menu, "v" + version, Rect2(0, 795, 393, 26), 14)

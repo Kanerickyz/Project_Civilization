@@ -45,6 +45,8 @@ func advance_after_win() -> bool:
 		run_cleared = true
 		active = false
 		return false
+	if not chips.leave_shop(level_index):
+		return false
 	level_index += 1
 	return true
 

@@ -5,7 +5,9 @@ extends RefCounted
 const CREAM := Color("#fff2d2")
 const GOLD := Color("#ffd15d")
 const RED := Color("#ff654a")
-const MINT := Color("#5be3d3")
+const SCORE_BLUE := Color("#70ceff")
+const ACTION_BLUE := Color("#0875d5")
+const ACTION_RED := Color("#d1362d")
 const INK := Color("#281318")
 const FONT := preload("res://resources/ui/ui_font.tres")
 
@@ -65,7 +67,7 @@ static func panel(parent: Control, rect: Rect2, fill := Color("#102333"), edge :
 	return panel_view
 
 
-static func button(parent: Control, text: String, rect: Rect2, fill := Color("#067d9a")) -> Button:
+static func button(parent: Control, text: String, rect: Rect2, fill := ACTION_BLUE) -> Button:
 	var action := Button.new()
 	action.text = text
 	action.position = rect.position
@@ -84,7 +86,7 @@ static func button(parent: Control, text: String, rect: Rect2, fill := Color("#0
 		elif state == "pressed":
 			tint = fill.darkened(0.15)
 		elif state == "disabled":
-			tint = Color("#56423c")
+			tint = Color("#283b4d")
 		var style := frame(tint, tint.lightened(0.45))
 		style.border_width_bottom = 5
 		style.shadow_color = INK
@@ -94,7 +96,7 @@ static func button(parent: Control, text: String, rect: Rect2, fill := Color("#0
 	action.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	action.add_theme_color_override("font_color", Color.WHITE)
 	action.add_theme_color_override("font_outline_color", Color("#21111a88"))
-	action.add_theme_color_override("font_disabled_color", Color("#d5b998"))
+	action.add_theme_color_override("font_disabled_color", Color("#bdcdda"))
 	action.add_theme_constant_override("outline_size", 3)
 	action.button_down.connect(func(): action.scale = Vector2(0.96, 0.96))
 	action.button_up.connect(func(): action.scale = Vector2.ONE)
