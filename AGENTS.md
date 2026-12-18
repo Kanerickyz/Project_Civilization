@@ -1,4 +1,4 @@
-# 据点自走棋：项目级工作规则
+# 翻牌闯关：项目级工作规则
 
 ## 开始工作
 - 用中文沟通；先读 [Documents/INDEX.md](Documents/INDEX.md)、相关设计文档和目标模块；检查 `git status`，保留用户修改。
@@ -10,13 +10,13 @@
 - **提出需求时先问验收方式**（见 [Documents/DEVELOPMENT_WORKFLOW.md](Documents/DEVELOPMENT_WORKFLOW.md)「验收方式」）：**轻量** = `bash tools/run_light_verify.sh` 加载通过即可，效果由用户验；**完全** = 现行 runner + 按 L 级 QA/GUI。未指定先问再做。
 
 ## 游戏约束
-- 这是**帝国时代 4 核心循环的肉鸽自走棋化，且为 PvE**：Brotato 式线性关卡推进；进关即战、持续刷怪；难度随关卡序号抬升；敌方按关卡目标出兵（据点/波次），无村民镜像运营。见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。
-- 己方**下**半场建造与作战；人口限制；据点不部署。最小远征循环**已可玩**；未做备战席 UI / 多文明 / 永久成长，勿写成已完成。
-- **战场表现**：竖屏纯 2D **俯视方格**（参考皇室战争），**不是**斜 45°。
-- **不是**：大地图 4X、长科技树、宗教/文化胜利、世界议会；也不是对称镜像自走棋运营。
-- 旧战术战棋 / 过渡沙盘已从工作树拆除。完整历史见备份分支 `backup/pre-greenfield-pve-20261207` 与 `backup/pre-pve-autochess-20261207`。
-- 正式数值优先放 `resources/` 下的 `.tres`；当前最小数值在 `scripts/game/content_catalog.gd`，后续切片再资源化。
-- 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。UI/UX 与视觉原则见 [Documents/Features/SUPERCELL_UIUX.md](Documents/Features/SUPERCELL_UIUX.md)。
+- 这是**小丑牌味扑克翻牌闯关**：每关三轮、每轮 3×3 盖牌；A=1/11、JQK=10、无大小王；爆牌本轮 0 分；三轮得分之和 ≥ 目标通关。见 [Documents/GAME_VISION.md](Documents/GAME_VISION.md)。
+- 同副牌跨轮抽取，不够再洗弃牌。先做 3 关示意目标（40/50/58）。
+- **表现**：竖屏；顶栏目标/当前分，中部主舞台，底栏资源/操作；动效参考小丑牌。
+- **不是**：AOE/文明据点自走棋、大地图 4X、对称镜像自走棋商店（本切片不做小丑构筑）。
+- 旧据点自走棋已从工作树拆除。完整历史见备份分支与 git。
+- 正式数值优先放 `resources/` 下的 `.tres`；当前关卡目标在 `scripts/game/level_catalog.gd`。
+- 表现与逻辑分离。界面默认按 iPhone 14 Pro 竖屏逻辑点 393×852（约 19.5:9），竖屏，GL Compatibility。中文用 `assets/fonts/DroidSansFallbackFull.ttf`。
 
 ## 实现与验证
 - 规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。保留 `.uid` 和导入侧车，不提交 `.godot/`、`.artifacts/`、导出凭据、日志与缓存。
