@@ -29,7 +29,7 @@ func _ready() -> void:
 	start.pressed.connect(_start)
 	start.grab_focus()
 	if not OS.has_feature("web"):
-		var exit := UiTheme.button(_menu, "退出", Rect2(43, 704, 307, 52), Color("#98351f"))
+		var exit := UiTheme.button(_menu, "退出", Rect2(43, 704, 307, 52), UiTheme.ACTION_RED)
 		exit.pressed.connect(get_tree().quit)
 	var version := str(ProjectSettings.get_setting("application/config/version"))
 	UiTheme.caption(_menu, "v" + version, Rect2(0, 795, 393, 26), 14)

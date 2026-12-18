@@ -4,8 +4,6 @@ extends Control
 const SCOREBOARD := preload("res://assets/poker/scoreboard.png")
 const FLIP_SOUND := preload("res://assets/poker/flip.wav")
 const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
-const STAND_COLOR := Color("#097fa1")
-const FORFEIT_COLOR := Color("#bd3b28")
 
 @onready var _table: Control = $Table
 @onready var _grid: GridContainer = %CardGrid
@@ -54,7 +52,7 @@ func _build_table() -> void:
 	_level = UiTheme.caption(board, "", Rect2(80, 5, 201, 36), 19)
 	_target = _score_window(board, 0, "过关目标", UiTheme.GOLD)
 	_target.text = str(_match.target)
-	_score = _score_window(board, 1, "本关得分", UiTheme.MINT)
+	_score = _score_window(board, 1, "本关得分", UiTheme.SCORE_BLUE)
 	_hand = _score_window(board, 2, "本轮点数", UiTheme.CREAM)
 
 	_hint = UiTheme.caption(_table, "", Rect2(0, 623, 393, 31), 16)
@@ -65,8 +63,8 @@ func _build_table() -> void:
 		var back := UiTheme.picture(pile, CardSlotView.BACK, Rect2(8 + i * 2, 9 - i, 30, 40))
 		back.rotation_degrees = -8 + i * 7
 	_deck = UiTheme.caption(pile, "", Rect2(43, 3, 71, 48), 13)
-	_stand = UiTheme.button(_table, "停牌结算", Rect2(147, 660, 229, 55), STAND_COLOR)
-	_forfeit = UiTheme.button(_table, "放弃本轮  ·  0 分", Rect2(147, 660, 229, 55), FORFEIT_COLOR)
+	_stand = UiTheme.button(_table, "停牌结算", Rect2(147, 660, 229, 55))
+	_forfeit = UiTheme.button(_table, "放弃本轮  ·  0 分", Rect2(147, 660, 229, 55), UiTheme.ACTION_RED)
 	_stand.pressed.connect(_resolve_round)
 	_forfeit.pressed.connect(_resolve_round)
 
@@ -242,7 +240,7 @@ func _show_result() -> void:
 	var primary := UiTheme.button(_result, "下一关" if won else "重试本关", Rect2(23, 194, 290, 52))
 	primary.visible = not cleared
 	primary.pressed.connect(_continue_run)
-	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if cleared else 257, 290, 48), FORFEIT_COLOR)
+	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if cleared else 257, 290, 48), UiTheme.ACTION_RED)
 	back.pressed.connect(_return_to_menu)
 	_overlay.show()
 	_result.scale = Vector2(0.8, 0.8)
