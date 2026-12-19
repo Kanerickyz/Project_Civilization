@@ -40,6 +40,7 @@ func place(kind: int, center: Vector2, angle: float) -> void:
 		tween.tween_property(_chips[i], "position", CENTER - HALF + Vector2(offset, 0), 0.24)
 	tween.tween_property(chip, "rotation", 0.0, 0.24)
 	tween.tween_property(chip, "scale", Vector2.ONE, 0.24)
+	await tween.finished
 
 
 func resolve(tally: BlackjackScore, tray: ChipThrow) -> void:

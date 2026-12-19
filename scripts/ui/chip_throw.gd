@@ -101,6 +101,10 @@ func refresh(game: FlipMatch) -> void:
 		_counts[kind].modulate.a = 0.65 if amount == 0 else 1.0
 
 
+func has_available_chip() -> bool:
+	return _available.has(true)
+
+
 func tray_center(kind: int) -> Vector2:
 	if _compact(kind):
 		# 10 枚起步后最多能持有 7 种特殊筹码；分两排，各自居中。
