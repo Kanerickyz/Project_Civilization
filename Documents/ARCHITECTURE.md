@@ -10,7 +10,7 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 - **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack` 和 `PokerDeck`）
 - **对局**：`FlipMatch`（三轮、九张、桌上押注、爆牌选择/停牌、通关判定）
 - **牌组**：`PokerDeck` 保留 52 个 `PokerCard` 对象，切关时重洗而不重建。`BlackjackScore` 按原始点数判爆，输出逐张牌分、花色叠乘、张数倍率、通用加分和整轮倍率明细
-- **表现**：`CardSlotView` 起牌、翻面与逐张弹分；`ChipThrow` 投掷与奖励入槽；`StakeLine` 展示筹码与计分明细；`ChipShop` 关间购买与刷新；`DeckView` 只接收公开牌库快照；`MatchScreen` 串联展示与结算
+- **表现**：`CardSlotView` 起牌、翻面、改色印记与逐张弹分；`ChipThrow` 投掷与奖励入槽；`StakeLine` 依次触发筹码动画并交给 `ScoreReadout` 展示当前算式；`ChipShop` 关间购买与刷新；`DeckView` 只接收公开牌库快照；`MatchScreen` 串联展示与入账
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
