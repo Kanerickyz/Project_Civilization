@@ -365,12 +365,15 @@ static func _test_conversion_and_snapshot() -> bool:
 	ok = _expect(card.rank, rank, "rank preserved") and ok
 	ok = _expect(game.flipped_count(), 0, "conversion does not reveal") and ok
 	ok = _expect(game.deck_snapshot()[id].card.suit, original, "hide converted rank until flip") and ok
+	ok = _expect(game.deck_snapshot()[id].card.converted, false, "hidden conversion does not leak via seal") and ok
 	game.start_flipping()
 	game.flip(0)
 	ok = _expect(game.deck_snapshot()[id].state, FlipMatch.DeckEntry.State.REVEALED, "opened snapshot") and ok
+	ok = _expect(game.deck_snapshot()[id].card.converted, true, "revealed card gets seal") and ok
 	game.stand()
 	ok = _expect(rack.count(ChipRack.Kind.TO_SPADES), 0, "spent conversion not returned") and ok
 	ok = _expect(game.deck_snapshot()[id].state, FlipMatch.DeckEntry.State.DISCARDED, "settled snapshot") and ok
+	ok = _expect(game.deck_snapshot()[id].card.converted, true, "discarded card keeps seal") and ok
 	game.start_level(2, 1, rack, deck)
 	ok = _expect(deck.cards[id] == card and card.suit == PokerCard.Suit.SPADES, true, "identity across levels") and ok
 	ok = _expect(game.deck_snapshot()[id].state, FlipMatch.DeckEntry.State.UNKNOWN, "reshuffle clears grey") and ok
@@ -379,6 +382,22 @@ static func _test_conversion_and_snapshot() -> bool:
 		if item.rank == rank and item.suit == PokerCard.Suit.SPADES:
 			duplicates += 1
 	ok = _expect(duplicates, 2, "identical faces remain distinct") and ok
+	game.start_level(2, 1047 ^ 9973, rack, deck)
+	ok = _expect(game.slot_cards[0] == card and card.converted, true, "redealt entity keeps seal") and ok
+	var known := game.deck_snapshot()[id].card
+	rack.return_chip(ChipRack.Kind.TO_HEARTS)
+	rack.return_chip(ChipRack.Kind.TO_DIAMONDS)
+	for kind in [ChipRack.Kind.TO_HEARTS, ChipRack.Kind.TO_DIAMONDS]:
+		ok = _expect(game.stake(kind) and game.convert_slot(0), true, "replace prior suit") and ok
+		var hidden := game.deck_snapshot()[id].card
+		ok = _expect(hidden.converted and hidden.suit == known.suit, true, "only previous conversion public") and ok
+	game.start_flipping()
+	game.flip(0)
+	var visible := game.deck_snapshot()[id].card
+	ok = _expect(visible.converted and visible.suit == PokerCard.Suit.DIAMONDS, true, "latest seal only") and ok
+	ok = _expect(visible.rank, rank, "repeated conversion keeps original rank") and ok
+	ok = _expect(old[id].card.converted, false, "original public snapshot unchanged") and ok
+	ok = _expect(known.suit, PokerCard.Suit.SPADES, "last known snapshot unchanged") and ok
 	return ok
 
 

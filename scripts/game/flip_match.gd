@@ -114,7 +114,7 @@ func convert_slot(slot: int) -> bool:
 	var card := slot_cards[slot]
 	if not _before_conversion.has(card):
 		_before_conversion[card] = card.duplicate_card()
-	card.suit = ChipRack.CONVERSIONS.find(pending_conversion) as PokerCard.Suit
+	card.convert_to(ChipRack.CONVERSIONS.find(pending_conversion) as PokerCard.Suit)
 	pending_conversion = -1
 	state_changed.emit()
 	return true

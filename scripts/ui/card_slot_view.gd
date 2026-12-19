@@ -7,6 +7,7 @@ signal pressed_slot(slot_index: int)
 const CARD_SIZE := Vector2(104, 140)
 const BACK := preload("res://assets/poker/back.png")
 const FACES := preload("res://assets/poker/faces.png")
+const SUIT_OVERLAY := preload("res://assets/poker/suit_overlay.png")
 
 var slot_index: int
 var interactive := false:
@@ -88,9 +89,27 @@ func deal() -> void:
 
 
 func mark_conversion(icon: Texture2D) -> void:
+	_converted.position = Vector2(28, 46)
+	_converted.size = Vector2(48, 48)
 	_converted.texture = icon
 	_converted.show()
 	pulse()
+
+
+func _reveal(card: PokerCard) -> void:
+	_paper.texture = face(card)
+	_converted.visible = card.converted
+	if not card.converted:
+		return
+	# 覆盖层只保留目标花色牌面的两个角标。复用同一个节点，不叠加旧印记。
+	var foil := AtlasTexture.new()
+	foil.atlas = SUIT_OVERLAY
+	var tile := Vector2(SUIT_OVERLAY.get_width() / 4.0, SUIT_OVERLAY.get_height())
+	foil.region = Rect2(Vector2(card.suit * tile.x, 0), tile)
+	foil.filter_clip = true
+	_converted.position = Vector2.ZERO
+	_converted.size = CARD_SIZE
+	_converted.texture = foil
 
 
 func play_flip(card: PokerCard) -> void:
@@ -103,7 +122,7 @@ func play_flip(card: PokerCard) -> void:
 	tween.parallel().tween_property(_paper, "rotation", tilt, 0.11)
 	tween.parallel().tween_property(_paper, "scale", Vector2(1.06, 1.06), 0.09)
 	tween.tween_property(_paper, "scale", Vector2(0.02, 1.12), 0.07).set_ease(Tween.EASE_IN)
-	tween.tween_callback(func(): _paper.texture = face(card))
+	tween.tween_callback(_reveal.bind(card))
 	tween.tween_property(_paper, "scale", Vector2(1.09, 1.05), 0.09)
 	tween.parallel().tween_property(_paper, "rotation", -tilt * 0.6, 0.09)
 	tween.tween_property(_paper, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_BACK)

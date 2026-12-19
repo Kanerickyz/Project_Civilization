@@ -26,6 +26,7 @@ const SUIT_NAMES := {
 
 var suit: Suit = Suit.SPADES
 var rank: int = 1 ## 1=A … 13=K
+var converted := false ## 随实体保留，即使重新改回原花色也有印记。
 
 
 func _init(p_suit: Suit = Suit.SPADES, p_rank: int = 1) -> void:
@@ -66,5 +67,12 @@ func hard_points() -> int:
 	return rank
 
 
+func convert_to(new_suit: Suit) -> void:
+	suit = new_suit
+	converted = true
+
+
 func duplicate_card() -> PokerCard:
-	return PokerCard.new(suit, rank)
+	var copy := PokerCard.new(suit, rank)
+	copy.converted = converted
+	return copy

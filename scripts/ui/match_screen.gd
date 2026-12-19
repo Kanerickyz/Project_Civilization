@@ -29,6 +29,9 @@ var _forfeit: Button
 var _bust: Panel
 var _signboard: Panel
 var _banner: Label
+var _receipt: Panel
+var _credited: Label
+var _details: Label
 var _throwing := false
 
 
@@ -74,6 +77,12 @@ func _build_table() -> void:
 	_forfeit = UiTheme.button(_table, "放弃本轮  ·  0 分", Rect2(147, 660, 229, 55), UiTheme.ACTION_RED)
 	_stand.pressed.connect(_resolve_round)
 	_forfeit.pressed.connect(_resolve_round)
+	_receipt = UiTheme.panel(_table, Rect2(16, 633, 361, 84))
+	_credited = UiTheme.caption(_receipt, "", Rect2(3, 2, 355, 47), 30, UiTheme.GOLD)
+	_credited.add_theme_constant_override("outline_size", 6)
+	_credited.add_theme_color_override("font_outline_color", UiTheme.INK)
+	_details = UiTheme.caption(_receipt, "", Rect2(3, 48, 355, 27), 16)
+	_receipt.hide()
 
 	_bust = UiTheme.panel(_table, _grid.get_rect().grow(6), Color("#180b1270"), UiTheme.GOLD)
 	_signboard = UiTheme.panel(_bust, Rect2(18, 173, 312, 106), Color("#251921"), UiTheme.GOLD)
@@ -314,8 +323,9 @@ func _resolve_round() -> void:
 
 func _play_chips() -> void:
 	_pile.hide()
-	_hint.text = "爆牌  ·  本手加成作废" if _match.lost_count else "停牌  ·  按翻开顺序结算"
+	_hint.hide()
 	await _line.resolve(_match.tally, _throw)
+	_hint.show()
 	_pile.show()
 
 
@@ -338,19 +348,25 @@ func _show_settlement() -> void:
 		slot.interactive = false
 	var points := _match.round_scores[-1]
 	_throw.refresh(_match)
-	if points:
-		_hint.text = "本轮 +%d 分" % points
-		if _match.returned_count:
-			_hint.text += "  ·  已退还 %d 枚押注" % _match.returned_count
-	else:
-		_hint.text = "爆牌 0 分"
-		if _match.lost_count:
-			_hint.text += "  ·  失去 %d 枚押注" % _match.lost_count
 	var bank := _match.level_score()
+	_hint.hide()
+	_pile.hide()
+	_credited.text = "本轮入账  +%d" % points if points else "爆牌  ·  本轮 0 分"
+	_credited.add_theme_color_override("font_color", UiTheme.GOLD if points else UiTheme.RED)
+	_details.text = "本关累计 %d / %d" % [bank, _match.target]
+	if _match.returned_count:
+		_details.text += "  ·  已退 %d 枚押注" % _match.returned_count
+	elif _match.lost_count:
+		_details.text += "  ·  失去 %d 枚押注" % _match.lost_count
+	_receipt.show()
+	_pop(_credited)
 	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	count.tween_method(func(n: int): _score.text = str(n), bank - points, bank, 0.28)
 	_pop(_score)
-	await get_tree().create_timer(0.8).timeout
+	await get_tree().create_timer(1.0).timeout
+	_receipt.hide()
+	_hint.show()
+	_pile.show()
 	_match.advance_after_round()
 	if _match.phase == FlipMatch.Phase.LEVEL_OVER:
 		if _match.reward > 0:
@@ -358,6 +374,7 @@ func _show_settlement() -> void:
 			await _throw.play_reward(_match.reward, _match.chips.count(ChipRack.Kind.COMMON))
 		_show_result()
 	else:
+		_hint.text = ""
 		await _collect()
 		_deal()
 

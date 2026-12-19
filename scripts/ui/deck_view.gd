@@ -48,6 +48,10 @@ func _card(entry: FlipMatch.DeckEntry, pos: Vector2) -> void:
 	var ink := Color("#bc2924") if entry.card.is_red() else Color("#14283a")
 	var rank := UiTheme.caption(paper, entry.card.rank_label(), Rect2(0, 1, 43, 26), 19, ink)
 	rank.add_theme_constant_override("shadow_offset_y", 0)
+	if entry.card.converted:
+		rank.position.x -= 7
+		var seal := UiTheme.panel(paper, Rect2(25, 2, 17, 20), Color("#006164"))
+		UiTheme.caption(seal, "改", Rect2(0, 0, 17, 19), 12)
 	var pip := AtlasTexture.new()
 	pip.atlas = SUITS
 	var side := pip.atlas.get_height()
