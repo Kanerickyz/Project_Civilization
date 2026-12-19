@@ -12,6 +12,8 @@ const TRAY := preload("res://assets/poker/tray.png")
 const CLINK := preload("res://assets/poker/clink.wav")
 const TRAY_POS := Vector2(16, 726)
 const HALF := Vector2(25, 25)
+const COMPACT_SCALE := 0.56
+const COMPACT_CELL := Vector2(58, 44)
 const MOUSE := -1
 const RELEASED := -2
 
@@ -22,6 +24,7 @@ var _shadow: Panel
 var _sound: AudioStreamPlayer
 var _counts: Array[Label] = []
 var _rescue_count: Label
+var _special_title: Label
 var _special_hint: Label
 var _specials: Array[int] = []
 var _available: Array[bool] = []
@@ -48,7 +51,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	UiTheme.picture(self, TRAY, Rect2(TRAY_POS, Vector2(361, 105)))
 	_rescue_count = UiTheme.caption(self, "", Rect2(24, 734, 101, 20), 12, UiTheme.GOLD)
-	UiTheme.caption(self, "特殊筹码", Rect2(130, 734, 239, 20), 13, UiTheme.SCORE_BLUE)
+	_special_title = UiTheme.caption(self, "特殊筹码", Rect2(130, 734, 239, 20), 13, UiTheme.SCORE_BLUE)
 	_special_hint = UiTheme.caption(self, "过关后可在商店购买\n花色加成、换色或整轮翻倍", Rect2(130, 755, 239, 59), 14)
 	_shadow = UiTheme.panel(self, Rect2(0, 0, 46, 46), Color.BLACK, Color.BLACK)
 	_shadow.add_theme_stylebox_override("panel", UiTheme.frame(Color.BLACK, Color.BLACK, 23))
@@ -71,13 +74,19 @@ func arrange(game: FlipMatch) -> void:
 		if game.chips.count(kind):
 			_specials.append(kind)
 	_special_hint.visible = _specials.is_empty()
+	_special_title.visible = _specials.size() <= 3
 	for kind in _tokens.size():
 		var present := kind == ChipRack.Kind.COMMON or kind in _specials
 		_tokens[kind].visible = present
 		_counts[kind].visible = present
 		if present:
-			_tokens[kind].position = tray_center(kind) - HALF
-			_counts[kind].position.x = tray_center(kind).x - 39
+			var center := tray_center(kind)
+			var compact := _compact(kind)
+			_tokens[kind].position = center - HALF
+			_tokens[kind].scale = Vector2.ONE * (COMPACT_SCALE if compact else 1.0)
+			_counts[kind].add_theme_font_size_override("font_size", 11 if compact else 13)
+			_counts[kind].size = Vector2(58, 14) if compact else Vector2(78, 20)
+			_counts[kind].position = center + (Vector2(-29, 12) if compact else Vector2(-39, 22))
 	refresh(game)
 
 
@@ -93,10 +102,22 @@ func refresh(game: FlipMatch) -> void:
 
 
 func tray_center(kind: int) -> Vector2:
+	if _compact(kind):
+		# 10 枚起步后最多能持有 7 种特殊筹码；分两排，各自居中。
+		var index := _specials.find(kind)
+		var columns := ceili(_specials.size() / 2.0)
+		var row := 0 if index < columns else 1
+		var row_size := columns if row == 0 else _specials.size() - columns
+		var dx := (index % columns - (row_size - 1) / 2.0) * COMPACT_CELL.x
+		return TRAY_POS + Vector2(233.5 + dx, 22 + row * COMPACT_CELL.y)
 	var x := 58.0
 	if kind != ChipRack.Kind.COMMON:
 		x = 233.5 + (_specials.find(kind) - (_specials.size() - 1) / 2.0) * 78
 	return TRAY_POS + Vector2(x, 50)
+
+
+func _compact(kind: int) -> bool:
+	return kind != ChipRack.Kind.COMMON and _specials.size() > 3
 
 
 func play_reward(amount: int, final_balance: int) -> void:
@@ -141,10 +162,16 @@ func _pointer_event(id: int, pos: Vector2, down: bool, up: bool, canceled: bool)
 	var point := get_global_transform_with_canvas().affine_inverse() * pos
 	if down and _selected < 0:
 		for i in _tokens.size():
-			if _available[i] and point.distance_to(tray_center(i)) <= 29:
+			if not _available[i]:
+				continue
+			var center := tray_center(i)
+			var hit := point.distance_to(center) <= 29
+			if _compact(i):
+				hit = Rect2(center - Vector2(29, 16), COMPACT_CELL).has_point(point)
+			if hit:
 				_selected = i
 				_pointer = id
-				_grab_offset = tray_center(i) - point
+				_grab_offset = center - point
 				_last_point = point
 				_last_time = Time.get_ticks_msec()
 				_velocity = Vector2.ZERO
@@ -227,6 +254,8 @@ func _finish(hit: bool) -> void:
 	_shadow.hide()
 	_tokens[index].z_index = 0
 	_pose(tray_center(index), 0, 0)
+	if _compact(index):
+		_tokens[index].scale = Vector2.ONE * COMPACT_SCALE
 	_selected = -1
 	if hit:
 		landed.emit(index, center, angle)

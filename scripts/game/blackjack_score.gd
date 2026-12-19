@@ -2,6 +2,8 @@ class_name BlackjackScore
 extends RefCounted
 ## 一次翻牌的计分明细。停牌后才由界面按阶段揭示。
 
+const BUST_LIMIT := 21
+
 class ChipStep:
 	var kind: int
 	var multiplier: int
@@ -39,7 +41,7 @@ static func total_from_ranks(ranks: Array[int]) -> int:
 		else:
 			total += clampi(rank, 2, 9)
 	for _i in aces:
-		if total + 10 <= 21:
+		if not is_bust(total + 10):
 			total += 10
 		else:
 			break
@@ -47,7 +49,7 @@ static func total_from_ranks(ranks: Array[int]) -> int:
 
 
 static func is_bust(total: int) -> bool:
-	return total > 21
+	return total > BUST_LIMIT
 
 
 static func score(cards: Array[PokerCard], stakes: Array[int]) -> int:

@@ -52,9 +52,11 @@ func _equation(title: String, labels: Array[String], base: int, op: String, chan
 	for i in labels.size():
 		_labels[i].text = labels[i]
 	_left.text = str(base)
+	_left.add_theme_font_size_override("font_size", 26 if base >= 10000 else 35)
 	_operator.text = op
 	_change.text = str(change)
 	_result.text = str(result)
+	_result.add_theme_font_size_override("font_size", 26 if result >= 10000 else 35)
 	_note.text = note
 	var pop := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	pop.tween_property(_result, "scale", Vector2.ONE, 0.2).from(Vector2(1.12, 1.12))
@@ -108,4 +110,5 @@ func show_chip(step: BlackjackScore.ChipStep, bust: bool) -> void:
 
 
 func _busted(title: String) -> void:
-	_equation(title, ["牌分", "加成", "本手得分"], 0, "+", 0, 0, "原始点数超过 21，本手不计分")
+	_equation(title, ["牌分", "加成", "本手得分"], 0, "+", 0, 0,
+			"原始点数超过 %d，本手不计分" % BlackjackScore.BUST_LIMIT)

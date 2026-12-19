@@ -80,6 +80,10 @@ func hand_total() -> int:
 	return tally.points
 
 
+func at_bust_limit() -> bool:
+	return phase == Phase.PLAYING and hand_total() == BlackjackScore.BUST_LIMIT
+
+
 func hand_score() -> int:
 	return tally.value
 

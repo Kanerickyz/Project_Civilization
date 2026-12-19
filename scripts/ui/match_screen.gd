@@ -20,6 +20,7 @@ var _level: Label
 var _target: Label
 var _score: Label
 var _hand: Label
+var _limit_badge: Panel
 var _hint: Label
 var _pile: Button
 var _deck: Label
@@ -61,6 +62,9 @@ func _build_table() -> void:
 	_target.text = str(_match.target)
 	_score = _score_window(board, 1, "本关得分", UiTheme.SCORE_BLUE)
 	_hand = _score_window(board, 2, "本轮点数", UiTheme.CREAM)
+	_limit_badge = UiTheme.panel(board, Rect2(247, 55, 95, 23), UiTheme.GOLD, UiTheme.CREAM)
+	var badge_text := UiTheme.caption(_limit_badge, "已达上限", Rect2(0, 0, 95, 23), 15, UiTheme.INK)
+	badge_text.add_theme_constant_override("shadow_offset_y", 0)
 
 	_hint = UiTheme.caption(_table, "", Rect2(0, 623, 393, 31), 16)
 	_hint.add_theme_constant_override("outline_size", 3)
@@ -132,6 +136,7 @@ func _deal() -> void:
 	]
 	_score.text = str(_match.level_score())
 	_hand.text = "0"
+	_limit_badge.hide()
 	_hand.add_theme_color_override("font_color", UiTheme.CREAM)
 	_stand.text = "停牌结算"
 	_begin.text = "不投注直接开始"
@@ -161,7 +166,9 @@ func _enable_play() -> void:
 
 func _stake_text() -> String:
 	if _match.phase == FlipMatch.Phase.PLAYING:
-		return "翻牌中  ·  已翻 %d 张  ·  超过 21 点爆牌" % _match.flipped_count()
+		if _match.at_bust_limit():
+			return "已翻 %d 张  ·  正好 %d 点，可停牌结算" % [_match.flipped_count(), _match.hand_total()]
+		return "翻牌中  ·  已翻 %d 张  ·  超过 %d 点爆牌" % [_match.flipped_count(), BlackjackScore.BUST_LIMIT]
 	if _match.pending_conversion >= 0:
 		return "%s  ·  选一张盖牌，本趟永久换色" % ChipRack.TITLES[_match.pending_conversion]
 	if not _match.stakes.is_empty():
@@ -210,6 +217,9 @@ func _on_slot_pressed(index: int) -> void:
 	if not _match.flip(index):
 		return
 	_busy = true
+	if _limit_badge.visible:
+		_hint.text = ""
+	_limit_badge.hide()
 	_throw.enabled = false
 	_stand.disabled = true
 	for slot in _slots:
@@ -219,7 +229,8 @@ func _on_slot_pressed(index: int) -> void:
 	await get_tree().create_timer(0.18).timeout
 	var total := _match.hand_total()
 	_hand.text = str(total)
-	_hand.add_theme_color_override("font_color", UiTheme.RED if total > 21 else UiTheme.GOLD)
+	_hand.add_theme_color_override("font_color", UiTheme.RED if BlackjackScore.is_bust(total) else UiTheme.GOLD)
+	_limit_badge.visible = _match.at_bust_limit()
 	_pop(_hand)
 	if _match.phase == FlipMatch.Phase.PLAYING:
 		_hint.text = _stake_text()
@@ -239,7 +250,7 @@ func _on_slot_pressed(index: int) -> void:
 	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
 		# 留出导致爆牌的那张牌，便于核对本轮点数。
 		_signboard.position.y = 323 if index in [3, 4, 5] else 173
-		_banner.text = "爆牌！  %d > 21" % total
+		_banner.text = "爆牌！  %d > %d" % [total, BlackjackScore.BUST_LIMIT]
 		_bust.show()
 		_hint.text = _bust_text()
 		_forfeit.disabled = false
@@ -307,6 +318,8 @@ func _resolve_round() -> void:
 		if not _match.can_stand():
 			return
 		_busy = true
+		_limit_badge.hide()
+		_hint.text = ""
 		_stand.disabled = true
 		for slot in _slots:
 			slot.interactive = false
@@ -360,6 +373,7 @@ func _show_settlement() -> void:
 		_details.text += "  ·  失去 %d 枚押注" % _match.lost_count
 	_receipt.show()
 	_pop(_credited)
+	_score.add_theme_font_size_override("font_size", 25 if bank >= 10000 else (31 if bank >= 1000 else 36))
 	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	count.tween_method(func(n: int): _score.text = str(n), bank - points, bank, 0.28)
 	_pop(_score)

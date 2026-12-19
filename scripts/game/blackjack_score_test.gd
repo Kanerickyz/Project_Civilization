@@ -30,6 +30,7 @@ static func run_all() -> bool:
 	flip.start_level(0, 7)
 	ok = _expect(flip.target, 90, "level1 target") and ok
 	ok = _expect(flip.slot_cards.size(), 9, "grid 9") and ok
+	ok = _test_start_and_limit() and ok
 	ok = _test_rescue() and ok
 	ok = _test_stakes() and ok
 	ok = _test_retry_and_conversion() and ok
@@ -39,6 +40,62 @@ static func run_all() -> bool:
 	ok = _test_scoring() and ok
 	ok = _test_conversion_and_snapshot() and ok
 	ok = _test_final_multipliers() and ok
+	return ok
+
+
+static func _test_start_and_limit() -> bool:
+	var session := Session.new()
+	session.begin_run(7)
+	var ok := _expect(session.chips.count(COMMON), 10, "ten starting chips")
+	ok = _expect(session.chips.rescues_left, 3, "three rescues per run") and ok
+	session.chips.spend_rescue()
+	session.clear_run()
+	session.begin_run(7)
+	ok = _expect(session.chips.count(COMMON), 10, "new run resets chips") and ok
+	ok = _expect(session.chips.rescues_left, 3, "new run resets rescues") and ok
+	var game := FlipMatch.new()
+	game.start_level(0, 7, session.chips, session.deck)
+	ok = _expect(BlackjackScore.BUST_LIMIT, 21, "default limit") and ok
+	ok = _expect(game.at_bust_limit(), false, "no prompt while betting") and ok
+	var ranks := [1, 1, 9, 3, 7, 2]
+	for i in ranks.size():
+		game.slot_cards[i] = PokerCard.new(PokerCard.Suit.SPADES, ranks[i])
+	game.stake(COMMON)
+	game.start_flipping()
+	game.flip(0)
+	game.flip(1)
+	ok = _expect(game.at_bust_limit(), false, "two aces below limit") and ok
+	game.flip(2)
+	ok = _expect(game.at_bust_limit(), true, "soft A+A+9 reaches limit") and ok
+	ok = _expect(game.hand_score(), 64, "exact raw points independent of score") and ok
+	ok = _expect(game.can_stand() and game.can_flip(3), true, "exact limit leaves both choices") and ok
+	game.flip(3)
+	ok = _expect(game.hand_total(), 14, "extra card hardens soft ace") and ok
+	ok = _expect(game.at_bust_limit(), false, "hardening removes prompt") and ok
+	game.flip(4)
+	ok = _expect(game.at_bust_limit(), true, "hard hand reaches limit again") and ok
+	game.flip(5)
+	ok = _expect(game.at_bust_limit(), false, "no prompt on bust") and ok
+	game.rescue_round(COMMON)
+	ok = _expect(game.at_bust_limit(), false, "no prompt on redeal") and ok
+	game.slot_cards[0] = PokerCard.new(PokerCard.Suit.HEARTS, 1)
+	game.slot_cards[1] = PokerCard.new(PokerCard.Suit.SPADES, 13)
+	game.start_flipping()
+	game.flip(0)
+	game.flip(1)
+	ok = _expect(game.at_bust_limit() and game.stand(), true, "stand voluntarily at 21") and ok
+	ok = _expect(game.at_bust_limit(), false, "no prompt after standing") and ok
+	game.advance_after_round()
+	ok = _expect(game.at_bust_limit(), false, "no prompt next round") and ok
+	game.slot_cards[0] = PokerCard.new(PokerCard.Suit.HEARTS, 4)
+	game.slot_cards[1] = PokerCard.new(PokerCard.Suit.SPADES, 6)
+	game.stake(COMMON)
+	game.start_flipping()
+	game.flip(0)
+	game.flip(1)
+	ok = _expect(game.hand_score(), 21, "ten points and one chip score 21") and ok
+	ok = _expect(game.at_bust_limit(), false, "score alone never triggers prompt") and ok
+	session.free()
 	return ok
 
 
@@ -72,7 +129,7 @@ static func _test_rescue() -> bool:
 		ok = _expect(game.deck.discard_pile.slice(-9), old_cards, "discard all nine") and ok
 	_bust(game)
 	ok = _expect(game.round_scores, [banked, 0], "exhausted auto-settle") and ok
-	ok = _expect(rack.count(COMMON), 2, "limit independent of inventory") and ok
+	ok = _expect(rack.count(COMMON), 9, "limit independent of inventory") and ok
 	game.advance_after_round()
 	ok = _expect(game.deck.remaining(), 43, "sixth deal reshuffles") and ok
 	ok = _expect(game.deck.discarded(), 0, "discards reused") and ok
@@ -88,7 +145,7 @@ static func _test_rescue() -> bool:
 	_bust(game)
 	ok = _expect(game.forfeit_round(), true, "forfeit") and ok
 	ok = _expect(game.forfeit_round() or game.rescue_round(0), false, "no second settlement") and ok
-	ok = _expect(game.chips.count(COMMON), 3, "forfeit free") and ok
+	ok = _expect(game.chips.count(COMMON), 10, "forfeit free") and ok
 	return ok
 
 
@@ -123,7 +180,7 @@ static func _test_stakes() -> bool:
 	game.flip(0)
 	ok = _expect(game.hand_score(), 7, "two commons, owned but unbet spade") and ok
 	game.stand()
-	ok = _expect(rack.count(COMMON), 3, "return all commons") and ok
+	ok = _expect(rack.count(COMMON), 10, "return all commons") and ok
 	game.advance_after_round()
 	game.stake(SPADE)
 	game.stake(COMMON)
@@ -131,11 +188,13 @@ static func _test_stakes() -> bool:
 	ok = _expect(game.stakes.is_empty(), true, "lost immediately") and ok
 	ok = _expect(rack.count(SPADE), 0, "lost special") and ok
 	ok = _expect(game.rescue_round(COMMON), true, "rescue third round") and ok
-	ok = _expect(rack.count(COMMON), 2, "one fee, common stake returned") and ok
+	ok = _expect(rack.count(COMMON), 9, "one fee, common stake returned") and ok
 	ok = _expect(rack.count(SPADE), 1, "special returned on rescue") and ok
 	ok = _expect(game.rescue_round(COMMON), false, "no duplicate rescue refund") and ok
 	ok = _expect(game.stake(COMMON), true, "new bet after rescue") and ok
 	ok = _expect(game.stake(COMMON) and game.stake(SPADE), true, "restake refunded chips") and ok
+	for i in 7:
+		ok = _expect(game.stake(COMMON), true, "remaining common chips can be staked") and ok
 	ok = _expect(game.stake(COMMON), false, "no overdraft") and ok
 	_bust(game)
 	ok = _expect(game.phase, FlipMatch.Phase.ROUND_OVER, "no balance auto-settle") and ok
@@ -145,10 +204,10 @@ static func _test_stakes() -> bool:
 	ok = _expect(game.level_won, false, "failed attempt") and ok
 	ok = _expect(game.reward, 0, "no reward on failure") and ok
 	ok = _expect(rack.count(COMMON) + rack.count(SPADE), 0, "no refund before retry") and ok
-	ok = _expect(game.retry_refund_count(), 3, "only unreturned stakes") and ok
+	ok = _expect(game.retry_refund_count(), 10, "only unreturned stakes") and ok
 	ok = _expect(game.claim_retry() and not game.claim_retry(), true, "claim once") and ok
 	game.start_level(1, 42, rack)
-	ok = _expect(rack.count(COMMON), 2, "retry excludes rescue fee and settled bets") and ok
+	ok = _expect(rack.count(COMMON), 9, "retry excludes rescue fee and settled bets") and ok
 	ok = _expect(rack.count(SPADE), 1, "retry returns special once") and ok
 	ok = _expect(rack.rescues_left, 2, "retry preserves spent rescue") and ok
 	return ok
@@ -173,25 +232,26 @@ static func _test_retry_and_conversion() -> bool:
 	ok = _expect(game.rescue_round(COMMON), true, "rescue after conversion") and ok
 	ok = _expect(rack.count(ChipRack.Kind.TO_SPADES), 0, "rescue excludes consumable") and ok
 	ok = _expect(original.suit, PokerCard.Suit.SPADES, "rescue keeps converted suit") and ok
-	ok = _expect(rack.count(COMMON), 2, "rescued stake immediately available") and ok
+	ok = _expect(rack.count(COMMON), 9, "rescued stake immediately available") and ok
 	game.stake(COMMON)
 	_bust(game)
 	ok = _expect(game.forfeit_round(), true, "decline second rescue") and ok
-	ok = _expect(rack.count(COMMON), 1, "forfeit keeps loss") and ok
+	ok = _expect(rack.count(COMMON), 8, "forfeit keeps loss") and ok
 	ok = _expect(session.retry_level(game), false, "no early retry") and ok
 	game.advance_after_round()
-	game.stake(COMMON)
+	for i in 8:
+		game.stake(COMMON)
 	_bust(game)
 	game.advance_after_round()
 	_bust(game)
 	game.advance_after_round()
 	ok = _expect(rack.count(COMMON), 0, "losses persist until retry click") and ok
-	ok = _expect(game.retry_refund_count(), 2, "forfeit and exhausted balance both eligible") and ok
+	ok = _expect(game.retry_refund_count(), 9, "forfeit and exhausted balance both eligible") and ok
 	ok = _expect(session.retry_level(game), true, "retry click refunds level") and ok
 	ok = _expect(session.retry_level(game), false, "repeat click blocked") and ok
 	ok = _expect(game.retry_refund_count(), 0, "retry empties ledger") and ok
 	game.start_level(1, seed_value, rack, session.deck)
-	ok = _expect(rack.count(COMMON), 2, "fee never refunded") and ok
+	ok = _expect(rack.count(COMMON), 9, "fee never refunded") and ok
 	ok = _expect(rack.rescues_left, 2, "retry does not replenish rescue limit") and ok
 	ok = _expect(rack.count(ChipRack.Kind.TO_SPADES), 0, "retry excludes consumable") and ok
 	ok = _expect(game.slot_cards[0] == original and original.suit == PokerCard.Suit.SPADES, true, "retry keeps same converted entity") and ok
@@ -223,7 +283,7 @@ static func _test_forfeit_then_win() -> bool:
 		game.forfeit_round()
 		game.advance_after_round()
 	ok = _expect(game.claim_retry(), true, "retry with no new stakes") and ok
-	ok = _expect(rack.count(COMMON), 4, "retry never refunds prior level") and ok
+	ok = _expect(rack.count(COMMON), 11, "retry never refunds prior level") and ok
 	return ok
 
 
@@ -254,15 +314,18 @@ static func _test_shop() -> bool:
 			ok = _expect(rack.buy(-1) or rack.buy(COMMON), false, "invalid shop item") and ok
 			ok = _expect(rack.buy(HEART), false, "cannot buy unlisted item") and ok
 			ok = _expect(rack.buy(SPADE) and rack.buy(SPADE), true, "buy two") and ok
+			ok = _expect(rack.count(COMMON), 8, "correct price") and ok
+			for i in 4:
+				ok = _expect(rack.buy(SPADE), true, "spend remaining balance") and ok
 			ok = _expect(rack.buy(SPADE), false, "insufficient funds") and ok
-			ok = _expect(rack.count(COMMON), 1, "correct price") and ok
+			ok = _expect(rack.count(COMMON), 0, "no overdraft on purchase") and ok
 			ok = _expect(rack.refreshes_left, 2, "buying does not spend refreshes") and ok
 			for n in 3:
 				ok = _expect(rack.offers.size(), 3, "three offers") and ok
 				for kind in rack.offers:
 					ok = _expect(rack.offers.count(kind), 1, "unique offers") and ok
 				ok = _expect(rack.refresh_shop(), n < 2, "refresh cap") and ok
-			ok = _expect(rack.count(COMMON), 1, "refresh free") and ok
+			ok = _expect(rack.count(COMMON), 0, "refresh free") and ok
 			rack.leave_shop(level)
 		elif level == 1:
 			ok = _expect(rack.refreshes_left, 2, "new store refreshes") and ok
@@ -312,7 +375,7 @@ static func _test_stacked_chips() -> bool:
 	ok = _expect(game.tally.steps[1].subtotal, 0, "no score on bust") and ok
 	ok = _expect(game.rescue_round(COMMON), true, "rescue after stack lost") and ok
 	ok = _expect(rack.count(SPADE), 2, "rescue returns each stacked chip") and ok
-	ok = _expect(rack.count(COMMON), 0, "stack rescue fee spent") and ok
+	ok = _expect(rack.count(COMMON), 7, "stack rescue fee spent") and ok
 	ok = _expect(game.tally.steps.is_empty(), true, "fresh tally on redeal") and ok
 	return ok
 
