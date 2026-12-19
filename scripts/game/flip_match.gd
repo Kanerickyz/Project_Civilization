@@ -15,7 +15,7 @@ enum Phase {
 	ROUND_OVER,
 	LEVEL_OVER,
 	BUST_CHOICE,
-	BETTING,
+	SETTLING,
 }
 
 class DeckEntry:
@@ -27,14 +27,14 @@ var chips: ChipRack
 var level_index: int = 0
 var target: int = LevelCatalog.target_for(0)
 var round_index: int = 0 ## 0..2 当前轮
-var phase: Phase = Phase.BETTING
+var phase: Phase = Phase.PLAYING
 var deck: PokerDeck = PokerDeck.new()
 var slot_cards: Array[PokerCard] = [] ## 本轮 9 张
 var slot_face_up: PackedByteArray = PackedByteArray() ## 0/1
 var flipped_order: Array[int] = [] ## 翻开顺序（slot 下标）
 var round_scores: Array[int] = [] ## 已结算轮得分
 var level_won: bool = false
-var stakes: Array[int] = []
+var _stakes: Array[int] = []
 var tally := BlackjackScore.new()
 var lost_count := 0
 var returned_count := 0
@@ -80,18 +80,25 @@ func hand_total() -> int:
 	return tally.points
 
 
+func at_bust_limit() -> bool:
+	return phase == Phase.PLAYING and hand_total() == BlackjackScore.BUST_LIMIT
+
+
 func hand_score() -> int:
 	return tally.value
 
 
 func can_stake(kind: int) -> bool:
-	if phase != Phase.BETTING or pending_conversion >= 0 or chips == null:
+	if phase != Phase.PLAYING or pending_conversion >= 0 or chips == null:
+		return false
+	if kind in ChipRack.CONVERSIONS and flipped_count() == slot_cards.size():
 		return false
 	return chips.count(kind) > 0
 
 
-func has_wagered() -> bool:
-	return not stakes.is_empty() or not _before_conversion.is_empty()
+## 押注只允许追加，不向界面暴露可修改的押注数组。
+func stake_count() -> int:
+	return _stakes.size()
 
 
 func stake(kind: int) -> bool:
@@ -101,13 +108,19 @@ func stake(kind: int) -> bool:
 		pending_conversion = kind
 	else:
 		chips.take(kind)
-		stakes.append(kind)
+		_stakes.append(kind)
+		# 翻牌后加押也作用于整手，包括软 A 的归属和已翻牌的倍率。
+		tally = BlackjackScore.evaluate(_hand(), _stakes)
 	state_changed.emit()
 	return true
 
 
+func can_convert_slot(slot: int) -> bool:
+	return phase == Phase.PLAYING and pending_conversion >= 0 and _covered(slot)
+
+
 func convert_slot(slot: int) -> bool:
-	if phase != Phase.BETTING or pending_conversion < 0 or slot < 0 or slot >= slot_cards.size():
+	if not can_convert_slot(slot):
 		return false
 	if not chips.take(pending_conversion):
 		return false
@@ -116,14 +129,6 @@ func convert_slot(slot: int) -> bool:
 		_before_conversion[card] = card.duplicate_card()
 	card.convert_to(ChipRack.CONVERSIONS.find(pending_conversion) as PokerCard.Suit)
 	pending_conversion = -1
-	state_changed.emit()
-	return true
-
-
-func start_flipping() -> bool:
-	if phase != Phase.BETTING or pending_conversion >= 0 or slot_cards.is_empty():
-		return false
-	phase = Phase.PLAYING
 	state_changed.emit()
 	return true
 
@@ -148,16 +153,16 @@ func flipped_count() -> int:
 	return flipped_order.size()
 
 
+func _covered(slot: int) -> bool:
+	return slot >= 0 and slot < slot_cards.size() and slot_face_up[slot] == 0
+
+
 func can_flip(slot_index: int) -> bool:
-	if phase != Phase.PLAYING:
-		return false
-	if slot_index < 0 or slot_index >= slot_cards.size():
-		return false
-	return slot_face_up[slot_index] == 0
+	return phase == Phase.PLAYING and pending_conversion < 0 and _covered(slot_index)
 
 
 func can_stand() -> bool:
-	return phase == Phase.PLAYING and flipped_order.size() > 0
+	return phase == Phase.PLAYING and pending_conversion < 0 and not flipped_order.is_empty()
 
 
 func flip(slot_index: int) -> bool:
@@ -166,14 +171,14 @@ func flip(slot_index: int) -> bool:
 	slot_face_up[slot_index] = 1
 	flipped_order.append(slot_index)
 	# 先保留本手逐枚明细；爆牌后桌上筹码立即清空，动画只读明细。
-	tally = BlackjackScore.evaluate(_hand(), stakes)
+	tally = BlackjackScore.evaluate(_hand(), _stakes)
 	var total := hand_total()
 	var busted := BlackjackScore.is_bust(total)
 	if busted:
 		phase = Phase.BUST_CHOICE
-		lost_count = stakes.size()
-		_busted_stakes.append_array(stakes)
-		stakes.clear()
+		lost_count = stake_count()
+		_busted_stakes.append_array(_stakes)
+		_stakes.clear()
 	card_flipped.emit(slot_index, slot_cards[slot_index], total)
 	if busted:
 		round_busted.emit(total)
@@ -222,8 +227,17 @@ func _refund(batch: Array[int]) -> void:
 	batch.clear()
 
 
-func stand() -> bool:
+## 在第一帧停牌动画前冻结本手，最后一帧后再由 stand 入账。
+func lock_stand() -> bool:
 	if not can_stand():
+		return false
+	phase = Phase.SETTLING
+	state_changed.emit()
+	return true
+
+
+func stand() -> bool:
+	if phase != Phase.SETTLING and not can_stand():
 		return false
 	_settle_round(hand_score())
 	return true
@@ -242,10 +256,10 @@ func advance_after_round() -> void:
 
 
 func _start_round() -> void:
-	phase = Phase.BETTING
+	phase = Phase.PLAYING
 	_before_conversion.clear()
 	pending_conversion = -1
-	stakes.clear()
+	_stakes.clear()
 	_busted_stakes.clear()
 	tally = BlackjackScore.new()
 	lost_count = 0
@@ -262,8 +276,8 @@ func _start_round() -> void:
 
 func _settle_round(score: int) -> void:
 	phase = Phase.ROUND_OVER
-	returned_count = stakes.size()
-	_refund(stakes)
+	returned_count = stake_count()
+	_refund(_stakes)
 	round_scores.append(score)
 	deck.discard_many(slot_cards)
 	round_settled.emit(score, level_score())

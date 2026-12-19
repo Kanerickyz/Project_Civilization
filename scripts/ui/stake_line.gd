@@ -33,11 +33,14 @@ func place(kind: int, center: Vector2, angle: float) -> void:
 	chip.scale = ChipThrow.HALF / HALF
 	_chips.append(chip)
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 关间奖励也可押上桌；多枚时收紧间距，仍按投出顺序逐枚弹起。
+	var spacing := minf(49.0, 314.0 / maxi(1, _chips.size() - 1))
 	for i in _chips.size():
-		var offset := 49.0 * (i - (_chips.size() - 1) / 2.0)
+		var offset := spacing * (i - (_chips.size() - 1) / 2.0)
 		tween.tween_property(_chips[i], "position", CENTER - HALF + Vector2(offset, 0), 0.24)
 	tween.tween_property(chip, "rotation", 0.0, 0.24)
 	tween.tween_property(chip, "scale", Vector2.ONE, 0.24)
+	await tween.finished
 
 
 func resolve(tally: BlackjackScore, tray: ChipThrow) -> void:

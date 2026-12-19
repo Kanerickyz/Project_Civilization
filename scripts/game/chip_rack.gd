@@ -8,7 +8,7 @@ enum Kind {
 	PAIR, ALL_SPADES, ALL_HEARTS, ALL_DIAMONDS, ALL_CLUBS,
 }
 
-const STARTING_CHIPS := 3
+const STARTING_CHIPS := 10
 const LEVEL_REWARD := 2
 const PRICE := 2
 const OFFER_COUNT := 3
