@@ -3,123 +3,92 @@ extends RefCounted
 ## 一次翻牌的计分明细。停牌后才由界面按阶段揭示。
 
 const BUST_LIMIT := 21
+## 各奖励最多取一次、最多六个十分位乘数。百万分位可精确保存完整小计。
+const SCORE_SCALE := 1_000_000
 
-class ChipStep:
-	var kind: int
-	var multiplier: int
-	var bonus: int
-	var subtotal: int
+class MultiplierStep:
+	var kind: RoundRewards.Kind
+	var tenths: int
+	var before_units: int
+	var after_units: int
 
 var points := 0
+var limit := BUST_LIMIT
 var card_count := 0
 var card_points: Array[int] = []
-var face_score := 0
-var scaled_score := 0
+var base_score := 0
+var score_units := 0
 var value := 0
-var steps: Array[ChipStep] = []
+var steps: Array[MultiplierStep] = []
 
 
-static func total_from_cards(cards: Array) -> int:
-	var ranks: Array[int] = []
-	for item in cards:
-		var card := item as PokerCard
-		if card == null:
-			continue
-		ranks.append(card.rank)
-	return total_from_ranks(ranks)
+func is_bust() -> bool:
+	return points > limit
 
 
-static func total_from_ranks(ranks: Array[int]) -> int:
-	var total := 0
-	var aces := 0
-	for rank in ranks:
-		if rank == 1:
-			aces += 1
-			total += 1
-		elif rank >= 10:
-			total += 10
-		else:
-			total += clampi(rank, 2, 9)
-	for _i in aces:
-		if not is_bust(total + 10):
-			total += 10
-		else:
-			break
-	return total
+static func display_units(units: int) -> String:
+	return String.num(float(units) / SCORE_SCALE, 6)
 
 
-static func is_bust(total: int) -> bool:
-	return total > BUST_LIMIT
-
-
-static func score(cards: Array[PokerCard], stakes: Array[int]) -> int:
-	return evaluate(cards, stakes).value
-
-
-static func evaluate(cards: Array[PokerCard], stakes: Array[int]) -> BlackjackScore:
+static func evaluate(cards: Array[PokerCard], effects: Array[RoundRewards.Kind] = [], bust_limit: int = BUST_LIMIT) -> BlackjackScore:
 	var result := BlackjackScore.new()
+	result.limit = bust_limit
+	result.card_count = cards.size()
 	if cards.is_empty():
 		return result
-	result.points = total_from_cards(cards)
-	result.card_count = cards.size()
-	var bust := is_bust(result.points)
-	result.face_score = 0 if bust else result.points
-	var by_kind: Dictionary[int, int] = {}
-	var hard_total := 0
-	var soft_index := -1
-	var best_aces := -1
+	var ranks: Dictionary[int, int] = {}
+	var single_suit := cards.size() >= 2
 	for card in cards:
-		var kind: int = ChipRack.SUIT_KINDS[card.suit]
-		hard_total += card.hard_points()
-		by_kind[kind] = by_kind.get(kind, 0) + card.hard_points()
-		# 原始点数不变时，让押注倍率最高的 A 取 11。
-		if card.rank == 1 and stakes.count(kind) > best_aces:
-			soft_index = result.card_points.size()
-			best_aces = stakes.count(kind)
-		result.card_points.append(card.hard_points())
-	if soft_index >= 0 and result.points > hard_total:
-		result.card_points[soft_index] += 10
-		by_kind[ChipRack.SUIT_KINDS[cards[soft_index].suit]] += 10
-	# 软 A 分配后、花色加成前判断对子。J/Q/K 和 10 都算 10。
-	var has_pair := false
-	for p in result.card_points:
-		if result.card_points.count(p) >= 2:
-			has_pair = true
-			break
-	var single_suit := by_kind.size() == 1
+		var hard := card.hard_points()
+		result.card_points.append(hard)
+		result.points += hard
+		ranks[card.rank] = ranks.get(card.rank, 0) + 1
+		single_suit = single_suit and card.suit == cards[0].suit
+	# 按翻开顺序把可计 11 的 A 分配到逐张动画，不能超过本趟爆牌线。
+	for i in cards.size():
+		if cards[i].rank == 1 and result.points + 10 <= result.limit:
+			result.card_points[i] += 10
+			result.points += 10
+	if result.is_bust():
+		return result
 
-	# 保留桌上位置。先花色，再张数、通用，最后才应用整轮倍率。
-	var multipliers: Dictionary[int, int] = {}
-	for kind in stakes:
-		var step := ChipStep.new()
+	var pairs := 0
+	var trips := false
+	for count: int in ranks.values():
+		pairs += int(count == 2)
+		trips = trips or count == 3
+	var matches := {
+		RoundRewards.Kind.EXACT: result.points == result.limit,
+		RoundRewards.Kind.FLUSH: single_suit,
+		RoundRewards.Kind.PAIR: pairs >= 1,
+		RoundRewards.Kind.TWO_PAIR: pairs >= 2,
+		RoundRewards.Kind.STRAIGHT: _has_straight(ranks),
+		RoundRewards.Kind.TRIPS: trips,
+	}
+	result.base_score = result.points * result.card_count
+	result.score_units = result.base_score * SCORE_SCALE
+	for kind: RoundRewards.Kind in RoundRewards.MULTIPLIERS:
+		if kind not in effects or not matches[kind]:
+			continue
+		var step := MultiplierStep.new()
 		step.kind = kind
+		step.tenths = RoundRewards.MULTIPLIERS[kind]
+		step.before_units = result.score_units
+		@warning_ignore("integer_division")
+		result.score_units = result.score_units * step.tenths / 10
+		step.after_units = result.score_units
 		result.steps.append(step)
-		if kind not in ChipRack.SUIT_KINDS:
-			continue
-		multipliers[kind] = multipliers.get(kind, 1) * 2
-		step.multiplier = multipliers[kind]
-		step.bonus = 0 if bust else by_kind.get(kind, 0)
-		by_kind[kind] = step.bonus * 2
-		result.face_score += step.bonus
-		step.subtotal = result.face_score
-
-	result.scaled_score = result.face_score * result.card_count
-	result.value = result.scaled_score
-	for step in result.steps:
-		if step.kind == ChipRack.Kind.COMMON:
-			step.bonus = 0 if bust else 1
-			result.value += step.bonus
-			step.subtotal = result.value
-	for step in result.steps:
-		var matched := false
-		if step.kind == ChipRack.Kind.PAIR:
-			matched = has_pair
-		elif step.kind in ChipRack.SINGLE_SUITS:
-			matched = single_suit and step.kind == ChipRack.SINGLE_SUITS[cards[0].suit]
-		else:
-			continue
-		step.multiplier = 2 if matched and not bust else 1
-		step.bonus = result.value if step.multiplier == 2 else 0
-		result.value += step.bonus
-		step.subtotal = result.value
+	# 正分去尾取整；乘法步骤只显示精确小计，不逐步取整。
+	@warning_ignore("integer_division")
+	result.value = result.score_units / SCORE_SCALE
 	return result
+
+
+static func _has_straight(ranks: Dictionary[int, int]) -> bool:
+	var run_length := 0
+	for rank in range(1, 15):
+		var face := 1 if rank == 14 else rank
+		run_length = run_length + 1 if ranks.has(face) else 0
+		if run_length >= 3:
+			return true
+	return false

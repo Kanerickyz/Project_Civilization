@@ -11,7 +11,7 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 工程目录与系统划分 |
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
-| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现** · 三关翻牌、筹码押注、商店与救场 |
+| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现** · 三关翻牌、局间三选一、预览与倍率 |
 | [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | 历史 UI 原则存档；现用暖色流纹牌桌 |
 
 ## 仓库里有什么

@@ -1,19 +1,20 @@
 extends Control
-## 对局流程以 FlipMatch.phase 为准。所有结算只经 _show_settlement 推进一次。
+## 牌桌显示与动画。手牌推进、奖励和计分都由 FlipMatch 决定。
 
 const SCOREBOARD := preload("res://assets/poker/scoreboard.png")
 const FLIP_SOUND := preload("res://assets/poker/flip.wav")
 const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
+const Kind := RoundRewards.Kind
+const Phase := FlipMatch.Phase
 
 @onready var _table: Control = $Table
 @onready var _grid: GridContainer = %CardGrid
 @onready var _overlay: ColorRect = %ResultOverlay
 @onready var _result: Control = $ResultOverlay/Result
-@onready var _throw := ChipThrow.new()
-@onready var _line := StakeLine.new()
+@onready var _score_readout := ScoreReadout.new()
 @onready var _flip_sound := AudioStreamPlayer.new()
 
-var _match := FlipMatch.new()
+var _match: FlipMatch
 var _slots: Array[CardSlotView] = []
 var _busy := true
 var _level: Label
@@ -22,24 +23,23 @@ var _score: Label
 var _hand: Label
 var _limit_badge: Panel
 var _hint: Label
+var _perks_panel: Panel
+var _perks: Label
+var _sort_rank: Button
+var _sort_suit: Button
 var _pile: Button
-var _deck: Label
 var _stand: Button
-var _forfeit: Button
-var _bust: Panel
-var _signboard: Panel
-var _banner: Label
 var _receipt: Panel
 var _credited: Label
 var _details: Label
-var _throwing := false
+var _next: Button
+var _picker: RewardPicker
 
 
 func _ready() -> void:
-	if not RunSession.has_active_run():
+	if RunSession.game == null:
 		RunSession.begin_run()
-	var seed_value := RunSession.run_seed ^ (RunSession.level_index * 9973)
-	_match.start_level(RunSession.level_index, seed_value, RunSession.chips, RunSession.deck)
+	_match = RunSession.game
 	_build_table()
 	_deal()
 
@@ -58,50 +58,36 @@ func _build_table() -> void:
 	var board := UiTheme.picture(_table, SCOREBOARD, Rect2(16, 18, 361, 145))
 	_level = UiTheme.caption(board, "", Rect2(80, 5, 201, 36), 19)
 	_target = _score_window(board, 0, "过关目标", UiTheme.GOLD)
-	_target.text = str(_match.target)
 	_score = _score_window(board, 1, "本关得分", UiTheme.SCORE_BLUE)
 	_hand = _score_window(board, 2, "本轮点数", UiTheme.CREAM)
 	_limit_badge = UiTheme.panel(board, Rect2(247, 55, 95, 23), UiTheme.GOLD, UiTheme.CREAM)
 	var badge_text := UiTheme.caption(_limit_badge, "已达上限", Rect2(0, 0, 95, 23), 15, UiTheme.INK)
 	badge_text.add_theme_constant_override("shadow_offset_y", 0)
 
-	_hint = UiTheme.caption(_table, "", Rect2(0, 623, 393, 31), 16)
-	_hint.add_theme_constant_override("outline_size", 3)
-	_hint.add_theme_color_override("font_outline_color", Color("#481a17"))
-	_pile = UiTheme.button(_table, "", Rect2(17, 660, 119, 55), Color("#59322a"))
+	_hint = UiTheme.caption(_table, "", Rect2(12, 619, 369, 38), 17)
+	_hint.add_theme_constant_override("outline_size", 4)
+	_hint.add_theme_color_override("font_outline_color", UiTheme.INK)
+	_perks_panel = UiTheme.panel(_table, Rect2(16, 660, 361, 113), Color("#1b2935f5"), Color("#bc915e"))
+	_perks = UiTheme.caption(_perks_panel, "", Rect2(7, 3, 347, 57), 14, UiTheme.CREAM)
+	_perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pile = UiTheme.button(_perks_panel, "查看牌库", Rect2(8, 63, 107, 40), Color("#504030"))
 	_pile.pressed.connect(_open_deck)
-	for i in 3:
-		var back := UiTheme.picture(_pile, CardSlotView.BACK, Rect2(8 + i * 2, 9 - i, 30, 40))
-		back.rotation_degrees = -8 + i * 7
-	_deck = UiTheme.caption(_pile, "", Rect2(43, 3, 71, 48), 13)
-	_stand = UiTheme.button(_table, "停牌结算", Rect2(147, 660, 229, 55))
-	_forfeit = UiTheme.button(_table, "放弃本轮  ·  0 分", Rect2(147, 660, 229, 55), UiTheme.ACTION_RED)
+	_sort_rank = UiTheme.button(_perks_panel, "按大小排序", Rect2(122, 63, 111, 40), Color("#215d67"))
+	_sort_rank.pressed.connect(_sort.bind(Kind.SORT_RANK))
+	_sort_suit = UiTheme.button(_perks_panel, "按花色排序", Rect2(240, 63, 113, 40), Color("#215d67"))
+	_sort_suit.pressed.connect(_sort.bind(Kind.SORT_SUIT))
+	for control in [_pile, _sort_rank, _sort_suit]:
+		control.add_theme_font_size_override("font_size", 16)
+	_stand = UiTheme.button(_table, "停牌结算", Rect2(16, 784, 361, 53), Color("#95641a"))
 	_stand.pressed.connect(_resolve_round)
-	_forfeit.pressed.connect(_resolve_round)
-	_receipt = UiTheme.panel(_table, Rect2(16, 633, 361, 84))
-	_credited = UiTheme.caption(_receipt, "", Rect2(3, 2, 355, 47), 30, UiTheme.GOLD)
-	_credited.add_theme_constant_override("outline_size", 6)
-	_credited.add_theme_color_override("font_outline_color", UiTheme.INK)
-	_details = UiTheme.caption(_receipt, "", Rect2(3, 48, 355, 27), 16)
-	_receipt.hide()
 
-	_bust = UiTheme.panel(_table, _grid.get_rect().grow(6), Color("#180b1270"), UiTheme.GOLD)
-	_signboard = UiTheme.panel(_bust, Rect2(18, 173, 312, 106), Color("#251921"), UiTheme.GOLD)
-	_banner = UiTheme.caption(_signboard, "", Rect2(0, 8, 312, 48), 29, UiTheme.RED)
-	UiTheme.caption(_signboard, "花 1 枚通用，退本手押注并重发", Rect2(0, 60, 312, 32), 17, UiTheme.GOLD)
-	_grid.pivot_offset.x = _grid.size.x / 2
-	_table.add_child(_line)
-	_line.chip_popped.connect(_highlight_cards)
-	_line.card_counted.connect(func(index: int, points: int):
-		_slots[_match.flipped_order[index]].pop_points(points)
-	)
-	_table.add_child(_throw)
-	_throw.target = _bust.get_rect()
-	_throw.handling_changed.connect(_on_handling)
-	_throw.released.connect(func(on_target: bool):
-		_hint.text = "筹码落桌中…" if on_target else "未投中，筹码退回"
-	)
-	_throw.landed.connect(_on_landed)
+	_table.add_child(_score_readout)
+	_receipt = UiTheme.panel(_table, Rect2(16, 768, 216, 69))
+	_credited = UiTheme.caption(_receipt, "", Rect2(3, 1, 210, 35), 20, UiTheme.GOLD)
+	_details = UiTheme.caption(_receipt, "", Rect2(3, 36, 210, 26), 13)
+	_next = UiTheme.button(_table, "", Rect2(239, 768, 138, 69), Color("#95641a"))
+	_next.add_theme_font_size_override("font_size", 18)
+	_next.pressed.connect(_advance)
 
 
 func _score_window(board: Control, index: int, title: String, color: Color) -> Label:
@@ -118,62 +104,61 @@ func _score_window(board: Control, index: int, title: String, color: Color) -> L
 
 func _deal() -> void:
 	_busy = true
-	_throw.enabled = false
-	_forfeit.hide()
-	_bust.hide()
-	_grid.scale = Vector2.ONE
-	_hint.position.y = 623
+	_score_readout.hide()
+	_receipt.hide()
+	_next.hide()
+	_hint.show()
+	_perks_panel.show()
 	_stand.show()
-	_stand.disabled = true
-	_throw.arrange(_match)
-	_level.text = "第 %d 关   ·   第 %d/%d 轮" % [
-		_match.level_index + 1, _match.round_index + 1, LevelCatalog.ROUNDS_PER_LEVEL
-	]
+	_level.text = _hand_title(_match.level_index, _match.round_index)
+	_target.text = str(_match.target)
 	_score.text = str(_match.level_score())
 	_hand.text = "0"
-	_limit_badge.hide()
 	_hand.add_theme_color_override("font_color", UiTheme.CREAM)
-	_stand.text = "停牌结算"
-	_hint.text = _stake_text()
-	_deck.text = "查看牌库\n余 %d  弃 %d" % [_match.deck.remaining(), _match.deck.discarded()]
+	_update_perks()
+	_refresh_play()
 	for slot in _slots:
-		slot.deal()
+		var card := _match.slot_cards[slot.slot_index]
+		slot.deal(card == _match.marked_card)
 	await get_tree().create_timer(0.46).timeout
-	_enable_play()
-
-
-func _enable_play() -> void:
 	_busy = false
-	_throw.refresh(_match)
-	_throw.enabled = _throw.has_available_chip()
-	_hint.text = _stake_text()
-	_stand.disabled = not _match.can_stand()
+	_refresh_play()
+
+
+func _update_perks() -> void:
+	var effects := PackedStringArray()
+	for kind in _match.rewards.unlocked():
+		effects.append(RoundRewards.title(kind))
+	_perks.text = "本趟强化：暂无" if effects.is_empty() else "本趟强化：%s" % "  ·  ".join(effects)
+	_sort_rank.visible = _match.rewards.has(Kind.SORT_RANK)
+	_sort_suit.visible = _match.rewards.has(Kind.SORT_SUIT)
+
+
+func _refresh_play() -> void:
+	_stand.disabled = _busy or not _match.can_stand()
+	_pile.disabled = _busy
+	_sort_rank.disabled = _busy
+	_sort_suit.disabled = _busy
 	for slot in _slots:
-		slot.interactive = _match.can_flip(slot.slot_index) or _match.can_convert_slot(slot.slot_index)
-
-
-func _stake_text() -> String:
-	if _match.pending_conversion >= 0:
-		return "%s  ·  选一张盖牌，本趟永久换色" % ChipRack.TITLES[_match.pending_conversion]
-	var count := _match.flipped_count()
-	if _match.at_bust_limit():
-		return "已翻 %d 张  ·  正好 %d 点，可停牌结算" % [count, _match.hand_total()]
-	var can_bet := _throw.has_available_chip()
-	if count == 0:
-		return "点击盖牌直接翻  ·  可加押，落桌不可撤回" if can_bet else "点击盖牌直接翻  ·  暂无可押筹码"
-	var limit := "超过 %d 点爆牌" % BlackjackScore.BUST_LIMIT
-	if not can_bet:
-		return "已翻 %d 张  ·  已押 %d 枚  ·  %s" % [count, _match.stake_count(), limit]
-	if _match.stake_count() == 0:
-		return "已翻 %d 张  ·  可加押  ·  %s" % [count, limit]
-	return "已翻 %d 张  ·  已押 %d 枚  ·  可继续加押" % [count, _match.stake_count()]
+		slot.interactive = not _busy and _match.can_flip(slot.slot_index)
+	_limit_badge.visible = _match.at_bust_limit()
+	if _match.tally.is_bust():
+		_hint.text = "爆牌！  %d > %d" % [_match.hand_total(), _match.bust_limit()]
+	elif _match.at_bust_limit():
+		_hint.text = "已达 %d 点  ·  可以停牌，也可继续翻" % _match.bust_limit()
+	elif _match.flipped_order.is_empty():
+		_hint.text = "直接点击盖牌  ·  超过 %d 点爆牌" % _match.bust_limit()
+	else:
+		_hint.text = "已翻 %d / %d 张  ·  爆牌线 %d 点" % [
+			_match.flipped_order.size(), LevelCatalog.GRID_SIZE, _match.bust_limit()
+		]
 
 
 func _open_deck() -> void:
-	if _busy or _throwing or _overlay.visible:
+	if _busy or _match.phase != Phase.PLAYING:
 		return
 	_busy = true
-	_throw.enabled = false
+	_refresh_play()
 	_result.hide()
 	_overlay.show()
 	var view := DeckView.new()
@@ -182,266 +167,223 @@ func _open_deck() -> void:
 	await view.closed
 	view.queue_free()
 	_overlay.hide()
-	_result.show()
 	_busy = false
-	_throw.enabled = _throw.has_available_chip()
+	_refresh_play()
+
+
+func _sort(kind: RoundRewards.Kind) -> void:
+	if _busy:
+		return
+	var old_order := _match.slot_cards.duplicate()
+	if not _match.sort_hand(kind):
+		return
+	var reordered: Array[CardSlotView] = []
+	for card in _match.slot_cards:
+		reordered.append(_slots[old_order.find(card)])
+	_slots = reordered
+	for i in _slots.size():
+		_slots[i].slot_index = i
+		_grid.move_child(_slots[i], i)
+	_refresh_play()
+	_hint.text = "%s  ·  已翻 %d 张" % [
+		"已按大小排序" if kind == Kind.SORT_RANK else "已按花色排序",
+		_match.flipped_order.size()
+	]
 
 
 func _on_slot_pressed(index: int) -> void:
-	if _busy or _throwing:
-		return
-	if _match.pending_conversion >= 0:
-		var kind := _match.pending_conversion
-		if _match.convert_slot(index):
-			_slots[index].mark_conversion(ChipThrow.texture_for(kind))
-			_enable_play()
-			_hint.text = "%s成功  ·  本趟保留，可继续翻牌" % ChipRack.TITLES[kind]
-		return
-	if not _match.flip(index):
+	if _busy or not _match.flip(index):
 		return
 	_busy = true
-	if _limit_badge.visible:
-		_hint.text = ""
+	_refresh_play()
 	_limit_badge.hide()
-	_throw.enabled = false
-	_stand.disabled = true
-	for slot in _slots:
-		slot.interactive = false
 	_slots[index].play_flip(_match.slot_cards[index])
 	_flip_sound.play()
 	await get_tree().create_timer(0.18).timeout
-	var total := _match.hand_total()
-	_hand.text = str(total)
-	_hand.add_theme_color_override("font_color", UiTheme.RED if BlackjackScore.is_bust(total) else UiTheme.GOLD)
+	_hand.text = str(_match.hand_total())
+	_hand.add_theme_color_override("font_color", UiTheme.RED if _match.tally.is_bust() else UiTheme.GOLD)
 	_limit_badge.visible = _match.at_bust_limit()
 	_pop(_hand)
-	if _match.phase == FlipMatch.Phase.PLAYING:
-		_hint.text = _stake_text()
-	else:
-		_stand.hide()
-		_hint.text = "爆牌！" if not _match.lost_count else "爆牌  ·  本手押注 %d 枚" % _match.lost_count
-	await get_tree().create_timer(0.28).timeout
-	if _match.phase == FlipMatch.Phase.PLAYING:
-		_enable_play()
+	await get_tree().create_timer(0.31).timeout
+	if _match.phase == Phase.PLAYING:
+		_busy = false
+		_refresh_play()
 		return
 	var origin := _grid.position.x
 	var shake := create_tween()
 	for delta in [6, -5, 3, 0]:
 		shake.tween_property(_grid, "position:x", origin + delta, 0.045)
-	if _match.lost_count:
-		await _play_chips()
-	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
-		# 留出导致爆牌的那张牌，便于核对本轮点数。
-		_signboard.position.y = 323 if index in [3, 4, 5] else 173
-		_banner.text = "爆牌！  %d > %d" % [total, BlackjackScore.BUST_LIMIT]
-		_bust.show()
-		_hint.text = _bust_text()
-		_forfeit.disabled = false
-		_forfeit.show()
-		_throw.refresh(_match)
-		_throw.enabled = true
-		_busy = false
-	else:
-		_show_settlement()
-
-
-func _bust_text() -> String:
-	var refund := "救场退 %d 枚  ·  " % _match.lost_count if _match.lost_count else ""
-	return refund + "拖通用筹码到金框内救场"
-
-
-func _on_handling(handling: bool) -> void:
-	_throwing = handling
-	_forfeit.disabled = handling
-	if _busy:
-		return
-	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
-		_hint.text = "松手投向金框内" if handling else _bust_text()
-		_signboard.visible = not handling
-	elif _match.phase == FlipMatch.Phase.PLAYING:
-		if handling:
-			_hint.text = "松手投向牌桌  ·  落桌不可撤回"
-			_stand.disabled = true
-			for slot in _slots:
-				slot.interactive = false
-		else:
-			_enable_play()
-
-
-func _on_landed(kind: int, center: Vector2, angle: float) -> void:
-	if _busy or not _throwing:
-		return
-	if _match.phase == FlipMatch.Phase.PLAYING:
-		if not _match.stake(kind) or _match.pending_conversion >= 0:
-			return
-		# 飞行结束后还有一段排入押注行的动画；入列前仍不允许抢停或翻牌。
-		_busy = true
-		_throw.enabled = false
-		if _match.stake_count() == 1:
-			var fit := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			fit.tween_property(_grid, "scale", Vector2(0.92, 0.92), 0.18)
-			_hint.position.y = 628
-		_throw.refresh(_match)
-		await _line.place(kind, center, angle)
-		_enable_play()
-		return
-	if not _match.rescue_round(kind):
-		return
-	_busy = true
-	_throw.enabled = false
-	_throw.refresh(_match)
-	_forfeit.hide()
-	_bust.hide()
-	_signboard.show()
-	_hint.text = "救场成功  ·  已退本手押注，可重新投注"
-	await _collect()
-	_deal()
+	await shake.finished
+	_hide_actions()
+	await _score_readout.begin(_match.tally)
+	_show_receipt()
 
 
 func _resolve_round() -> void:
-	if _busy or _throwing:
+	if _busy or not _match.lock_stand():
 		return
-	if _match.phase == FlipMatch.Phase.BUST_CHOICE:
-		if _forfeit.disabled or not _match.forfeit_round():
-			return
-	else:
-		if not _match.lock_stand():
-			return
-		_busy = true
-		_throw.enabled = false
-		_limit_badge.hide()
-		_hint.text = ""
-		_stand.disabled = true
-		for slot in _slots:
-			slot.interactive = false
-		var press := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		press.tween_property(_stand, "scale", Vector2.ONE, 0.18).from(Vector2(0.86, 0.86))
-		press.parallel().tween_property(_stand, "rotation", 0.0, 0.18).from(-0.055)
-		await press.finished
-		_stand.hide()
-		await _play_chips()
-		if not _match.stand():
-			return
-	_show_settlement()
-
-
-func _play_chips() -> void:
-	_pile.hide()
-	_hint.hide()
-	await _line.resolve(_match.tally, _throw)
-	_hint.show()
-	_pile.show()
-
-
-func _highlight_cards(step: BlackjackScore.ChipStep) -> void:
-	if step.bonus == 0:
-		return
-	var whole_hand := step.kind in ChipRack.SINGLE_SUITS or step.kind == ChipRack.Kind.PAIR
-	for i in _match.flipped_order:
-		if whole_hand or step.kind == ChipRack.SUIT_KINDS[_match.slot_cards[i].suit]:
-			_slots[i].pulse()
-
-
-func _show_settlement() -> void:
 	_busy = true
-	_throw.enabled = false
-	_bust.hide()
-	_forfeit.hide()
-	_stand.hide()
-	for slot in _slots:
-		slot.interactive = false
-	var points := _match.round_scores[-1]
-	_throw.refresh(_match)
-	var bank := _match.level_score()
+	_refresh_play()
+	_hide_actions()
+	await _play_score()
+	if _match.stand():
+		_show_receipt()
+
+
+func _hide_actions() -> void:
 	_hint.hide()
-	_pile.hide()
-	_credited.text = "本轮入账  +%d" % points if points else "爆牌  ·  本轮 0 分"
-	_credited.add_theme_color_override("font_color", UiTheme.GOLD if points else UiTheme.RED)
+	_perks_panel.hide()
+	_stand.hide()
+	_limit_badge.hide()
+
+
+func _play_score() -> void:
+	var tally := _match.tally
+	await _score_readout.begin(tally)
+	var sum := 0
+	for i in tally.card_count:
+		var points := tally.card_points[i]
+		_slots[_match.flipped_order[i]].pop_points(points)
+		await _score_readout.count_card(i, tally.card_count, sum, points)
+		sum += points
+	_score_readout.multiply_cards(tally.points, tally.card_count, tally.base_score)
+	await get_tree().create_timer(0.56).timeout
+	for step in tally.steps:
+		for slot in _match.flipped_order:
+			_slots[slot].pulse()
+		_score_readout.show_multiplier(step)
+		await get_tree().create_timer(0.62).timeout
+
+
+func _show_receipt() -> void:
+	var points := _match.round_scores[-1]
+	var bank := _match.level_score()
+	var tally := _match.tally
+	_credited.text = "本轮入账  +%d" % points if not tally.is_bust() else "爆牌  ·  本轮 0 分"
+	_credited.add_theme_color_override("font_color", UiTheme.RED if tally.is_bust() else UiTheme.GOLD)
 	_details.text = "本关累计 %d / %d" % [bank, _match.target]
-	if _match.returned_count:
-		_details.text += "  ·  已退 %d 枚押注" % _match.returned_count
-	elif _match.lost_count:
-		_details.text += "  ·  失去 %d 枚押注" % _match.lost_count
+	if tally.score_units % BlackjackScore.SCORE_SCALE != 0:
+		_details.text = "小计 %s，去尾取整" % BlackjackScore.display_units(tally.score_units)
 	_receipt.show()
 	_pop(_credited)
-	_score.add_theme_font_size_override("font_size", 25 if bank >= 10000 else (31 if bank >= 1000 else 36))
 	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	count.tween_method(func(n: int): _score.text = str(n), bank - points, bank, 0.28)
 	_pop(_score)
-	await get_tree().create_timer(1.0).timeout
-	_receipt.hide()
-	_hint.show()
-	_pile.show()
-	_match.advance_after_round()
-	if _match.phase == FlipMatch.Phase.LEVEL_OVER:
-		if _match.reward > 0:
-			_hint.text = "过关奖励  ·  通用筹码 +%d" % _match.reward
-			await _throw.play_reward(_match.reward, _match.chips.count(ChipRack.Kind.COMMON))
-		_show_result()
+	if _match.has_next_reward():
+		_next.text = "选择奖励" if _match.next_level_index() == _match.level_index else "过关 · 选奖励"
+	elif _match.has_next_hand():
+		_next.text = "下一轮"
 	else:
-		_hint.text = ""
-		await _collect()
-		_deal()
+		_next.text = "查看关卡结果"
+	_next.show()
+	_next.grab_focus()
 
 
-func _collect() -> void:
+func _advance() -> void:
+	if not _match.advance_after_round():
+		return
+	_next.hide()
+	match _match.phase:
+		Phase.CHOOSING_REWARD:
+			_show_rewards()
+		Phase.PLAYING:
+			_deal_after_collect()
+		Phase.LEVEL_OVER:
+			_show_result()
+
+
+func _show_rewards() -> void:
+	_result.hide()
+	_overlay.show()
+	_picker = RewardPicker.new()
+	_overlay.add_child(_picker)
+	var context := "本轮已入账 · 下一手发牌前领取"
+	if _match.next_level_index() != _match.level_index:
+		context = "第 %d 关通过 · 本关得分 %d" % [_match.level_index + 1, _match.level_score()]
+	_picker.show_offers(_match.reward_offers(), _next_hand_title(), context)
+	_picker.reward_chosen.connect(_on_reward_chosen)
+
+
+func _on_reward_chosen(kind: RoundRewards.Kind) -> void:
+	if not _match.choose_reward(kind):
+		return
+	_remove_picker()
+	if _match.phase == Phase.SELECTING_CARD:
+		_picker = RewardPicker.new()
+		_overlay.add_child(_picker)
+		_picker.show_preview(kind, _match.preview_cards(), _next_hand_title())
+		_picker.card_chosen.connect(_on_preview_confirmed)
+	else:
+		_overlay.hide()
+		_deal_after_collect()
+
+
+func _on_preview_confirmed(slot: int) -> void:
+	if not _match.confirm_preview(slot):
+		return
+	_remove_picker()
+	_overlay.hide()
+	_deal_after_collect()
+
+
+func _remove_picker() -> void:
+	_overlay.remove_child(_picker)
+	_picker.queue_free()
+	_picker = null
+
+
+func _deal_after_collect() -> void:
+	_score_readout.hide()
+	_receipt.hide()
 	for slot in _slots:
 		slot.collect()
 	await get_tree().create_timer(0.19).timeout
+	_deal()
 
 
 func _pop(view: Control) -> void:
 	var tween := create_tween()
-	tween.tween_property(view, "scale", Vector2(1.22, 1.22), 0.09)
+	tween.tween_property(view, "scale", Vector2(1.18, 1.18), 0.09)
 	tween.tween_property(view, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _show_result() -> void:
-	_throw.hide()
+	_result.show()
+	_overlay.show()
 	var won := _match.level_won
-	var cleared := won and LevelCatalog.is_final_level(_match.level_index)
 	UiTheme.panel(_result, Rect2(0, 0, 336, 326), Color("#361f20"))
 	UiTheme.panel(_result, Rect2(9, 9, 318, 58), Color("#b53c16"))
-	var title := "第 %d 关%s" % [_match.level_index + 1, "通过！" if won else "未达标"]
-	UiTheme.caption(_result, "三关全通！" if cleared else title, Rect2(9, 9, 318, 58), 27)
-	var scores := _match.round_scores
-	UiTheme.caption(_result, "%d  +  %d  +  %d" % scores, Rect2(10, 77, 316, 32), 18)
-	UiTheme.caption(_result, "得分 %d   /   目标 %d" % [_match.level_score(), _match.target], Rect2(10, 109, 316, 42), 24, UiTheme.GOLD)
-	var left := _match.chips.count(ChipRack.Kind.COMMON)
-	var balance := "通用筹码 ×%d  ·  剩余救场 %d 次" % [left, _match.chips.rescues_left]
-	if _match.reward > 0:
-		balance = "奖励 +%d 通用筹码  ·  现有 %d 枚" % [_match.reward, left]
-	UiTheme.caption(_result, balance, Rect2(10, 151, 316, 28), 15)
-	var action := "进入筹码商店" if won else "重试本关"
-	if not won and _match.retry_refund_count():
-		action = "重试本关  ·  退 %d 枚押注" % _match.retry_refund_count()
-	var primary := UiTheme.button(_result, action, Rect2(23, 194, 290, 52))
-	primary.visible = not cleared
-	primary.pressed.connect(_show_shop if won else _continue_run, CONNECT_ONE_SHOT)
-	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if cleared else 257, 290, 48), UiTheme.ACTION_RED)
+	var title := "三关全通！" if won else "第 %d 关未达标" % [_match.level_index + 1]
+	UiTheme.caption(_result, title, Rect2(9, 9, 318, 58), 27)
+	UiTheme.caption(_result, "%d  +  %d  +  %d" % _match.round_scores, Rect2(10, 78, 316, 32), 18)
+	UiTheme.caption(_result, "得分 %d   /   目标 %d" % [_match.level_score(), _match.target], Rect2(10, 111, 316, 43), 24, UiTheme.GOLD)
+	if not won:
+		UiTheme.caption(_result, "重试保留本趟强化，已领奖励不再出现", Rect2(8, 157, 320, 27), 15)
+		var retry := UiTheme.button(_result, "重试本关", Rect2(23, 194, 290, 52), Color("#95641a"))
+		retry.pressed.connect(_retry_level)
+	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if won else 257, 290, 48), UiTheme.ACTION_RED)
 	back.pressed.connect(_return_to_menu)
-	_overlay.show()
-	_result.scale = Vector2(0.8, 0.8)
-	create_tween().tween_property(_result, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	create_tween().tween_property(_result, "scale", Vector2.ONE, 0.25).from(Vector2(0.8, 0.8)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _show_shop() -> void:
-	_result.hide()
-	var shop := ChipShop.new()
-	_overlay.add_child(shop)
-	shop.finished.connect(_continue_run, CONNECT_ONE_SHOT)
-	shop.open(_match.chips, _match.level_index + 2)
-
-
-func _continue_run() -> void:
-	if _match.level_won:
-		if not RunSession.advance_after_win():
-			return
-	elif not RunSession.retry_level(_match):
+func _retry_level() -> void:
+	if not _match.retry_level():
 		return
-	get_tree().change_scene_to_file(RunSession.MATCH_SCENE)
+	for child in _result.get_children():
+		_result.remove_child(child)
+		child.queue_free()
+	_overlay.hide()
+	_deal_after_collect()
 
 
 func _return_to_menu() -> void:
 	RunSession.clear_run()
 	get_tree().change_scene_to_file(RunSession.MENU_SCENE)
+
+
+func _next_hand_title() -> String:
+	return "下一手  ·  " + _hand_title(_match.next_level_index(), _match.next_round_index())
+
+
+static func _hand_title(level: int, round_index: int) -> String:
+	return "第 %d 关  ·  第 %d/%d 轮" % [level + 1, round_index + 1, LevelCatalog.ROUNDS_PER_LEVEL]

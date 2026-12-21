@@ -1,6 +1,6 @@
 class_name LevelCatalog
 extends RefCounted
-## 每关三轮，按无筹码时每轮的点数和翻牌张数递增加压。
+## 每关三轮，以没有奖励加成时的点数和翻牌张数为门槛基准。
 
 
 const LEVEL_COUNT := 3

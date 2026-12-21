@@ -26,7 +26,7 @@ func open(entries: Array[FlipMatch.DeckEntry]) -> void:
 	var inks := [UiTheme.CREAM, UiTheme.GOLD, Color("#adb5bf")]
 	for i in labels.size():
 		UiTheme.caption(self, "%s %d" % [labels[i], counts[i]], Rect2(9 + i * 116, 70, 116, 31), 16, inks[i])
-	UiTheme.caption(self, "未见包含盖牌和牌堆，暗换花色在翻开或弃置后更新", Rect2(0, 616, 367, 30), 13)
+	UiTheme.caption(self, "未见包含盖牌和牌堆；「改」代表本趟已换色", Rect2(0, 616, 367, 30), 13)
 	var close := UiTheme.button(self, "返回牌桌", Rect2(26, 651, 315, 49))
 	close.pressed.connect(func(): closed.emit(), CONNECT_ONE_SHOT)
 	scale = Vector2(0.92, 0.92)
