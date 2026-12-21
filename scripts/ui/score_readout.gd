@@ -67,7 +67,7 @@ static func _number_size(text: String) -> int:
 	return mini(31, floori(155.0 / maxi(1, text.length())))
 
 
-func begin(tally: BlackjackScore) -> void:
+func begin(tally: BlackjackScore) -> Tween:
 	if tally.is_bust():
 		_equation("爆牌", ["爆牌点数", "爆牌线", "本轮得分"], str(tally.points), ">", str(tally.limit), "0", "超过爆牌线，本轮不计分")
 	else:
@@ -75,10 +75,10 @@ func begin(tally: BlackjackScore) -> void:
 	show()
 	var intro := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	intro.tween_property(self, "scale", Vector2.ONE, 0.19).from(Vector2(0.85, 0.85))
-	await intro.finished
+	return intro
 
 
-func count_card(index: int, total: int, previous: int, points: int) -> void:
+func count_card(index: int, total: int, previous: int, points: int) -> Tween:
 	_equation("逐张计分  ·  第 %d / %d 张" % [index + 1, total], ["牌分", "本张", "牌分小计"],
 			str(previous), "+", "0", str(previous), "按翻开顺序累加点数")
 	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -87,7 +87,7 @@ func count_card(index: int, total: int, previous: int, points: int) -> void:
 		_result.text = str(previous + n)
 	, 0, points, 0.19)
 	count.tween_interval(0.28)
-	await count.finished
+	return count
 
 
 func multiply_cards(tally: BlackjackScore) -> void:

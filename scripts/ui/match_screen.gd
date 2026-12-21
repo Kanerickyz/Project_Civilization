@@ -1,10 +1,13 @@
 extends Control
 ## 牌桌显示与动画。手牌推进、奖励和计分都由 FlipMatch 决定。
 
+signal _score_beat_finished
+
 const SCOREBOARD := preload("res://assets/poker/scoreboard.png")
 const FLIP_SOUND := preload("res://assets/poker/flip.wav")
 const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
 const HandDealPreview := preload("res://scripts/ui/hand_deal_preview.gd")
+const ScoreSfx := preload("res://scripts/ui/score_sfx.gd")
 const PERKS_TEXT_WIDTH := 347
 const Kind := RoundRewards.Kind
 const Phase := FlipMatch.Phase
@@ -15,10 +18,12 @@ const Phase := FlipMatch.Phase
 @onready var _result: Control = $ResultOverlay/Result
 @onready var _score_readout := ScoreReadout.new()
 @onready var _flip_sound := AudioStreamPlayer.new()
+@onready var _score_sfx := ScoreSfx.new()
 
 var _match: FlipMatch
 var _slots: Array[CardSlotView] = []
 var _busy := true
+var _leaving_table := false
 var _level: Label
 var _target: Label
 var _score: Label
@@ -48,6 +53,12 @@ func _ready() -> void:
 	_deal()
 
 
+func _exit_tree() -> void:
+	# 节点卸载会销毁 Tween 而不发 finished；主动结束正在等待的结算。
+	_leaving_table = true
+	_score_beat_finished.emit()
+
+
 func _build_table() -> void:
 	for i in LevelCatalog.GRID_SIZE:
 		var slot := CardSlotView.new()
@@ -58,6 +69,7 @@ func _build_table() -> void:
 	_flip_sound.stream = FLIP_SOUND
 	_flip_sound.volume_db = -3
 	add_child(_flip_sound)
+	add_child(_score_sfx)
 
 	var board := UiTheme.picture(_table, SCOREBOARD, Rect2(16, 18, 361, 145))
 	_level = UiTheme.caption(board, "", Rect2(77, 5, 207, 36), 18)
@@ -259,10 +271,13 @@ func _on_slot_pressed(index: int) -> void:
 	var shake := create_tween()
 	for delta in [6, -5, 3, 0]:
 		shake.tween_property(_grid, "position:x", origin + delta, 0.045)
-	await shake.finished
+	await _score_beat(shake.finished)
+	if _leaving_table:
+		return
 	_hide_actions()
-	await _score_readout.begin(_match.tally)
-	_show_receipt()
+	await _score_beat(_score_readout.begin(_match.tally).finished)
+	if not _leaving_table:
+		_show_receipt()
 
 
 func _resolve_round() -> void:
@@ -271,9 +286,40 @@ func _resolve_round() -> void:
 	_busy = true
 	_refresh_play()
 	_hide_actions()
-	await _play_score()
+	var tally := _match.tally
+	await _score_beat(_score_readout.begin(tally).finished)
+	if _leaving_table:
+		return
+	var sum := 0
+	for i in tally.card_count:
+		var points := tally.card_points[i]
+		_slots[_match.flipped_order[i]].pop_points(points)
+		_score_sfx.play_card(i)
+		await _score_beat(_score_readout.count_card(i, tally.card_count, sum, points).finished)
+		if _leaving_table:
+			return
+		sum += points
+	_score_readout.multiply_cards(tally)
+	_score_sfx.play_multiplier(tally.card_count, 0)
+	await _score_beat(get_tree().create_timer(0.56).timeout)
+	if _leaving_table:
+		return
+	for i in tally.steps.size():
+		for slot in _match.flipped_order:
+			_slots[slot].pulse()
+		_score_readout.show_multiplier(tally.steps[i])
+		_score_sfx.play_multiplier(tally.card_count, i + 1)
+		await _score_beat(get_tree().create_timer(0.62).timeout)
+		if _leaving_table:
+			return
 	if _match.stand():
+		_score_sfx.play_credit()
 		_show_receipt()
+
+
+func _score_beat(finished: Signal) -> Signal:
+	finished.connect(_score_beat_finished.emit, CONNECT_ONE_SHOT)
+	return _score_beat_finished
 
 
 func _hide_actions() -> void:
@@ -281,24 +327,6 @@ func _hide_actions() -> void:
 	_perks_panel.hide()
 	_stand.hide()
 	_limit_badge.hide()
-
-
-func _play_score() -> void:
-	var tally := _match.tally
-	await _score_readout.begin(tally)
-	var sum := 0
-	for i in tally.card_count:
-		var points := tally.card_points[i]
-		_slots[_match.flipped_order[i]].pop_points(points)
-		await _score_readout.count_card(i, tally.card_count, sum, points)
-		sum += points
-	_score_readout.multiply_cards(tally)
-	await get_tree().create_timer(0.56).timeout
-	for step in tally.steps:
-		for slot in _match.flipped_order:
-			_slots[slot].pulse()
-		_score_readout.show_multiplier(step)
-		await get_tree().create_timer(0.62).timeout
 
 
 func _show_receipt() -> void:
@@ -328,6 +356,7 @@ func _show_receipt() -> void:
 func _advance() -> void:
 	if not _match.advance_after_round():
 		return
+	_score_sfx.stop()
 	_next.hide()
 	match _match.phase:
 		Phase.CHOOSING_REWARD:
@@ -393,6 +422,7 @@ func _remove_picker() -> void:
 
 
 func _deal_after_collect() -> void:
+	_score_sfx.stop()
 	_score_readout.hide()
 	_receipt.hide()
 	for slot in _slots:
@@ -440,6 +470,7 @@ func _retry_level() -> void:
 
 
 func _return_to_menu() -> void:
+	_score_sfx.stop()
 	RunSession.clear_run()
 	get_tree().change_scene_to_file(RunSession.MENU_SCENE)
 
