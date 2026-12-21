@@ -54,6 +54,15 @@ func _run() -> void:
 		_check(game.phase == FlipMatch.Phase.SELECTING_CARD, "selection awaits confirmation")
 		_click(_center(table._picker._confirm))
 		_check(game.slot_cards[8] == a, "same preview card at its table position")
+	elif game.phase == FlipMatch.Phase.SELECTING_FROM_DECK:
+		await create_timer(0.25).timeout
+		var card := game.deck.cards[0]
+		var before := game.deck.cards.size()
+		_click(_center(table._deck_selection.find_child("DeckCard%d" % card.identity(), true, false)))
+		_check(game.phase == FlipMatch.Phase.SELECTING_FROM_DECK, "deck selection awaits confirmation")
+		_click(_center(table._deck_selection.find_child("ConfirmDeckCard", true, false)))
+		_check((card.enchanted and game.deck.cards.size() == before) or game.deck.cards.size() == before - 1,
+				"deck reward applies to the selected card before dealing")
 	while table._busy:
 		await process_frame
 	_check(not table._overlay.visible and game.round_index == 1, "next deal is interactive")

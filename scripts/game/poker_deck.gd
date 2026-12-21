@@ -1,9 +1,9 @@
 class_name PokerDeck
 extends RefCounted
-## 52 张标准牌：抽牌 / 弃牌；不够时把弃牌洗回。
+## 初始 52 张实体牌；不够时将弃牌洗回，撕毁的实体不会返回。
 
 
-var cards: Array[PokerCard] = [] ## 一趟内固定的 52 个实体，改花色不换对象。
+var cards: Array[PokerCard] = []
 var draw_pile: Array[PokerCard] = []
 var discard_pile: Array[PokerCard] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -39,6 +39,26 @@ func discarded() -> int:
 	return discard_pile.size()
 
 
+func card_by_id(id: int) -> PokerCard:
+	for card in cards:
+		if card.identity() == id:
+			return card
+	return null
+
+
+func can_tear() -> bool:
+	return cards.size() > LevelCatalog.GRID_SIZE
+
+
+func tear(card: PokerCard) -> bool:
+	if not can_tear() or card not in cards:
+		return false
+	cards.erase(card)
+	draw_pile.erase(card)
+	discard_pile.erase(card)
+	return true
+
+
 func ensure_draw(count: int) -> void:
 	if draw_pile.size() >= count:
 		return
@@ -68,8 +88,7 @@ func draw_many(count: int) -> Array[PokerCard]:
 	return out
 
 
-func discard_many(cards: Array) -> void:
-	for item in cards:
-		var card := item as PokerCard
-		if card != null:
+func discard_many(held_cards: Array[PokerCard]) -> void:
+	for card in held_cards:
+		if card in cards:
 			discard_pile.append(card)

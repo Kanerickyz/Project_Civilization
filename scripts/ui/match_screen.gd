@@ -4,6 +4,7 @@ extends Control
 const SCOREBOARD := preload("res://assets/poker/scoreboard.png")
 const FLIP_SOUND := preload("res://assets/poker/flip.wav")
 const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
+const PERKS_TEXT_WIDTH := 347
 const Kind := RoundRewards.Kind
 const Phase := FlipMatch.Phase
 
@@ -34,6 +35,7 @@ var _credited: Label
 var _details: Label
 var _next: Button
 var _picker: RewardPicker
+var _deck_selection: DeckView
 
 
 func _ready() -> void:
@@ -56,10 +58,10 @@ func _build_table() -> void:
 	add_child(_flip_sound)
 
 	var board := UiTheme.picture(_table, SCOREBOARD, Rect2(16, 18, 361, 145))
-	_level = UiTheme.caption(board, "", Rect2(80, 5, 201, 36), 19)
+	_level = UiTheme.caption(board, "", Rect2(77, 5, 207, 36), 18)
 	_target = _score_window(board, 0, "过关目标", UiTheme.GOLD)
 	_score = _score_window(board, 1, "本关得分", UiTheme.SCORE_BLUE)
-	_hand = _score_window(board, 2, "本轮点数", UiTheme.CREAM)
+	_hand = _score_window(board, 2, "爆牌点数", UiTheme.CREAM)
 	_limit_badge = UiTheme.panel(board, Rect2(247, 55, 95, 23), UiTheme.GOLD, UiTheme.CREAM)
 	var badge_text := UiTheme.caption(_limit_badge, "已达上限", Rect2(0, 0, 95, 23), 15, UiTheme.INK)
 	badge_text.add_theme_constant_override("shadow_offset_y", 0)
@@ -67,14 +69,13 @@ func _build_table() -> void:
 	_hint = UiTheme.caption(_table, "", Rect2(12, 619, 369, 38), 17)
 	_hint.add_theme_constant_override("outline_size", 4)
 	_hint.add_theme_color_override("font_outline_color", UiTheme.INK)
-	_perks_panel = UiTheme.panel(_table, Rect2(16, 660, 361, 113), Color("#1b2935f5"), Color("#bc915e"))
-	_perks = UiTheme.caption(_perks_panel, "", Rect2(7, 3, 347, 57), 14, UiTheme.CREAM)
-	_perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pile = UiTheme.button(_perks_panel, "查看牌库", Rect2(8, 63, 107, 40), Color("#504030"))
+	_perks_panel = UiTheme.panel(_table, Rect2(16, 654, 361, 119), Color("#1b2935f5"), Color("#bc915e"))
+	_perks = UiTheme.caption(_perks_panel, "", Rect2(7, 2, PERKS_TEXT_WIDTH, 61), 13, UiTheme.CREAM)
+	_pile = UiTheme.button(_perks_panel, "查看牌库", Rect2(8, 69, 107, 40), Color("#504030"))
 	_pile.pressed.connect(_open_deck)
-	_sort_rank = UiTheme.button(_perks_panel, "按大小排序", Rect2(122, 63, 111, 40), Color("#215d67"))
+	_sort_rank = UiTheme.button(_perks_panel, "按大小排序", Rect2(122, 69, 111, 40), Color("#215d67"))
 	_sort_rank.pressed.connect(_sort.bind(Kind.SORT_RANK))
-	_sort_suit = UiTheme.button(_perks_panel, "按花色排序", Rect2(240, 63, 113, 40), Color("#215d67"))
+	_sort_suit = UiTheme.button(_perks_panel, "按花色排序", Rect2(240, 69, 113, 40), Color("#215d67"))
 	_sort_suit.pressed.connect(_sort.bind(Kind.SORT_SUIT))
 	for control in [_pile, _sort_rank, _sort_suit]:
 		control.add_theme_font_size_override("font_size", 16)
@@ -126,12 +127,27 @@ func _deal() -> void:
 
 
 func _update_perks() -> void:
-	var effects := PackedStringArray()
-	for kind in _match.rewards.unlocked():
-		effects.append(RoundRewards.title(kind))
-	_perks.text = "本趟强化：暂无" if effects.is_empty() else "本趟强化：%s" % "  ·  ".join(effects)
+	var unlocked := _match.rewards.unlocked()
+	_perks.text = "本趟强化：暂无" if unlocked.is_empty() else _perks_summary(unlocked)
 	_sort_rank.visible = _match.rewards.has(Kind.SORT_RANK)
 	_sort_suit.visible = _match.rewards.has(Kind.SORT_SUIT)
+
+
+func _perks_summary(unlocked: Array[RoundRewards.Kind]) -> String:
+	var lines := PackedStringArray()
+	var line := "本趟强化："
+	var font := _perks.get_theme_font("font")
+	var font_size := _perks.get_theme_font_size("font_size")
+	for i in unlocked.size():
+		var title := RoundRewards.title(unlocked[i])
+		var joined := line + ("" if i == 0 else "  ·  ") + title
+		if font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= PERKS_TEXT_WIDTH:
+			line = joined
+		else:
+			lines.append(line)
+			line = title
+	lines.append(line)
+	return "\n".join(lines)
 
 
 func _refresh_play() -> void:
@@ -148,6 +164,10 @@ func _refresh_play() -> void:
 		_hint.text = "已达 %d 点  ·  可以停牌，也可继续翻" % _match.bust_limit()
 	elif _match.flipped_order.is_empty():
 		_hint.text = "直接点击盖牌  ·  超过 %d 点爆牌" % _match.bust_limit()
+	elif _match.tally.points != _match.tally.face_points:
+		_hint.text = "爆牌点 %d / %d  ·  计分牌点 %d" % [
+			_match.tally.points, _match.bust_limit(), _match.tally.face_points
+		]
 	else:
 		_hint.text = "已翻 %d / %d 张  ·  爆牌线 %d 点" % [
 			_match.flipped_order.size(), LevelCatalog.GRID_SIZE, _match.bust_limit()
@@ -246,7 +266,7 @@ func _play_score() -> void:
 		_slots[_match.flipped_order[i]].pop_points(points)
 		await _score_readout.count_card(i, tally.card_count, sum, points)
 		sum += points
-	_score_readout.multiply_cards(tally.points, tally.card_count, tally.base_score)
+	_score_readout.multiply_cards(tally)
 	await get_tree().create_timer(0.56).timeout
 	for step in tally.steps:
 		for slot in _match.flipped_order:
@@ -313,6 +333,11 @@ func _on_reward_chosen(kind: RoundRewards.Kind) -> void:
 		_overlay.add_child(_picker)
 		_picker.show_preview(kind, _match.preview_cards(), _next_hand_title())
 		_picker.card_chosen.connect(_on_preview_confirmed)
+	elif _match.phase == Phase.SELECTING_FROM_DECK:
+		_deck_selection = DeckView.new()
+		_overlay.add_child(_deck_selection)
+		_deck_selection.open(_match.deck_snapshot(), kind)
+		_deck_selection.card_selected.connect(_on_deck_card_chosen)
 	else:
 		_overlay.hide()
 		_deal_after_collect()
@@ -322,6 +347,15 @@ func _on_preview_confirmed(slot: int) -> void:
 	if not _match.confirm_preview(slot):
 		return
 	_remove_picker()
+	_overlay.hide()
+	_deal_after_collect()
+
+
+func _on_deck_card_chosen(id: int) -> void:
+	if not _match.confirm_deck_card(id):
+		return
+	_deck_selection.queue_free()
+	_deck_selection = null
 	_overlay.hide()
 	_deal_after_collect()
 
@@ -353,12 +387,15 @@ func _show_result() -> void:
 	var won := _match.level_won
 	UiTheme.panel(_result, Rect2(0, 0, 336, 326), Color("#361f20"))
 	UiTheme.panel(_result, Rect2(9, 9, 318, 58), Color("#b53c16"))
-	var title := "三关全通！" if won else "第 %d 关未达标" % [_match.level_index + 1]
+	var title := "%d 关全通！" % LevelCatalog.level_count() if won else "第 %d 关未达标" % (_match.level_index + 1)
 	UiTheme.caption(_result, title, Rect2(9, 9, 318, 58), 27)
-	UiTheme.caption(_result, "%d  +  %d  +  %d" % _match.round_scores, Rect2(10, 78, 316, 32), 18)
+	var scores := PackedStringArray()
+	for score in _match.round_scores:
+		scores.append(str(score))
+	UiTheme.caption(_result, "  +  ".join(scores), Rect2(10, 78, 316, 32), 18)
 	UiTheme.caption(_result, "得分 %d   /   目标 %d" % [_match.level_score(), _match.target], Rect2(10, 111, 316, 43), 24, UiTheme.GOLD)
 	if not won:
-		UiTheme.caption(_result, "重试保留本趟强化，已领奖励不再出现", Rect2(8, 157, 320, 27), 15)
+		UiTheme.caption(_result, "重试保留强化与牌库变化，奖励不重领", Rect2(8, 157, 320, 27), 15)
 		var retry := UiTheme.button(_result, "重试本关", Rect2(23, 194, 290, 52), Color("#95641a"))
 		retry.pressed.connect(_retry_level)
 	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if won else 257, 290, 48), UiTheme.ACTION_RED)
@@ -386,4 +423,6 @@ func _next_hand_title() -> String:
 
 
 static func _hand_title(level: int, round_index: int) -> String:
-	return "第 %d 关  ·  第 %d/%d 轮" % [level + 1, round_index + 1, LevelCatalog.ROUNDS_PER_LEVEL]
+	return "第 %d/%d 关  ·  第 %d/%d 轮" % [
+		level + 1, LevelCatalog.level_count(), round_index + 1, LevelCatalog.ROUNDS_PER_LEVEL
+	]

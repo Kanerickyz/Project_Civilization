@@ -11,7 +11,7 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 工程目录与系统划分 |
 | [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md) | Agent 职责、纵切片、轻量/完全验收 |
 | [GAME_VISION.md](./GAME_VISION.md) | 这是什么游戏、边界、当前做到哪 |
-| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现** · 三关翻牌、局间三选一、预览与倍率 |
+| [Features/POKER_FLIP_RUN.md](./Features/POKER_FLIP_RUN.md) | **已实现** · 九关翻牌、局间三选一、预览与倍率 |
 | [Features/SUPERCELL_UIUX.md](./Features/SUPERCELL_UIUX.md) | 历史 UI 原则存档；现用暖色流纹牌桌 |
 
 ## 仓库里有什么
@@ -58,8 +58,8 @@
 | 模块 | 状态 | 说明 |
 |------|------|------|
 | 拆除旧 AOE/据点自走棋 | **本切片** | 历史见 git / 备份分支 |
-| 可玩翻牌第一刀 | **本切片** | 菜单→三轮→胜负→下一关 |
-| 小丑增益 / 更多关卡 | 未做 | |
+| 九关翻牌 | **已实现** | 每关三轮，达标推进、失败重试本关 |
+| 小丑增益 | 未做 | |
 
 ## 备份分支
 

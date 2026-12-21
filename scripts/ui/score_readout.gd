@@ -69,7 +69,7 @@ static func _number_size(text: String) -> int:
 
 func begin(tally: BlackjackScore) -> void:
 	if tally.is_bust():
-		_equation("爆牌", ["牌面点数", "爆牌线", "本轮得分"], str(tally.points), ">", str(tally.limit), "0", "超过爆牌线，本轮不计分")
+		_equation("爆牌", ["爆牌点数", "爆牌线", "本轮得分"], str(tally.points), ">", str(tally.limit), "0", "超过爆牌线，本轮不计分")
 	else:
 		_equation("逐张计分", ["牌分", "本张", "牌分小计"], "0", "+", "0", "0", "按翻开顺序累加点数")
 	show()
@@ -90,9 +90,12 @@ func count_card(index: int, total: int, previous: int, points: int) -> void:
 	await count.finished
 
 
-func multiply_cards(face_score: int, count: int, scaled: int) -> void:
-	_equation("翻开 %d 张  ·  张数倍率" % count, ["牌分", "倍率", "本轮小计"],
-			str(face_score), "×", str(count), str(scaled), "只计算已翻开的牌")
+func multiply_cards(tally: BlackjackScore) -> void:
+	var note := "只计算已翻开的牌"
+	if tally.points != tally.face_points:
+		note = "爆牌点 %d  ·  附魔牌分仍按正值计" % tally.points
+	_equation("翻开 %d 张  ·  张数倍率" % tally.card_count, ["牌分", "倍率", "本轮小计"],
+			str(tally.face_points), "×", str(tally.card_count), str(tally.base_score), note)
 
 
 func show_multiplier(step: BlackjackScore.MultiplierStep) -> void:
