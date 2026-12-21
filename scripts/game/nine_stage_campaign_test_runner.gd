@@ -24,13 +24,15 @@ func _play_campaign(fail_final: bool) -> bool:
 	var choices := 0
 	var cross_stage := 0
 	var depleted_pool_choices := 0
-	if not _check(game.phase == Phase.PLAYING and game.reward_offers().is_empty(), "first hand has no reward"):
+	if not _check(game.phase == Phase.PREVIEWING and game.reward_offers().is_empty(), "first hand previews without a reward"):
 		return false
 	for level in 9:
 		for hand in 3:
 			var last := level == 8 and hand == 2
 			var crossing := hand == 2 and not last
 			if not _check(game.level_index == level and game.round_index == hand, "deal %d.%d" % [level + 1, hand + 1]):
+				return false
+			if not _begin_previewed_hand(game):
 				return false
 			if fail_final and level == 8:
 				# 每轮只翻一张（至多 11 点），保证用正常停牌未达标。
@@ -87,15 +89,18 @@ func _choose_reward(game: FlipMatch) -> bool:
 		return false
 	if game.phase == Phase.SELECTING_CARD:
 		var before := game.preview_cards()
+		var remaining := game.deck.remaining()
 		if not _check(before.size() == 9, "complete preview"):
 			return false
-		if not _check(game.confirm_preview(0) and game.slot_cards == before, "preview deals the same entities"):
+		if not _check(game.confirm_preview(0) and game.deck.remaining() == remaining
+				and before.all(func(card: PokerCard) -> bool: return game.slot_cards.count(card) == 1),
+				"reward preview deals the same entities without drawing again"):
 			return false
 	elif game.phase == Phase.SELECTING_FROM_DECK:
 		for entry in game.deck_snapshot():
 			if game.confirm_deck_card(entry.card.identity()):
 				break
-	return _check(game.phase == Phase.PLAYING and game.reward_offers().is_empty(), "next hand after reward")
+	return _check(game.phase == Phase.PREVIEWING and game.reward_offers().is_empty(), "next hand previews after reward")
 
 
 func _retry_final_stage(game: FlipMatch) -> bool:
@@ -106,12 +111,28 @@ func _retry_final_stage(game: FlipMatch) -> bool:
 			and game.rewards.unlocked() == before, "retry keeps stage and perks, resets hand and score"):
 		return false
 	for hand in 3:
+		if not _begin_previewed_hand(game):
+			return false
 		if not _stand_best_hand(game):
 			return false
 		if not _check(not game.has_next_reward() and game.advance_after_round() and game.reward_offers().is_empty(),
 				"no duplicate claim at late-stage retry hand %d" % (hand + 1)):
 			return false
 	return _check(game.phase == Phase.LEVEL_OVER and game.level_won, "clear final stage after retry")
+
+
+func _begin_previewed_hand(game: FlipMatch) -> bool:
+	var snapshot := game.current_hand_snapshot()
+	var identities := {}
+	for entry in snapshot:
+		identities[entry.card.identity()] = true
+		if not _check(entry.state == FlipMatch.DeckEntry.State.UNKNOWN, "every new hand starts entirely unflipped"):
+			return false
+	return _check(game.phase == Phase.PREVIEWING and snapshot.size() == 9 and identities.size() == 9
+			and game.slot_cards.all(func(card: PokerCard) -> bool: return identities.has(card.identity()))
+			and not game.flip(0) and not game.lock_stand() and not game.sort_hand(RoundRewards.Kind.SORT_RANK)
+			and game.begin_play() and game.phase == Phase.PLAYING and not game.begin_play(),
+			"new hand previews the nine dealt identities with play locked until begin_play")
 
 
 func _stand_best_hand(game: FlipMatch) -> bool:

@@ -6,7 +6,7 @@ signal reward_chosen(kind: RoundRewards.Kind)
 signal card_chosen(index: int)
 
 const Kind := RoundRewards.Kind
-const PAPER_SIZE := Vector2(90, 121)
+const PAPER_SIZE := Vector2(59, 80)
 
 var _header: Panel
 var _panel: Panel
@@ -44,13 +44,12 @@ func show_offers(offers: Array[RoundRewards.Kind], next_hand: String, previous_h
 func show_preview(kind: RoundRewards.Kind, cards: Array[PokerCard], next_hand: String) -> void:
 	_preview_kind = kind
 	_originals = cards
-	_build_panel(Vector2(351, 638), RoundRewards.title(kind), next_hand)
+	_build_panel(Vector2(351, 462), RoundRewards.title(kind), next_hand)
 	var instruction := "选一张牌标记；发成盖牌后仍可认出" if kind == Kind.MARK else "选一张牌改色；仅花色改变，改色保留至本趟结束"
 	var guide := UiTheme.caption(_panel, instruction, Rect2(13, 114, 325, 29), 14, UiTheme.CREAM)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in cards.size():
-		@warning_ignore("integer_division")
-		var pos := Vector2(18 + (i % 3) * 107, 150 + (i / 3) * 127)
+		var pos := Vector2(11 + i * 66, 153) if i < 5 else Vector2(44 + (i - 5) * 66, 248)
 		var card_button := Button.new()
 		card_button.name = "PreviewCard%d" % i
 		card_button.position = pos
@@ -62,12 +61,12 @@ func show_preview(kind: RoundRewards.Kind, cards: Array[PokerCard], next_hand: S
 		_faces.append(UiTheme.picture(card_button, CardSlotView.face(cards[i]), Rect2(Vector2(3, 3), PAPER_SIZE)))
 		_seals.append(UiTheme.picture(card_button, CardSlotView.conversion_seal(cards[i].suit), Rect2(Vector2(3, 3), PAPER_SIZE)))
 		if cards[i].enchanted:
-			CardSlotView.enchant_seal(card_button, Rect2(27, 8, 42, 21))
+			CardSlotView.enchant_seal(card_button, Rect2(12, 8, 42, 21))
 		card_button.pressed.connect(_select.bind(i))
 		_style_card(i, false)
 		_seals[i].visible = cards[i].converted
-	_preview_caption = UiTheme.caption(_panel, "预览顺序与发牌位置相同", Rect2(8, 533, 335, 30), 15, UiTheme.GOLD)
-	_confirm = UiTheme.button(_panel, "确认并发牌", Rect2(22, 570, 307, 52), Color("#92601b"))
+	_preview_caption = UiTheme.caption(_panel, "确认后会洗位，本清单不对应发牌位置", Rect2(8, 343, 335, 30), 15, UiTheme.GOLD)
+	_confirm = UiTheme.button(_panel, "确认并发牌", Rect2(22, 394, 307, 52), Color("#92601b"))
 	_confirm.disabled = true
 	_confirm.pressed.connect(func(): card_chosen.emit(_selected))
 

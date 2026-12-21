@@ -11,7 +11,7 @@ func _initialize() -> void:
 func _run() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	root.get_node("RunSession").begin_run(49)
-	create_timer(15.0).timeout.connect(func():
+	create_timer(25.0).timeout.connect(func():
 		push_error("RoundChoiceTest: animation did not complete")
 		quit(1)
 	)
@@ -19,17 +19,49 @@ func _run() -> void:
 	await scene_changed
 	var table := current_scene
 	var game: FlipMatch = table._match
-	var first := _center(table._slots[0])
-	var second := _center(table._slots[1])
-	_click(first)
-	_check(game.flipped_order.is_empty() and not table._overlay.visible, "first deal blocks input, no reward")
+	_click(_center(table._slots[0]))
+	_check(game.phase == FlipMatch.Phase.PREVIEWING and game.flipped_order.is_empty()
+			and not table._overlay.visible and not table._grid.visible, "first hand shows a non-table preview without input or reward")
+	var remaining := game.deck.remaining()
+	_click(_center(table._pile))
+	_check(table._overlay.visible and is_instance_valid(table._deck_browser), "the existing button opens the browser during the preview")
 	while table._busy:
 		await process_frame
+	var first := _center(table._slots[0])
+	var second := _center(table._slots[1])
+	_check(game.phase == FlipMatch.Phase.PLAYING and table._overlay.visible, "deal completes automatically beneath the browser")
+	_click(first)
+	_check(game.flipped_order.is_empty(), "browser still blocks flips after the deal")
+	var browser: DeckView = table._deck_browser
+	_check(browser._hand_page.visible and browser._hand_tab.button_pressed and not browser._deck_page.visible,
+			"browser defaults to the current-hand tab")
+	_click(_center(browser._deck_tab))
+	var scroll: ScrollContainer = browser.find_child("FullDeckScroll", true, false)
+	_check(browser._deck_page.visible and browser._deck_tab.button_pressed and not browser._hand_page.visible,
+			"full deck is available in the second tab")
+	_click(_center(scroll), MOUSE_BUTTON_WHEEL_DOWN)
+	await process_frame
+	_check(scroll.scroll_vertical > 0, "full deck can scroll")
+	_click(_center(browser.find_child("CloseDeckBrowser", true, false)))
+	_check(not table._overlay.visible and game.deck.remaining() == remaining, "close cannot draw again")
 	_click(first)
 	_click(second)
 	_check(game.flipped_order.size() == 1, "can directly flip, animation blocks another flip")
 	while table._busy:
 		await process_frame
+	_click(_center(table._pile))
+	await create_timer(0.25).timeout
+	browser = table._deck_browser
+	var status_labels := 0
+	for node in browser._hand_page.get_children():
+		if node is Label and node.text == "已翻":
+			status_labels += 1
+	_check(browser._hand_page.visible and status_labels == 1, "reopen defaults to the current hand with fresh revealed status")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	_check(not table._overlay.visible, "escape closes the browse-only modal")
 	_click(_center(table._stand))
 	_click(second)
 	_check(game.phase == FlipMatch.Phase.SETTLING and game.flipped_order.size() == 1, "stand freezes input")
@@ -53,7 +85,7 @@ func _run() -> void:
 		_click(_center(table._picker.find_child("PreviewCard8", true, false)))
 		_check(game.phase == FlipMatch.Phase.SELECTING_CARD, "selection awaits confirmation")
 		_click(_center(table._picker._confirm))
-		_check(game.slot_cards[8] == a, "same preview card at its table position")
+		_check(a in game.slot_cards, "selected preview card is in the dealt hand")
 	elif game.phase == FlipMatch.Phase.SELECTING_FROM_DECK:
 		await create_timer(0.25).timeout
 		var card := game.deck.cards[0]
@@ -63,9 +95,13 @@ func _run() -> void:
 		_click(_center(table._deck_selection.find_child("ConfirmDeckCard", true, false)))
 		_check((card.enchanted and game.deck.cards.size() == before) or game.deck.cards.size() == before - 1,
 				"deck reward applies to the selected card before dealing")
+	_check(game.phase == FlipMatch.Phase.PREVIEWING, "after reward, the new hand must preview before play")
+	_click(first)
+	_check(game.flipped_order.is_empty(), "rapid click cannot flip during the transition")
 	while table._busy:
 		await process_frame
-	_check(not table._overlay.visible and game.round_index == 1, "next deal is interactive")
+	_check(not table._overlay.visible and game.round_index == 1 and game.phase == FlipMatch.Phase.PLAYING
+			and table._slots[0].interactive, "next deal is interactive")
 	_check(game.flipped_order.is_empty(), "preview does not reveal the dealt cards")
 	if not _failed:
 		print("ROUND_CHOICE_TEST_OK")
@@ -76,10 +112,10 @@ func _center(control: Control) -> Vector2:
 	return control.get_global_rect().get_center()
 
 
-func _click(point: Vector2) -> void:
+func _click(point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_index = button
 		event.position = point
 		event.pressed = pressed
 		root.push_input(event, true)

@@ -10,6 +10,7 @@ enum Phase {
 	SELECTING_CARD,
 	LEVEL_OVER,
 	SELECTING_FROM_DECK,
+	PREVIEWING,
 }
 
 class DeckEntry:
@@ -33,6 +34,8 @@ var marked_card: PokerCard
 var pending_reward := RoundRewards.Kind.NONE
 
 var _seed: int
+var _layout_rng := RandomNumberGenerator.new()
+var _drawn_cards: Array[PokerCard] = []
 var _offers: Array[RoundRewards.Kind] = []
 var _next_cards: Array[PokerCard] = []
 
@@ -40,6 +43,7 @@ var _next_cards: Array[PokerCard] = []
 func _init(seed_value: int) -> void:
 	_seed = seed_value
 	rewards = RoundRewards.new(_seed ^ 0x37f2d5a9)
+	_layout_rng.seed = _seed ^ 0x6a951f73
 	_reset_level()
 
 
@@ -60,6 +64,14 @@ func bust_limit() -> int:
 
 func at_bust_limit() -> bool:
 	return phase == Phase.PLAYING and hand_total() == bust_limit()
+
+
+## 界面的自动预览结束后才开放翻牌和排序。
+func begin_play() -> bool:
+	if phase != Phase.PREVIEWING:
+		return false
+	phase = Phase.PLAYING
+	return true
 
 
 func can_flip(slot: int) -> bool:
@@ -103,6 +115,18 @@ func sort_hand(kind: RoundRewards.Kind) -> bool:
 		flipped_order[i] = new_index
 		slot_face_up[new_index] = 1
 	return true
+
+
+## 当前手按牌面和原身份排列；即使已经弃牌，也保留本手各实体是否翻开的状态。
+func current_hand_snapshot() -> Array[DeckEntry]:
+	var entries: Array[DeckEntry] = []
+	for card in _cards_by_face(slot_cards):
+		var entry := DeckEntry.new()
+		if slot_face_up[slot_cards.find(card)] != 0:
+			entry.state = DeckEntry.State.REVEALED
+		entry.card = card.duplicate_card()
+		entries.append(entry)
+	return entries
 
 
 ## 按原先的牌库固定顺序展示公开状态，不暴露暗牌所在位置或抽牌顺序。
@@ -195,13 +219,13 @@ func choose_reward(kind: RoundRewards.Kind) -> bool:
 func preview_cards() -> Array[PokerCard]:
 	if phase != Phase.SELECTING_CARD:
 		return []
-	return _next_cards.duplicate()
+	return _cards_by_face(_next_cards)
 
 
-func confirm_preview(slot: int) -> bool:
-	if phase != Phase.SELECTING_CARD or slot < 0 or slot >= _next_cards.size():
+func confirm_preview(index: int) -> bool:
+	if phase != Phase.SELECTING_CARD or index < 0 or index >= _next_cards.size():
 		return false
-	var card := _next_cards[slot]
+	var card := _cards_by_face(_next_cards)[index]
 	if pending_reward != RoundRewards.Kind.MARK:
 		card.convert_to(RoundRewards.CONVERSIONS[pending_reward])
 	rewards.claim(_reward_node(), pending_reward)
@@ -253,7 +277,8 @@ func _reward_node() -> int:
 func _settle_round(score: int) -> void:
 	phase = Phase.ROUND_OVER
 	round_scores.append(score)
-	deck.discard_many(slot_cards)
+	# 保留抽牌顺序，避免桌面洗位或玩家排序改变日后牌库回洗的输入。
+	deck.discard_many(_drawn_cards)
 
 
 func _prepare_next_hand() -> void:
@@ -277,7 +302,13 @@ func _deal_next(marked: PokerCard = null) -> void:
 
 
 func _start_hand(cards: Array[PokerCard], marked: PokerCard = null) -> void:
-	slot_cards = cards
+	_drawn_cards = cards
+	slot_cards = cards.duplicate()
+	for i in range(slot_cards.size() - 1, 0, -1):
+		var other := _layout_rng.randi_range(0, i)
+		var card := slot_cards[i]
+		slot_cards[i] = slot_cards[other]
+		slot_cards[other] = card
 	slot_face_up.resize(slot_cards.size())
 	slot_face_up.fill(0)
 	flipped_order.clear()
@@ -285,7 +316,19 @@ func _start_hand(cards: Array[PokerCard], marked: PokerCard = null) -> void:
 	pending_reward = RoundRewards.Kind.NONE
 	marked_card = marked
 	tally = BlackjackScore.evaluate([], [], bust_limit())
-	phase = Phase.PLAYING
+	phase = Phase.PREVIEWING
+
+
+static func _cards_by_face(cards: Array[PokerCard]) -> Array[PokerCard]:
+	var ordered := cards.duplicate()
+	ordered.sort_custom(func(a: PokerCard, b: PokerCard) -> bool:
+		if a.rank != b.rank:
+			return a.rank < b.rank
+		if a.suit != b.suit:
+			return _suit_order(a.suit) < _suit_order(b.suit)
+		return a.identity() < b.identity()
+	)
+	return ordered
 
 
 static func _suit_order(suit: PokerCard.Suit) -> int:
