@@ -147,16 +147,16 @@ static func _test_bust_route() -> bool:
 static func _test_progression() -> bool:
 	var game := FlipMatch.new(12)
 	var ok := _expect(game.phase == Phase.PLAYING and game.reward_offers().is_empty(), true, "no offer before first deal")
-	for level in LevelCatalog.LEVEL_COUNT:
+	for level in LevelCatalog.level_count():
 		var target := LevelCatalog.target_for(level)
 		ok = _expect(game.target, target, "unchanged level target") and ok
 		for round_index in LevelCatalog.ROUNDS_PER_LEVEL:
-			var ranks := [4, 5, 6, 2]
+			var ranks := [2, 3, 4, 5, 6]
 			for i in ranks.size():
-				game.slot_cards[i] = PokerCard.new(i as PokerCard.Suit, ranks[i])
+				game.slot_cards[i] = PokerCard.new((i % 4) as PokerCard.Suit, ranks[i])
 				game.flip(i)
 			ok = _expect(game.lock_stand() and game.stand() and not game.stand(), true, "settle once") and ok
-			if round_index == 2 and level < LevelCatalog.LEVEL_COUNT - 1:
+			if round_index == LevelCatalog.ROUNDS_PER_LEVEL - 1 and not LevelCatalog.is_final_level(level):
 				ok = _expect(game.has_next_reward() and game.next_level_index() == level + 1 and game.next_round_index() == 0, true, "cross-level reward destination") and ok
 				game.advance_after_round()
 				ok = _expect(game.deck.remaining(), 43, "cross-level preview reserves one hand from freshly shuffled deck") and ok
@@ -164,7 +164,7 @@ static func _test_progression() -> bool:
 				ok = _expect(game.deck.remaining(), 43, "reward resolution does not draw again when crossing levels") and ok
 			else:
 				_take_first(game)
-		if level < LevelCatalog.LEVEL_COUNT - 1:
+		if not LevelCatalog.is_final_level(level):
 			ok = _expect(game.level_index == level + 1 and game.round_scores.is_empty(), true, "reward followed by next level first deal") and ok
 	ok = _expect(game.phase == Phase.LEVEL_OVER and game.level_won and not game.retry_level(), true, "final win has no reward, no retry") and ok
 	ok = _expect(game.reward_offers().is_empty() and not game.advance_after_round(), true, "final hand cannot grant another choice") and ok

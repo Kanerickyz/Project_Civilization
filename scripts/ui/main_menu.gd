@@ -21,8 +21,9 @@ func _ready() -> void:
 	UiTheme.panel(_menu, Rect2(35, 285, 323, 78), Color("#bd4018"))
 	UiTheme.caption(_menu, "翻牌闯关", Rect2(35, 285, 323, 78), 43)
 	UiTheme.caption(_menu, "已翻点数 × 已翻张数 × 奖励倍率", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
-	var rules := "每关三轮，停牌后结算并累加得分\n超过 %d 点爆牌，本轮得 0 分\n累计得分达标就过关，失败可重试本关"
-	UiTheme.caption(_menu, rules % BlackjackScore.BUST_LIMIT, Rect2(26, 403, 341, 88), 16)
+	var rules := "共 %d 关，每关 %d 轮，停牌后累加得分\n超过 %d 点爆牌，本轮得 0 分\n累计得分达标就过关，失败可重试本关"
+	UiTheme.caption(_menu, rules % [LevelCatalog.level_count(), LevelCatalog.ROUNDS_PER_LEVEL,
+			BlackjackScore.BUST_LIMIT], Rect2(26, 403, 341, 88), 16)
 	var reward := UiTheme.panel(_menu, Rect2(38, 521, 317, 76), Color("#203040"))
 	UiTheme.caption(reward, "局间奖励 · 随机三选一", Rect2(0, 4, 317, 37), 23, UiTheme.GOLD)
 	UiTheme.caption(reward, "解锁整趟强化，或查看并调整下一手", Rect2(0, 41, 317, 26), 15)
