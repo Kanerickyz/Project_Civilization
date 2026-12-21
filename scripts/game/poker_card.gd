@@ -27,7 +27,8 @@ const SUIT_NAMES := {
 var suit: Suit = Suit.SPADES
 var rank: int = 1 ## 1=A … 13=K
 var converted := false ## 随实体保留，即使重新改回原花色也有印记。
-var enchanted := false
+var enchanted := false ## 扣除爆牌点。
+var neighbor_enchanted := false ## 停牌时至少有一张正交邻牌已翻开，则提高本张牌分。
 var _original_suit: Suit
 
 
@@ -88,4 +89,5 @@ func duplicate_card() -> PokerCard:
 	copy.suit = suit
 	copy.converted = converted
 	copy.enchanted = enchanted
+	copy.neighbor_enchanted = neighbor_enchanted
 	return copy

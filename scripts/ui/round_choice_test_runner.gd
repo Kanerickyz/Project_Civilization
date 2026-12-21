@@ -11,7 +11,7 @@ func _initialize() -> void:
 func _run() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	root.get_node("RunSession").begin_run(49)
-	create_timer(25.0).timeout.connect(func():
+	create_timer(35.0).timeout.connect(func():
 		push_error("RoundChoiceTest: animation did not complete")
 		quit(1)
 	)
@@ -93,7 +93,7 @@ func _run() -> void:
 		_click(_center(table._deck_selection.find_child("DeckCard%d" % card.identity(), true, false)))
 		_check(game.phase == FlipMatch.Phase.SELECTING_FROM_DECK, "deck selection awaits confirmation")
 		_click(_center(table._deck_selection.find_child("ConfirmDeckCard", true, false)))
-		_check((card.enchanted and game.deck.cards.size() == before) or game.deck.cards.size() == before - 1,
+		_check(((card.enchanted or card.neighbor_enchanted) and game.deck.cards.size() == before) or game.deck.cards.size() == before - 1,
 				"deck reward applies to the selected card before dealing")
 	_check(game.phase == FlipMatch.Phase.PREVIEWING, "after reward, the new hand must preview before play")
 	_click(first)
@@ -103,9 +103,67 @@ func _run() -> void:
 	_check(not table._overlay.visible and game.round_index == 1 and game.phase == FlipMatch.Phase.PLAYING
 			and table._slots[0].interactive, "next deal is interactive")
 	_check(game.flipped_order.is_empty(), "preview does not reveal the dealt cards")
+	await _test_neighbor_settlement()
 	if not _failed:
 		print("ROUND_CHOICE_TEST_OK")
 	quit(1 if _failed else 0)
+
+
+func _test_neighbor_settlement() -> void:
+	const NEIGHBOR := RoundRewards.Kind.NEIGHBOR_ENCHANT
+	const TARGET := 32 # 种子 18 的下一手，7♦ 在格 6，7♠ 在上方格 3。
+	root.get_node("RunSession").begin_run(18)
+	change_scene_to_file("res://scenes/main/match.tscn")
+	await scene_changed
+	var table := current_scene
+	var game: FlipMatch = table._match
+	game.deck.card_by_id(0).neighbor_enchanted = true
+	while table._busy:
+		await process_frame
+	_click(_center(table._slots[0]))
+	while table._busy:
+		await process_frame
+	_click(_center(table._stand))
+	while not table._next.visible:
+		await process_frame
+	_click(_center(table._next))
+	await create_timer(0.25).timeout
+	var option := game.reward_offers().find(NEIGHBOR)
+	_check(option >= 0, "neighbor enchant appears in the three-choice UI")
+	if option < 0:
+		return
+	_click(_center(table._picker.find_child("Reward%d" % option, true, false)))
+	await create_timer(0.25).timeout
+	var picker: DeckView = table._deck_selection
+	var forbidden: Button = picker.find_child("DeckCard0", true, false)
+	var target: Button = picker.find_child("DeckCard%d" % TARGET, true, false)
+	_check(forbidden.disabled and not target.disabled, "deck picker disables only ineligible neighbor targets")
+	_click(_center(target))
+	_click(_center(picker.find_child("ConfirmDeckCard", true, false)))
+	while table._busy:
+		await process_frame
+	var slot: CardSlotView = table._slots[6]
+	_check(game.slot_cards[6].identity() == TARGET and not slot._neighbor_enchanted.visible,
+			"neighbor seal cannot expose the location of a face-down card")
+	_click(_center(table._slots[3]))
+	while table._busy:
+		await process_frame
+	_click(_center(slot))
+	while table._busy:
+		await process_frame
+	_check(slot._neighbor_enchanted.visible and game.hand_total() == 14, "flipped card shows its seal without changing risk")
+	_click(_center(table._stand))
+	var readout: ScoreReadout = table._score_readout
+	while game.phase == FlipMatch.Phase.SETTLING and readout._note.text != "邻位附魔 ×1.2：7 + 1.4 = 8.4":
+		await process_frame
+	_check(readout._note.text == "邻位附魔 ×1.2：7 + 1.4 = 8.4", "settlement identifies the triggered card and its increment")
+	await create_timer(0.25).timeout
+	_check(readout._change.text == "8.4" and readout._result.text == "15.4" and slot._bonus.text == "+8.4",
+			"active card, floating score and running subtotal agree")
+	while not table._next.visible:
+		await process_frame
+	_check(game.round_scores[-1] == 30 and table._details.text == "小计 30.8，去尾取整"
+			and readout._note.text == "邻位附魔  +1.4  ·  已计入牌分", "receipt shows exact subtotal and the single final truncation")
 
 
 func _center(control: Control) -> Vector2:

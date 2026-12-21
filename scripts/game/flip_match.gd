@@ -87,13 +87,17 @@ func flip(slot: int) -> bool:
 		return false
 	slot_face_up[slot] = 1
 	flipped_order.append(slot)
-	var hand: Array[PokerCard] = []
-	for i in flipped_order:
-		hand.append(slot_cards[i])
-	tally = BlackjackScore.evaluate(hand, rewards.unlocked(), bust_limit())
+	tally = BlackjackScore.evaluate(_flipped_cards(), rewards.unlocked(), bust_limit())
 	if tally.is_bust():
 		_settle_round(0)
 	return true
+
+
+func _flipped_cards() -> Array[PokerCard]:
+	var hand: Array[PokerCard] = []
+	for i in flipped_order:
+		hand.append(slot_cards[i])
+	return hand
 
 
 func sort_hand(kind: RoundRewards.Kind) -> bool:
@@ -149,6 +153,7 @@ func deck_snapshot() -> Array[DeckEntry]:
 func lock_stand() -> bool:
 	if not can_stand():
 		return false
+	tally = BlackjackScore.evaluate(_flipped_cards(), rewards.unlocked(), bust_limit(), flipped_order)
 	phase = Phase.SETTLING
 	return true
 
@@ -187,8 +192,8 @@ func advance_after_round() -> bool:
 		level_won = level_score() >= target
 		phase = Phase.LEVEL_OVER
 		return true
-	var can_enchant := deck.cards.any(func(card: PokerCard) -> bool: return not card.enchanted)
-	_offers = rewards.offers_for(_reward_node(), can_enchant, deck.can_tear())
+	_offers = rewards.offers_for(_reward_node(), _has_deck_target(RoundRewards.Kind.ENCHANT),
+			deck.can_tear(), _has_deck_target(RoundRewards.Kind.NEIGHBOR_ENCHANT))
 	if _offers.is_empty():
 		_deal_next()
 	else:
@@ -237,17 +242,23 @@ func confirm_deck_card(id: int) -> bool:
 	if phase != Phase.SELECTING_FROM_DECK:
 		return false
 	var card := deck.card_by_id(id)
-	if card == null:
+	if card == null or not RoundRewards.has_deck_target(pending_reward, card):
 		return false
-	if pending_reward == RoundRewards.Kind.ENCHANT:
-		if card.enchanted:
-			return false
-		card.enchanted = true
-	elif pending_reward != RoundRewards.Kind.TEAR or not deck.tear(card):
-		return false
+	match pending_reward:
+		RoundRewards.Kind.ENCHANT:
+			card.enchanted = true
+		RoundRewards.Kind.NEIGHBOR_ENCHANT:
+			card.neighbor_enchanted = true
+		RoundRewards.Kind.TEAR:
+			if not deck.tear(card):
+				return false
 	rewards.claim(_reward_node(), pending_reward)
 	_deal_next()
 	return true
+
+
+func _has_deck_target(kind: RoundRewards.Kind) -> bool:
+	return deck.cards.any(func(card: PokerCard) -> bool: return RoundRewards.has_deck_target(kind, card))
 
 
 func retry_level() -> bool:

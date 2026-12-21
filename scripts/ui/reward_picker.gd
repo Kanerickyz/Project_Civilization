@@ -62,6 +62,8 @@ func show_preview(kind: RoundRewards.Kind, cards: Array[PokerCard], next_hand: S
 		_seals.append(UiTheme.picture(card_button, CardSlotView.conversion_seal(cards[i].suit), Rect2(Vector2(3, 3), PAPER_SIZE)))
 		if cards[i].enchanted:
 			CardSlotView.enchant_seal(card_button, Rect2(12, 8, 42, 21))
+		if cards[i].neighbor_enchanted:
+			CardSlotView.neighbor_seal(card_button, Rect2(12, 53, 42, 21))
 		card_button.pressed.connect(_select.bind(i))
 		_style_card(i, false)
 		_seals[i].visible = cards[i].converted

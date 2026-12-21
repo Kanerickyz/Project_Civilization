@@ -49,6 +49,7 @@ func _ready() -> void:
 
 
 func _build_table() -> void:
+	_grid.columns = LevelCatalog.GRID_COLUMNS
 	for i in LevelCatalog.GRID_SIZE:
 		var slot := CardSlotView.new()
 		slot.slot_index = i
@@ -289,9 +290,10 @@ func _play_score() -> void:
 	var sum := 0
 	for i in tally.card_count:
 		var points := tally.card_points[i]
-		_slots[_match.flipped_order[i]].pop_points(points)
-		await _score_readout.count_card(i, tally.card_count, sum, points)
-		sum += points
+		var bonus := tally.card_bonuses[i]
+		_slots[_match.flipped_order[i]].pop_points(points * 10 + bonus)
+		await _score_readout.count_card(i, tally.card_count, sum, points, bonus)
+		sum += points * 10 + bonus
 	_score_readout.multiply_cards(tally)
 	await get_tree().create_timer(0.56).timeout
 	for step in tally.steps:

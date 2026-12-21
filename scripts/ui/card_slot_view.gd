@@ -19,6 +19,7 @@ var _paper: TextureRect
 var _motion: Tween
 var _converted: TextureRect
 var _enchanted: Panel
+var _neighbor_enchanted: Panel
 var _highlight: Panel
 var _marker: Panel
 var _bonus: Label
@@ -44,7 +45,13 @@ static func conversion_seal(suit: PokerCard.Suit) -> AtlasTexture:
 
 static func enchant_seal(parent: Control, rect: Rect2) -> Panel:
 	var seal := UiTheme.panel(parent, rect, Color("#572a7a"), Color("#e7b5ff"))
-	UiTheme.caption(seal, "附魔", Rect2(Vector2.ZERO, rect.size), 12)
+	UiTheme.caption(seal, "减点", Rect2(Vector2.ZERO, rect.size), 12)
+	return seal
+
+
+static func neighbor_seal(parent: Control, rect: Rect2, text := "邻位") -> Panel:
+	var seal := UiTheme.panel(parent, rect, Color("#15563e"), Color("#a0e9a1"))
+	UiTheme.caption(seal, text, Rect2(Vector2.ZERO, rect.size), 12)
 	return seal
 
 
@@ -55,6 +62,7 @@ func _ready() -> void:
 	_paper = UiTheme.picture(self, BACK, Rect2(Vector2.ZERO, CARD_SIZE))
 	_converted = UiTheme.picture(_paper, null, Rect2(Vector2.ZERO, CARD_SIZE))
 	_enchanted = enchant_seal(_paper, Rect2(31, 7, 42, 21))
+	_neighbor_enchanted = neighbor_seal(_paper, Rect2(31, 87, 42, 21))
 	_marker = UiTheme.panel(_paper, Rect2(22, 111, 60, 23), Color("#254c70"), UiTheme.GOLD)
 	UiTheme.caption(_marker, "◆ 标记", Rect2(0, 0, 60, 23), 13)
 	_highlight = UiTheme.panel(self, Rect2(-4, -5, 112, 150), Color.TRANSPARENT, UiTheme.GOLD)
@@ -96,6 +104,7 @@ func deal(marked: bool) -> void:
 	interactive = false
 	_converted.hide()
 	_enchanted.hide()
+	_neighbor_enchanted.hide()
 	_marker.visible = marked
 	_paper.texture = BACK
 	_paper.scale = Vector2(0.85, 0.85)
@@ -113,6 +122,7 @@ func deal(marked: bool) -> void:
 func _reveal(card: PokerCard) -> void:
 	_paper.texture = face(card)
 	_enchanted.visible = card.enchanted
+	_neighbor_enchanted.visible = card.neighbor_enchanted
 	_converted.visible = card.converted
 	if not card.converted:
 		return
@@ -152,10 +162,10 @@ func pulse() -> void:
 	tween.tween_callback(func(): z_index = 0)
 
 
-func pop_points(points: int) -> void:
+func pop_points(points_tenths: int) -> void:
 	pulse()
 	_highlight.show()
-	_bonus.text = "+%d" % points
+	_bonus.text = "+" + BlackjackScore.display_tenths(points_tenths)
 	_bonus.show()
 	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_bonus, "position:y", 4.0, 0.18).from(44.0)

@@ -4,7 +4,8 @@ extends RefCounted
 
 
 const ROUNDS_PER_LEVEL := 3
-const GRID_SIZE := 9
+const GRID_COLUMNS := 3
+const GRID_SIZE := GRID_COLUMNS * GRID_COLUMNS
 
 ## 前三关门槛不变，此后每关多 12 分（三轮平均每轮多 4 分）。
 const TARGETS: PackedInt32Array = [90, 120, 162, 174, 186, 198, 210, 222, 234]

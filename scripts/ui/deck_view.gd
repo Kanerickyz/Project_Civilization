@@ -39,7 +39,7 @@ func open_browser(hand: Array[FlipMatch.DeckEntry], entries: Array[FlipMatch.Dec
 	], Rect2(10, 159, 347, 39), 22, UiTheme.GOLD)
 	UiTheme.caption(_hand_page, "按牌面列出，与九宫格位置无关", Rect2(10, 208, 347, 32), 16)
 	add_hand_list(_hand_page, hand, Vector2(9, 260), true)
-	UiTheme.caption(_hand_page, "「改」为改色  ·  「魔」为附魔", Rect2(10, 533, 347, 31), 15)
+	UiTheme.caption(_hand_page, "「改」改色  ·  「减」减点附魔  ·  「邻」邻位附魔", Rect2(10, 533, 347, 31), 15)
 
 	counts = _counts(entries)
 	var labels := ["共 %d 张" % entries.size(), "未见 %d" % counts[0], "已翻 %d" % counts[1], "弃牌 %d" % counts[2]]
@@ -59,7 +59,7 @@ func open_browser(hand: Array[FlipMatch.DeckEntry], entries: Array[FlipMatch.Dec
 	for entry in entries:
 		_paint_card(rows, _library_position(entry.card.identity(), 47, 120), Vector2(43, 54),
 				entry, entry.state == FlipMatch.DeckEntry.State.DISCARDED)
-	UiTheme.caption(_deck_page, "未见含盖牌和牌堆；「改」是改色，「魔」是附魔", Rect2(0, 616, 367, 30), 13)
+	UiTheme.caption(_deck_page, "未见含盖牌和牌堆；「改」改色 ·「减」减点 ·「邻」邻位", Rect2(0, 616, 367, 30), 13)
 
 	_set_tab(true)
 	var close := UiTheme.button(self, "返回牌桌", Rect2(26, 651, 315, 49))
@@ -74,11 +74,15 @@ func open_selection(entries: Array[FlipMatch.DeckEntry], selection: RoundRewards
 	for entry in entries:
 		var pos := _library_position(entry.card.identity(), 49, 129) + Vector2(11, 109)
 		_pickable_card(entry, pos)
-	var rule := "从牌库选一张 · 爆牌点扣除牌点，计分照常" if _selection == Kind.ENCHANT else "从牌库选一张 · 本趟永久移除，至少留九张"
-	UiTheme.caption(self, rule, Rect2(0, 70, 367, 31), 14, UiTheme.GOLD)
+	var rule := UiTheme.caption(self, RoundRewards.description(selection), Rect2(10, 66, 347, 39), 14, UiTheme.GOLD)
+	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption = UiTheme.caption(self, "按原牌面排列，不显示下一手或抽牌顺序", Rect2(6, 616, 355, 30), 14, UiTheme.GOLD)
-	var action := "确认附魔" if _selection == Kind.ENCHANT else "确认永久撕毁"
-	var fill := Color("#6a358e") if _selection == Kind.ENCHANT else UiTheme.ACTION_RED
+	var action := "确认" + RoundRewards.title(selection).trim_suffix("一张牌")
+	var fill := UiTheme.ACTION_RED
+	if selection == Kind.ENCHANT:
+		fill = Color("#6a358e")
+	elif selection == Kind.NEIGHBOR_ENCHANT:
+		fill = Color("#15563e")
 	_confirm = UiTheme.button(self, action, Rect2(26, 651, 315, 49), fill)
 	_confirm.name = "ConfirmDeckCard"
 	_confirm.disabled = true
@@ -148,7 +152,7 @@ static func add_hand_list(parent: Control, hand: Array[FlipMatch.DeckEntry], ori
 
 func _pickable_card(entry: FlipMatch.DeckEntry, pos: Vector2) -> void:
 	var card := entry.card
-	var forbidden := _selection == Kind.ENCHANT and card.enchanted
+	var forbidden := not RoundRewards.has_deck_target(_selection, card)
 	var pick := Button.new()
 	pick.name = "DeckCard%d" % card.identity()
 	pick.position = pos - Vector2(3, 3)
@@ -182,20 +186,26 @@ static func _paint_card(parent: Control, pos: Vector2, dimensions: Vector2, entr
 	var rank := UiTheme.caption(paper, card.rank_label(), Rect2(0, 2, dimensions.x, 34 if wide else 26),
 			26 if wide else 19, ink)
 	rank.add_theme_constant_override("shadow_offset_y", 0)
-	if card.converted or card.enchanted:
+	if card.converted or card.enchanted or card.neighbor_enchanted:
 		rank.position.x -= 7
+	var seal_y := 2.0
 	if card.converted:
-		var seal := UiTheme.panel(paper, Rect2(dimensions.x - 18, 2, 17, 20), Color("#006164"))
-		UiTheme.caption(seal, "改", Rect2(0, 0, 17, 19), 12)
+		var seal := UiTheme.panel(paper, Rect2(dimensions.x - 17, seal_y, 16, 16), Color("#006164"))
+		UiTheme.caption(seal, "改", Rect2(0, 0, 16, 16), 12)
+		seal_y += 17
 	var pip := AtlasTexture.new()
 	pip.atlas = SUITS
 	var side := pip.atlas.get_height()
 	pip.region = Rect2(card.suit * side, 0, side, side)
 	var pip_size := 28 if wide else 21
-	UiTheme.picture(paper, pip, Rect2((dimensions.x - pip_size) / 2, 37 if wide else 28, pip_size, pip_size))
+	var pip_x := (dimensions.x - pip_size) / 2 - (6 if card.converted or card.enchanted or card.neighbor_enchanted else 0)
+	UiTheme.picture(paper, pip, Rect2(pip_x, 37 if wide else 28, pip_size, pip_size))
 	if card.enchanted:
-		var seal := UiTheme.panel(paper, Rect2(dimensions.x - 17, 24 if card.converted else 2, 16, 20), Color("#572a7a"), Color("#e7b5ff"))
-		UiTheme.caption(seal, "魔", Rect2(0, 0, 16, 19), 11)
+		var seal := UiTheme.panel(paper, Rect2(dimensions.x - 17, seal_y, 16, 16), Color("#572a7a"), Color("#e7b5ff"))
+		UiTheme.caption(seal, "减", Rect2(0, 0, 16, 16), 12)
+		seal_y += 17
+	if card.neighbor_enchanted:
+		CardSlotView.neighbor_seal(paper, Rect2(dimensions.x - 17, seal_y, 16, 16), "邻")
 	if discarded:
 		paper.modulate = Color(0.95, 0.95, 0.95, 0.75)
 

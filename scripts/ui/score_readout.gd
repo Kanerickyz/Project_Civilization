@@ -78,24 +78,34 @@ func begin(tally: BlackjackScore) -> void:
 	await intro.finished
 
 
-func count_card(index: int, total: int, previous: int, points: int) -> void:
+func count_card(index: int, total: int, previous: int, points: int, bonus_tenths: int) -> void:
+	var subtotal := BlackjackScore.display_tenths(previous)
+	var scored_tenths := points * 10 + bonus_tenths
+	var note := "按翻开顺序累加点数"
+	if bonus_tenths > 0:
+		note = "邻位附魔 ×1.2：%d + %s = %s" % [
+			points, BlackjackScore.display_tenths(bonus_tenths), BlackjackScore.display_tenths(scored_tenths)
+		]
 	_equation("逐张计分  ·  第 %d / %d 张" % [index + 1, total], ["牌分", "本张", "牌分小计"],
-			str(previous), "+", "0", str(previous), "按翻开顺序累加点数")
+			subtotal, "+", "0", subtotal, note)
 	var count := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	count.tween_method(func(n: int):
-		_change.text = str(n)
-		_result.text = str(previous + n)
-	, 0, points, 0.19)
-	count.tween_interval(0.28)
+		_change.text = BlackjackScore.display_tenths(n) if bonus_tenths > 0 else str(n)
+		_result.text = BlackjackScore.display_tenths(previous + (n if bonus_tenths > 0 else n * 10))
+	, 0, scored_tenths if bonus_tenths > 0 else points, 0.19)
+	count.tween_interval(0.62 if bonus_tenths > 0 else 0.28)
 	await count.finished
 
 
 func multiply_cards(tally: BlackjackScore) -> void:
 	var note := "只计算已翻开的牌"
-	if tally.points != tally.face_points:
-		note = "爆牌点 %d  ·  附魔牌分仍按正值计" % tally.points
+	if tally.bonus_tenths > 0:
+		note = "邻位附魔  +%s  ·  已计入牌分" % BlackjackScore.display_tenths(tally.bonus_tenths)
+	elif tally.points != tally.face_points:
+		note = "爆牌点 %d  ·  减点附魔牌分仍按正值计" % tally.points
 	_equation("翻开 %d 张  ·  张数倍率" % tally.card_count, ["牌分", "倍率", "本轮小计"],
-			str(tally.face_points), "×", str(tally.card_count), str(tally.base_score), note)
+			BlackjackScore.display_tenths(tally.card_total_tenths()), "×", str(tally.card_count),
+			BlackjackScore.display_units(tally.base_score_units), note)
 
 
 func show_multiplier(step: BlackjackScore.MultiplierStep) -> void:

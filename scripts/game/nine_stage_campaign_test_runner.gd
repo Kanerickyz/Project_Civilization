@@ -152,14 +152,14 @@ func _stand_best_hand(game: FlipMatch) -> bool:
 				else:
 					hand.append(card)
 					slots.append(i)
-		var score := BlackjackScore.evaluate(hand, effects, game.bust_limit()).value
+		var score := BlackjackScore.evaluate(hand, effects, game.bust_limit(), slots).value
 		if score > best:
 			best = score
 			best_slots = slots
 	for slot in best_slots:
 		if not game.flip(slot):
 			return _check(false, "witness flip unexpectedly rejected")
-	return _check(game.tally.value == best and game.lock_stand() and game.stand() and game.round_scores[-1] == best,
+	return _check(game.lock_stand() and game.tally.value == best and game.stand() and game.round_scores[-1] == best,
 			"bank witness score via production model")
 
 

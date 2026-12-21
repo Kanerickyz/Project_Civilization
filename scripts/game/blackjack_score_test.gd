@@ -45,7 +45,7 @@ static func _test_scores() -> bool:
 static func _test_pool() -> bool:
 	var rewards := RoundRewards.new(7)
 	var cards_in_pool: Dictionary[RoundRewards.Kind, bool] = {}
-	var ok := _expect(RoundRewards.TITLES.size(), 16, "16 reward definitions")
+	var ok := _expect(RoundRewards.TITLES.size(), 17, "17 reward definitions")
 	for kind: RoundRewards.Kind in RoundRewards.TITLES:
 		rewards.claim(int(kind), kind)
 	ok = _expect(rewards.unlocked().size(), 9, "exactly nine permanent perks") and ok
@@ -58,7 +58,7 @@ static func _test_pool() -> bool:
 			cards_in_pool[kind] = true
 			ok = _expect(RoundRewards.needs_card(kind), true, "unlocked perks excluded") and ok
 		ok = _expect(unique.size(), 3, "each offer has three distinct candidates") and ok
-	return _expect(cards_in_pool.size(), 7, "one-shot choices remain available") and ok
+	return _expect(cards_in_pool.size(), 8, "one-shot choices remain available") and ok
 
 
 static func _test_preview_and_retry() -> bool:

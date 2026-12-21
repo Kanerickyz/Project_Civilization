@@ -9,12 +9,15 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_scoring()
+	_test_neighbor_scoring()
 	_test_hand_snapshot()
 	_test_preview_rewards()
 	_test_layout_rng()
-	_test_enchant()
+	_test_enchant(Kind.ENCHANT)
+	_test_enchant(Kind.NEIGHBOR_ENCHANT)
 	_test_tear()
-	_test_crossing()
+	_test_crossing(Kind.ENCHANT)
+	_test_crossing(Kind.NEIGHBOR_ENCHANT)
 	_test_floor_and_pool()
 	if not _failed:
 		print("DECK_REWARD_TEST_OK")
@@ -48,6 +51,61 @@ func _test_scoring() -> void:
 		if i == 3:
 			_check(game.at_bust_limit(), "in-game exact-limit prompt uses risk")
 	_check(game.phase == Phase.ROUND_OVER and game.round_scores == [0] and not game.at_bust_limit(), "subsequent bust banks zero exactly once")
+
+
+func _test_neighbor_scoring() -> void:
+	var cases := [
+		[[2], [0], 4], # 其余牌盖着。
+		[[2, 4], [0, 0], 12], # 对角。
+		[[2, 3], [0, 0], 12], # 不把右侧边缘连到下一行左侧。
+		[[1, 5], [0, 0], 8], # 附魔牌本身盖着。
+		[[2, 1, 5], [8, 0, 0], 26], # 左邻和下邻同时翻开也只加一次。
+		[[5, 2], [4, 8], 14], # 两张附魔牌互相激活，逐牌明细仍按翻开顺序。
+	]
+	for test in cases:
+		var game := FlipMatch.new(12)
+		for slot in LevelCatalog.GRID_SIZE:
+			game.slot_cards[slot] = _card(4 if slot == 2 else 2)
+		game.slot_cards[2].neighbor_enchanted = true
+		game.slot_cards[5].neighbor_enchanted = test[0] == [5, 2]
+		_check(game.begin_play(), "neighbor fixture begins")
+		for slot: int in test[0]:
+			_check(game.flip(slot), "neighbor fixture flips slot %d" % slot)
+		_check(game.tally.bonus_tenths == 0 and game.round_scores.is_empty(), "neighbor bonus is not applied while flipping")
+		_check(game.lock_stand() and game.tally.card_bonuses == test[1] and game.stand()
+				and game.round_scores == [test[2]], "neighbor score and bank for revealed slots %s" % [test[0]])
+
+	var sorted := FlipMatch.new(12)
+	var layout := [4, 8, 7, 5, 3, 9, 2, 6, 10]
+	for slot in layout.size():
+		sorted.slot_cards[slot] = _card(layout[slot])
+	sorted.slot_cards[0].neighbor_enchanted = true
+	sorted.rewards.claim(99, Kind.SORT_RANK)
+	_check(sorted.begin_play() and sorted.flip(0) and sorted.flip(4) and sorted.tally.value == 14,
+			"before sorting the cards are diagonal")
+	_check(sorted.sort_hand(Kind.SORT_RANK) and sorted.flipped_order == [2, 1]
+			and sorted.lock_stand() and sorted.tally.card_bonuses == [8, 0]
+			and sorted.stand() and sorted.round_scores == [15], "settlement uses current slots after sorting")
+
+	var ace := _card(1, true)
+	ace.neighbor_enchanted = true
+	ace.convert_to(PokerCard.Suit.HEARTS)
+	var cards: Array[PokerCard] = [ace, PokerCard.new(PokerCard.Suit.HEARTS, 1),
+		PokerCard.new(PokerCard.Suit.HEARTS, 3), PokerCard.new(PokerCard.Suit.HEARTS, 3)]
+	var tally := BlackjackScore.evaluate(cards, [Kind.FLUSH, Kind.PAIR, Kind.TWO_PAIR], 21, [0, 3, 6, 7])
+	_check(tally.points == 6 and tally.face_points == 28 and tally.card_points == [11, 11, 3, 3]
+			and tally.card_bonuses == [22, 0, 0, 0], "neighbor uses positive soft-ace score without altering risk or ranks")
+	_check(BlackjackScore.display_units(tally.base_score_units) == "120.8" and tally.steps.size() == 3
+			and BlackjackScore.display_units(tally.score_units) == "326.16" and tally.value == 326,
+			"card count and whole-hand multipliers use exact subtotals before final truncation")
+	var bust := FlipMatch.new(12)
+	bust.slot_cards[0] = _card(8)
+	bust.slot_cards[0].neighbor_enchanted = true
+	bust.slot_cards[1] = _card(8)
+	bust.slot_cards[3] = _card(9)
+	_check(bust.begin_play() and bust.flip(0) and bust.flip(1) and bust.flip(3)
+			and bust.tally.is_bust() and bust.tally.bonus_tenths == 0 and bust.round_scores == [0]
+			and not bust.lock_stand(), "bust automatically banks zero without triggering neighbor score")
 
 
 func _test_hand_snapshot() -> void:
@@ -190,8 +248,8 @@ func _test_layout_rng() -> void:
 			"retry reproduces across runs, drawing the same nine but independently reshuffling slots")
 
 
-func _test_enchant() -> void:
-	var game := _find_offer(Kind.ENCHANT)
+func _test_enchant(kind: RoundRewards.Kind) -> void:
+	var game := _find_offer(kind)
 	if game == null:
 		return
 	var card := game.deck.cards[0]
@@ -200,25 +258,34 @@ func _test_enchant() -> void:
 	var lookalike := game.deck.cards[13]
 	_check(card.face_label() == lookalike.face_label() and card.identity() != lookalike.identity(), "converted lookalikes keep distinct identities")
 	var previously_enchanted := game.deck.cards[1]
-	previously_enchanted.enchanted = true
+	if kind == Kind.NEIGHBOR_ENCHANT:
+		card.enchanted = true
+		previously_enchanted.neighbor_enchanted = true
+	else:
+		card.neighbor_enchanted = true
+		previously_enchanted.enchanted = true
 	var before := game.deck.draw_pile.duplicate()
-	_check(game.choose_reward(Kind.ENCHANT) and game.phase == Phase.SELECTING_FROM_DECK, "pick enchant from pool")
+	_check(game.choose_reward(kind) and game.phase == Phase.SELECTING_FROM_DECK, "pick enchant from pool")
 	_check(game.deck.draw_pile == before and game.preview_cards().is_empty(), "deck selection does not draw or reveal")
 	_check(not game.confirm_preview(0) and not game.confirm_deck_card(-1), "only a valid deck identity can be selected")
 	_check(not game.confirm_deck_card(previously_enchanted.identity()) and game.phase == Phase.SELECTING_FROM_DECK,
 			"an enchanted target cannot be enchanted a second time or consume the reward")
 	_check(game.confirm_deck_card(id) and not game.confirm_deck_card(id), "enchant and claim once")
-	_check(card.enchanted and card.converted and not lookalike.enchanted, "enchant changed only the chosen entity")
+	_check(card.enchanted and card.neighbor_enchanted and card.converted
+			and not lookalike.enchanted and not lookalike.neighbor_enchanted, "all effects coexist on just the selected identity")
 	var snapshot := game.deck_snapshot()[0].card
-	_check(snapshot != card and snapshot.identity() == id and snapshot.enchanted and snapshot.converted, "read-only snapshot carries both seals and original identity")
+	_check(snapshot != card and snapshot.identity() == id and snapshot.enchanted
+			and snapshot.neighbor_enchanted and snapshot.converted, "snapshot carries all three seals and original identity")
 	_settle_short(game)
-	_advance_with_first_reward(game)
+	_advance_with_first_reward(game, Kind.TEAR)
 	_settle_short(game)
 	game.advance_after_round()
-	_check(game.retry_level() and game.deck.card_by_id(id) == card and card.enchanted, "enchant survives level retry")
+	_check(game.retry_level() and game.deck.card_by_id(id) == card
+			and card.enchanted and card.neighbor_enchanted, "both enchantments survive level retry")
 	_settle_short(game)
 	_check(not game.has_next_reward() and game.advance_after_round() and game.phase == Phase.PREVIEWING, "no farming by retry")
-	_check(not FlipMatch.new(5).deck.card_by_id(id).enchanted, "new run clears enchant")
+	var fresh := FlipMatch.new(5).deck.card_by_id(id)
+	_check(not fresh.enchanted and not fresh.neighbor_enchanted and not fresh.converted, "new run clears the three effects")
 
 
 func _test_tear() -> void:
@@ -227,6 +294,7 @@ func _test_tear() -> void:
 		return
 	# 撕掉原本下一张要抽的牌，补位牌要在同一手中出现，但不固定落在首格。
 	var top := game.deck.draw_pile[-1]
+	top.neighbor_enchanted = true
 	var size_before := game.deck.remaining()
 	var replacement := game.deck.draw_pile[size_before - 10]
 	_check(game.choose_reward(Kind.TEAR) and game.deck.remaining() == size_before,
@@ -245,14 +313,14 @@ func _test_tear() -> void:
 	_check(FlipMatch.new(5).deck.cards.size() == 52, "new run restores the full deck")
 
 
-func _test_crossing() -> void:
+func _test_crossing(kind: RoundRewards.Kind) -> void:
 	for seed_value in 100:
 		var game := FlipMatch.new(seed_value)
 		_settle_winning_fixture(game)
 		game.advance_after_round()
-		if Kind.ENCHANT not in game.reward_offers():
+		if kind not in game.reward_offers():
 			continue
-		game.choose_reward(Kind.ENCHANT)
+		game.choose_reward(kind)
 		var enchanted := game.deck.cards[0]
 		game.confirm_deck_card(enchanted.identity())
 		_settle_winning_fixture(game)
@@ -270,7 +338,8 @@ func _test_crossing() -> void:
 				"tear then advance to the next stage")
 		_check(game.deck.remaining() == 42 and game.deck.discarded() == 0 and torn not in game.slot_cards
 				and game.deck.card_by_id(torn.identity()) == null, "cross-stage shuffle uses the 51 remaining entities")
-		_check(enchanted.enchanted and enchanted in game.deck.cards, "same enchanted entity survives crossing")
+		_check(not RoundRewards.has_deck_target(kind, enchanted) and enchanted in game.deck.cards,
+				"same enchanted entity survives crossing")
 		return
 	_check(false, "no cross-stage tear fixture")
 
@@ -299,9 +368,11 @@ func _test_floor_and_pool() -> void:
 			game.deck.tear(card)
 	for card in game.deck.cards:
 		card.enchanted = true
+		card.neighbor_enchanted = true
 	_settle_short(game)
 	game.advance_after_round()
 	_check(Kind.ENCHANT not in game.reward_offers() and Kind.TEAR not in game.reward_offers()
+			and Kind.NEIGHBOR_ENCHANT not in game.reward_offers()
 			and game.reward_offers().size() == 3, "a roster with no legal targets has neither reward")
 	# Exhaust the permanent pool too; the original five next-hand actions guarantee three choices.
 	var rewards := RoundRewards.new(5)
@@ -309,19 +380,24 @@ func _test_floor_and_pool() -> void:
 		if not RoundRewards.needs_card(kind):
 			rewards.claim(int(kind), kind)
 	for node in range(20, 46):
-		var offers := rewards.offers_for(node, false, false)
+		var offers := rewards.offers_for(node, false, false, false)
 		_check(offers.size() == 3 and offers[0] != offers[1] and offers[0] != offers[2] and offers[1] != offers[2]
-				and Kind.ENCHANT not in offers and Kind.TEAR not in offers, "three different candidates at minimum pool")
+				and Kind.ENCHANT not in offers and Kind.TEAR not in offers and Kind.NEIGHBOR_ENCHANT not in offers,
+				"three different candidates at minimum pool")
 	rewards.claim(46, Kind.ENCHANT)
 	rewards.claim(47, Kind.TEAR)
+	rewards.claim(74, Kind.NEIGHBOR_ENCHANT)
 	var enchant_offered_again := false
 	var tear_offered_again := false
+	var neighbor_offered_again := false
 	for node in range(48, 74):
 		var offers := rewards.offers_for(node)
 		enchant_offered_again = enchant_offered_again or Kind.ENCHANT in offers
 		tear_offered_again = tear_offered_again or Kind.TEAR in offers
+		neighbor_offered_again = neighbor_offered_again or Kind.NEIGHBOR_ENCHANT in offers
 	_check(rewards.offers_for(46).is_empty() and rewards.offers_for(47).is_empty()
-			and enchant_offered_again and tear_offered_again, "deck rewards return on later nodes but cannot repeat on claimed nodes")
+			and rewards.offers_for(74).is_empty() and enchant_offered_again and tear_offered_again and neighbor_offered_again,
+			"deck rewards return on later nodes but cannot repeat on claimed nodes")
 
 
 func _find_offer(kind: RoundRewards.Kind) -> FlipMatch:

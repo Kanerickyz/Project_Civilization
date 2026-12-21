@@ -20,6 +20,7 @@ enum Kind {
 	TRIPS,
 	ENCHANT,
 	TEAR,
+	NEIGHBOR_ENCHANT,
 }
 
 const LIMIT_BONUS := 5
@@ -39,8 +40,9 @@ const TITLES := {
 	Kind.TWO_PAIR: "两对",
 	Kind.STRAIGHT: "顺子",
 	Kind.TRIPS: "三条",
-	Kind.ENCHANT: "附魔一张牌",
+	Kind.ENCHANT: "减点附魔",
 	Kind.TEAR: "永久撕毁一张牌",
+	Kind.NEIGHBOR_ENCHANT: "邻位附魔",
 }
 const CONVERSIONS := {
 	Kind.SPADES: PokerCard.Suit.SPADES,
@@ -87,12 +89,13 @@ func was_claimed(node: int) -> bool:
 	return _claimed.has(node)
 
 
-func offers_for(node: int, can_enchant := true, can_tear := true) -> Array[Kind]:
+func offers_for(node: int, can_enchant := true, can_tear := true, can_neighbor_enchant := true) -> Array[Kind]:
 	var pool: Array[Kind] = []
 	if was_claimed(node):
 		return pool
 	for kind: Kind in TITLES:
-		if (kind == Kind.ENCHANT and not can_enchant) or (kind == Kind.TEAR and not can_tear):
+		if ((kind == Kind.ENCHANT and not can_enchant) or (kind == Kind.TEAR and not can_tear)
+				or (kind == Kind.NEIGHBOR_ENCHANT and not can_neighbor_enchant)):
 			continue
 		if not has(kind):
 			pool.append(kind)
@@ -115,7 +118,18 @@ static func needs_card(kind: Kind) -> bool:
 
 
 static func needs_deck_card(kind: Kind) -> bool:
-	return kind == Kind.ENCHANT or kind == Kind.TEAR
+	return kind == Kind.ENCHANT or kind == Kind.TEAR or kind == Kind.NEIGHBOR_ENCHANT
+
+
+static func has_deck_target(kind: Kind, card: PokerCard) -> bool:
+	match kind:
+		Kind.ENCHANT:
+			return not card.enchanted
+		Kind.NEIGHBOR_ENCHANT:
+			return not card.neighbor_enchanted
+		Kind.TEAR:
+			return true
+	return false
 
 
 static func title(kind: Kind) -> String:
@@ -141,5 +155,7 @@ static func description(kind: Kind) -> String:
 			return "从牌库选一张：爆牌点扣除牌点，计分照常"
 		Kind.TEAR:
 			return "从牌库永久移除一张；本趟至少保留九张"
+		Kind.NEIGHBOR_ENCHANT:
+			return "从牌库选一张：停牌时上下左右有已翻牌，本张牌分 ×1.2"
 		_:
 			return "查看下一手九张，选择一张更改花色"
