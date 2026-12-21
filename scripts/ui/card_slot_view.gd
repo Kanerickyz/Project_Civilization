@@ -18,6 +18,7 @@ var interactive := false:
 var _paper: TextureRect
 var _motion: Tween
 var _converted: TextureRect
+var _enchanted: Panel
 var _highlight: Panel
 var _marker: Panel
 var _bonus: Label
@@ -41,12 +42,19 @@ static func conversion_seal(suit: PokerCard.Suit) -> AtlasTexture:
 	return foil
 
 
+static func enchant_seal(parent: Control, rect: Rect2) -> Panel:
+	var seal := UiTheme.panel(parent, rect, Color("#572a7a"), Color("#e7b5ff"))
+	UiTheme.caption(seal, "附魔", Rect2(Vector2.ZERO, rect.size), 12)
+	return seal
+
+
 func _ready() -> void:
 	custom_minimum_size = CARD_SIZE
 	var shadow := UiTheme.panel(self, Rect2(1, 3, 102, 138), Color("#46241b"), UiTheme.INK)
 	shadow.modulate.a = 0.8
 	_paper = UiTheme.picture(self, BACK, Rect2(Vector2.ZERO, CARD_SIZE))
 	_converted = UiTheme.picture(_paper, null, Rect2(Vector2.ZERO, CARD_SIZE))
+	_enchanted = enchant_seal(_paper, Rect2(31, 7, 42, 21))
 	_marker = UiTheme.panel(_paper, Rect2(22, 111, 60, 23), Color("#254c70"), UiTheme.GOLD)
 	UiTheme.caption(_marker, "◆ 标记", Rect2(0, 0, 60, 23), 13)
 	_highlight = UiTheme.panel(self, Rect2(-4, -5, 112, 150), Color.TRANSPARENT, UiTheme.GOLD)
@@ -87,6 +95,7 @@ func _lift(raised: bool) -> void:
 func deal(marked: bool) -> void:
 	interactive = false
 	_converted.hide()
+	_enchanted.hide()
 	_marker.visible = marked
 	_paper.texture = BACK
 	_paper.scale = Vector2(0.85, 0.85)
@@ -103,6 +112,7 @@ func deal(marked: bool) -> void:
 
 func _reveal(card: PokerCard) -> void:
 	_paper.texture = face(card)
+	_enchanted.visible = card.enchanted
 	_converted.visible = card.converted
 	if not card.converted:
 		return

@@ -91,6 +91,10 @@ func _choose_reward(game: FlipMatch) -> bool:
 			return false
 		if not _check(game.confirm_preview(0) and game.slot_cards == before, "preview deals the same entities"):
 			return false
+	elif game.phase == Phase.SELECTING_FROM_DECK:
+		for entry in game.deck_snapshot():
+			if game.confirm_deck_card(entry.card.identity()):
+				break
 	return _check(game.phase == Phase.PLAYING and game.reward_offers().is_empty(), "next hand after reward")
 
 
@@ -119,8 +123,14 @@ func _stand_best_hand(game: FlipMatch) -> bool:
 		var slots: Array[int] = []
 		for i in game.slot_cards.size():
 			if mask & (1 << i):
-				hand.append(game.slot_cards[i])
-				slots.append(i)
+				var card := game.slot_cards[i]
+				# 减点牌先翻，否则最终点数合法的组合也可能中途爆牌。
+				if card.enchanted:
+					hand.push_front(card)
+					slots.push_front(i)
+				else:
+					hand.append(card)
+					slots.append(i)
 		var score := BlackjackScore.evaluate(hand, effects, game.bust_limit()).value
 		if score > best:
 			best = score
@@ -128,8 +138,6 @@ func _stand_best_hand(game: FlipMatch) -> bool:
 	for slot in best_slots:
 		if not game.flip(slot):
 			return _check(false, "witness flip unexpectedly rejected")
-	# Any subset under the limit can be flipped in this order: its hard-point prefix
-	# also fits, and scoring always softens aces if needed.
 	return _check(game.tally.value == best and game.lock_stand() and game.stand() and game.round_scores[-1] == best,
 			"bank witness score via production model")
 

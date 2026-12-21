@@ -18,6 +18,8 @@ enum Kind {
 	TWO_PAIR,
 	STRAIGHT,
 	TRIPS,
+	ENCHANT,
+	TEAR,
 }
 
 const LIMIT_BONUS := 5
@@ -37,6 +39,8 @@ const TITLES := {
 	Kind.TWO_PAIR: "两对",
 	Kind.STRAIGHT: "顺子",
 	Kind.TRIPS: "三条",
+	Kind.ENCHANT: "附魔一张牌",
+	Kind.TEAR: "永久撕毁一张牌",
 }
 const CONVERSIONS := {
 	Kind.SPADES: PokerCard.Suit.SPADES,
@@ -54,7 +58,7 @@ const MULTIPLIERS := {
 	Kind.TRIPS: 20,
 }
 const CONDITIONS := {
-	Kind.EXACT: "点数恰好达到当前爆牌线",
+	Kind.EXACT: "爆牌点恰好达到当前爆牌线",
 	Kind.FLUSH: "已翻至少两张且全为同一花色",
 	Kind.PAIR: "至少有一组恰两张同牌面",
 	Kind.TWO_PAIR: "有至少两组恰两张同牌面",
@@ -83,11 +87,13 @@ func was_claimed(node: int) -> bool:
 	return _claimed.has(node)
 
 
-func offers_for(node: int) -> Array[Kind]:
+func offers_for(node: int, can_enchant := true, can_tear := true) -> Array[Kind]:
 	var pool: Array[Kind] = []
 	if was_claimed(node):
 		return pool
 	for kind: Kind in TITLES:
+		if (kind == Kind.ENCHANT and not can_enchant) or (kind == Kind.TEAR and not can_tear):
+			continue
 		if not has(kind):
 			pool.append(kind)
 	for i in OFFER_COUNT:
@@ -105,7 +111,11 @@ func claim(node: int, kind: Kind) -> void:
 
 
 static func needs_card(kind: Kind) -> bool:
-	return kind == Kind.MARK or CONVERSIONS.has(kind)
+	return kind == Kind.MARK or CONVERSIONS.has(kind) or needs_deck_card(kind)
+
+
+static func needs_deck_card(kind: Kind) -> bool:
+	return kind == Kind.ENCHANT or kind == Kind.TEAR
 
 
 static func title(kind: Kind) -> String:
@@ -127,5 +137,9 @@ static func description(kind: Kind) -> String:
 			return "查看下一手九张，给其中一张牌留下标记"
 		Kind.RAISE_LIMIT:
 			return "本趟爆牌线从 21 点提高到 26 点"
+		Kind.ENCHANT:
+			return "从牌库选一张：爆牌点扣除牌点，计分照常"
+		Kind.TEAR:
+			return "从牌库永久移除一张；本趟至少保留九张"
 		_:
 			return "查看下一手九张，选择一张更改花色"

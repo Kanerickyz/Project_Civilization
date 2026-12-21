@@ -35,6 +35,7 @@ var _credited: Label
 var _details: Label
 var _next: Button
 var _picker: RewardPicker
+var _deck_selection: DeckView
 
 
 func _ready() -> void:
@@ -60,7 +61,7 @@ func _build_table() -> void:
 	_level = UiTheme.caption(board, "", Rect2(77, 5, 207, 36), 18)
 	_target = _score_window(board, 0, "过关目标", UiTheme.GOLD)
 	_score = _score_window(board, 1, "本关得分", UiTheme.SCORE_BLUE)
-	_hand = _score_window(board, 2, "本轮点数", UiTheme.CREAM)
+	_hand = _score_window(board, 2, "爆牌点数", UiTheme.CREAM)
 	_limit_badge = UiTheme.panel(board, Rect2(247, 55, 95, 23), UiTheme.GOLD, UiTheme.CREAM)
 	var badge_text := UiTheme.caption(_limit_badge, "已达上限", Rect2(0, 0, 95, 23), 15, UiTheme.INK)
 	badge_text.add_theme_constant_override("shadow_offset_y", 0)
@@ -163,6 +164,10 @@ func _refresh_play() -> void:
 		_hint.text = "已达 %d 点  ·  可以停牌，也可继续翻" % _match.bust_limit()
 	elif _match.flipped_order.is_empty():
 		_hint.text = "直接点击盖牌  ·  超过 %d 点爆牌" % _match.bust_limit()
+	elif _match.tally.points != _match.tally.face_points:
+		_hint.text = "爆牌点 %d / %d  ·  计分牌点 %d" % [
+			_match.tally.points, _match.bust_limit(), _match.tally.face_points
+		]
 	else:
 		_hint.text = "已翻 %d / %d 张  ·  爆牌线 %d 点" % [
 			_match.flipped_order.size(), LevelCatalog.GRID_SIZE, _match.bust_limit()
@@ -261,7 +266,7 @@ func _play_score() -> void:
 		_slots[_match.flipped_order[i]].pop_points(points)
 		await _score_readout.count_card(i, tally.card_count, sum, points)
 		sum += points
-	_score_readout.multiply_cards(tally.points, tally.card_count, tally.base_score)
+	_score_readout.multiply_cards(tally)
 	await get_tree().create_timer(0.56).timeout
 	for step in tally.steps:
 		for slot in _match.flipped_order:
@@ -328,6 +333,11 @@ func _on_reward_chosen(kind: RoundRewards.Kind) -> void:
 		_overlay.add_child(_picker)
 		_picker.show_preview(kind, _match.preview_cards(), _next_hand_title())
 		_picker.card_chosen.connect(_on_preview_confirmed)
+	elif _match.phase == Phase.SELECTING_FROM_DECK:
+		_deck_selection = DeckView.new()
+		_overlay.add_child(_deck_selection)
+		_deck_selection.open(_match.deck_snapshot(), kind)
+		_deck_selection.card_selected.connect(_on_deck_card_chosen)
 	else:
 		_overlay.hide()
 		_deal_after_collect()
@@ -337,6 +347,15 @@ func _on_preview_confirmed(slot: int) -> void:
 	if not _match.confirm_preview(slot):
 		return
 	_remove_picker()
+	_overlay.hide()
+	_deal_after_collect()
+
+
+func _on_deck_card_chosen(id: int) -> void:
+	if not _match.confirm_deck_card(id):
+		return
+	_deck_selection.queue_free()
+	_deck_selection = null
 	_overlay.hide()
 	_deal_after_collect()
 
@@ -376,7 +395,7 @@ func _show_result() -> void:
 	UiTheme.caption(_result, "  +  ".join(scores), Rect2(10, 78, 316, 32), 18)
 	UiTheme.caption(_result, "得分 %d   /   目标 %d" % [_match.level_score(), _match.target], Rect2(10, 111, 316, 43), 24, UiTheme.GOLD)
 	if not won:
-		UiTheme.caption(_result, "重试保留本趟强化，已领奖励不再出现", Rect2(8, 157, 320, 27), 15)
+		UiTheme.caption(_result, "重试保留强化与牌库变化，奖励不重领", Rect2(8, 157, 320, 27), 15)
 		var retry := UiTheme.button(_result, "重试本关", Rect2(23, 194, 290, 52), Color("#95641a"))
 		retry.pressed.connect(_retry_level)
 	var back := UiTheme.button(_result, "回主菜单", Rect2(23, 224 if won else 257, 290, 48), UiTheme.ACTION_RED)

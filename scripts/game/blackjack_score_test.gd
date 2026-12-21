@@ -45,7 +45,7 @@ static func _test_scores() -> bool:
 static func _test_pool() -> bool:
 	var rewards := RoundRewards.new(7)
 	var cards_in_pool: Dictionary[RoundRewards.Kind, bool] = {}
-	var ok := _expect(RoundRewards.TITLES.size(), 14, "14 reward definitions")
+	var ok := _expect(RoundRewards.TITLES.size(), 16, "16 reward definitions")
 	for kind: RoundRewards.Kind in RoundRewards.TITLES:
 		rewards.claim(int(kind), kind)
 	ok = _expect(rewards.unlocked().size(), 9, "exactly nine permanent perks") and ok
@@ -58,7 +58,7 @@ static func _test_pool() -> bool:
 			cards_in_pool[kind] = true
 			ok = _expect(RoundRewards.needs_card(kind), true, "unlocked perks excluded") and ok
 		ok = _expect(unique.size(), 3, "each offer has three distinct candidates") and ok
-	return _expect(cards_in_pool.size(), 5, "one-shot choices remain available") and ok
+	return _expect(cards_in_pool.size(), 7, "one-shot choices remain available") and ok
 
 
 static func _test_preview_and_retry() -> bool:
@@ -158,10 +158,13 @@ static func _test_progression() -> bool:
 			ok = _expect(game.lock_stand() and game.stand() and not game.stand(), true, "settle once") and ok
 			if round_index == LevelCatalog.ROUNDS_PER_LEVEL - 1 and not LevelCatalog.is_final_level(level):
 				ok = _expect(game.has_next_reward() and game.next_level_index() == level + 1 and game.next_round_index() == 0, true, "cross-level reward destination") and ok
+				var before := game.deck.remaining()
 				game.advance_after_round()
-				ok = _expect(game.deck.remaining(), 43, "cross-level preview reserves one hand from freshly shuffled deck") and ok
+				ok = _expect(game.deck.remaining(), before, "cross-level reward does not draw before choice") and ok
+				var before_total := game.deck.cards.size()
 				_select_first(game)
-				ok = _expect(game.deck.remaining(), 43, "reward resolution does not draw again when crossing levels") and ok
+				ok = _expect(game.deck.remaining(), game.deck.cards.size() - 9, "reward resolution draws one hand when crossing levels") and ok
+				ok = _expect(before_total - game.deck.cards.size() in [0, 1], true, "at most one card torn") and ok
 			else:
 				_take_first(game)
 		if not LevelCatalog.is_final_level(level):
@@ -218,6 +221,10 @@ static func _select_first(game: FlipMatch, skip: RoundRewards.Kind = Kind.NONE) 
 		game.choose_reward(kind)
 		if game.phase == Phase.SELECTING_CARD:
 			game.confirm_preview(0)
+		elif game.phase == Phase.SELECTING_FROM_DECK:
+			for entry in game.deck_snapshot():
+				if game.confirm_deck_card(entry.card.identity()):
+					break
 		break
 
 

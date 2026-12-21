@@ -9,6 +9,7 @@ enum Phase {
 	CHOOSING_REWARD,
 	SELECTING_CARD,
 	LEVEL_OVER,
+	SELECTING_FROM_DECK,
 }
 
 class DeckEntry:
@@ -162,11 +163,8 @@ func advance_after_round() -> bool:
 		level_won = level_score() >= target
 		phase = Phase.LEVEL_OVER
 		return true
-	# 保留切关按种子洗回同一副牌的行为。无论是否预览，都只抽一次。
-	if next_level_index() != level_index:
-		_setup_deck(next_level_index())
-	_next_cards = deck.draw_many(LevelCatalog.GRID_SIZE)
-	_offers = rewards.offers_for(_reward_node())
+	var can_enchant := deck.cards.any(func(card: PokerCard) -> bool: return not card.enchanted)
+	_offers = rewards.offers_for(_reward_node(), can_enchant, deck.can_tear())
 	if _offers.is_empty():
 		_deal_next()
 	else:
@@ -181,7 +179,11 @@ func reward_offers() -> Array[RoundRewards.Kind]:
 func choose_reward(kind: RoundRewards.Kind) -> bool:
 	if phase != Phase.CHOOSING_REWARD or kind not in _offers:
 		return false
-	if RoundRewards.needs_card(kind):
+	if RoundRewards.needs_deck_card(kind):
+		pending_reward = kind
+		phase = Phase.SELECTING_FROM_DECK
+	elif RoundRewards.needs_card(kind):
+		_prepare_next_hand()
 		pending_reward = kind
 		phase = Phase.SELECTING_CARD
 	else:
@@ -204,6 +206,23 @@ func confirm_preview(slot: int) -> bool:
 		card.convert_to(RoundRewards.CONVERSIONS[pending_reward])
 	rewards.claim(_reward_node(), pending_reward)
 	_deal_next(card if pending_reward == RoundRewards.Kind.MARK else null)
+	return true
+
+
+func confirm_deck_card(id: int) -> bool:
+	if phase != Phase.SELECTING_FROM_DECK:
+		return false
+	var card := deck.card_by_id(id)
+	if card == null:
+		return false
+	if pending_reward == RoundRewards.Kind.ENCHANT:
+		if card.enchanted:
+			return false
+		card.enchanted = true
+	elif pending_reward != RoundRewards.Kind.TEAR or not deck.tear(card):
+		return false
+	rewards.claim(_reward_node(), pending_reward)
+	_deal_next()
 	return true
 
 
@@ -237,7 +256,16 @@ func _settle_round(score: int) -> void:
 	deck.discard_many(slot_cards)
 
 
+func _prepare_next_hand() -> void:
+	# 牌库操作优先于切关重洗和抽牌；预览的九张不会再抽第二次。
+	if next_level_index() != level_index:
+		_setup_deck(next_level_index())
+	_next_cards = deck.draw_many(LevelCatalog.GRID_SIZE)
+
+
 func _deal_next(marked: PokerCard = null) -> void:
+	if _next_cards.is_empty():
+		_prepare_next_hand()
 	var level := next_level_index()
 	round_index = next_round_index()
 	if level != level_index:

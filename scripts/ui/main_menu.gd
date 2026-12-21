@@ -20,7 +20,7 @@ func _ready() -> void:
 	UiTheme.panel(_menu, Rect2(26, 276, 341, 225), Color("#34191a"))
 	UiTheme.panel(_menu, Rect2(35, 285, 323, 78), Color("#bd4018"))
 	UiTheme.caption(_menu, "翻牌闯关", Rect2(35, 285, 323, 78), 43)
-	UiTheme.caption(_menu, "已翻点数 × 已翻张数 × 奖励倍率", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
+	UiTheme.caption(_menu, "牌面分总和 × 已翻张数 × 奖励倍率", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
 	var rules := "共 %d 关，每关 %d 轮，停牌后累加得分\n超过 %d 点爆牌，本轮得 0 分\n累计得分达标就过关，失败可重试本关"
 	UiTheme.caption(_menu, rules % [LevelCatalog.level_count(), LevelCatalog.ROUNDS_PER_LEVEL,
 			BlackjackScore.BUST_LIMIT], Rect2(26, 403, 341, 88), 16)

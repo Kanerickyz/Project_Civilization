@@ -29,7 +29,9 @@ func show_offers(offers: Array[RoundRewards.Kind], next_hand: String, previous_h
 		var option := UiTheme.button(_panel, "", Rect2(14, y, 323, 99),
 				Color("#155c60") if RoundRewards.needs_card(kind) else Color("#214670"))
 		option.name = "Reward%d" % i
-		var tag := "下手一次" if RoundRewards.needs_card(kind) else "整趟持续"
+		var tag := "牌库选一张" if RoundRewards.needs_deck_card(kind) else "下手一次"
+		if not RoundRewards.needs_card(kind):
+			tag = "整趟持续"
 		UiTheme.caption(option, tag, Rect2(227, 9, 87, 30), 13, UiTheme.GOLD)
 		var title := UiTheme.caption(option, RoundRewards.title(kind), Rect2(14, 8, 217, 35), 21)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -59,6 +61,8 @@ func show_preview(kind: RoundRewards.Kind, cards: Array[PokerCard], next_hand: S
 		_card_buttons.append(card_button)
 		_faces.append(UiTheme.picture(card_button, CardSlotView.face(cards[i]), Rect2(Vector2(3, 3), PAPER_SIZE)))
 		_seals.append(UiTheme.picture(card_button, CardSlotView.conversion_seal(cards[i].suit), Rect2(Vector2(3, 3), PAPER_SIZE)))
+		if cards[i].enchanted:
+			CardSlotView.enchant_seal(card_button, Rect2(27, 8, 42, 21))
 		card_button.pressed.connect(_select.bind(i))
 		_style_card(i, false)
 		_seals[i].visible = cards[i].converted

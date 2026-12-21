@@ -12,7 +12,8 @@ class MultiplierStep:
 	var before_units: int
 	var after_units: int
 
-var points := 0
+var points := 0 ## 有符号爆牌点，由满点和爆牌条件使用。
+var face_points := 0 ## 同一组实际牌点的正值之和，用于基础得分。
 var limit := BUST_LIMIT
 var card_count := 0
 var card_points: Array[int] = []
@@ -41,14 +42,20 @@ static func evaluate(cards: Array[PokerCard], effects: Array[RoundRewards.Kind] 
 	for card in cards:
 		var hard := card.hard_points()
 		result.card_points.append(hard)
-		result.points += hard
+		result.points += -hard if card.enchanted else hard
 		ranks[card.rank] = ranks.get(card.rank, 0) + 1
 		single_suit = single_suit and card.suit == cards[0].suit
-	# 按翻开顺序把可计 11 的 A 分配到逐张动画，不能超过本趟爆牌线。
+	# 附魔 A 取 11 会降低爆牌点，先处理它，再沿用普通 A 的软牌规则。
 	for i in cards.size():
-		if cards[i].rank == 1 and result.points + 10 <= result.limit:
-			result.card_points[i] += 10
+		if cards[i].rank == 1 and cards[i].enchanted:
+			result.card_points[i] = 11
+			result.points -= 10
+	for i in cards.size():
+		if cards[i].rank == 1 and not cards[i].enchanted and result.points + 10 <= result.limit:
+			result.card_points[i] = 11
 			result.points += 10
+	for point in result.card_points:
+		result.face_points += point
 	if result.is_bust():
 		return result
 
@@ -65,7 +72,7 @@ static func evaluate(cards: Array[PokerCard], effects: Array[RoundRewards.Kind] 
 		RoundRewards.Kind.STRAIGHT: _has_straight(ranks),
 		RoundRewards.Kind.TRIPS: trips,
 	}
-	result.base_score = result.points * result.card_count
+	result.base_score = result.face_points * result.card_count
 	result.score_units = result.base_score * SCORE_SCALE
 	for kind: RoundRewards.Kind in RoundRewards.MULTIPLIERS:
 		if kind not in effects or not matches[kind]:
