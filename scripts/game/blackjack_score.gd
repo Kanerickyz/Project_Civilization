@@ -32,10 +32,16 @@ func is_bust() -> bool:
 
 
 static func display_units(units: int) -> String:
+	if units % SCORE_SCALE == 0:
+		@warning_ignore("integer_division")
+		return str(units / SCORE_SCALE)
 	return String.num(float(units) / SCORE_SCALE, 7)
 
 
 static func display_tenths(tenths: int) -> String:
+	if tenths % 10 == 0:
+		@warning_ignore("integer_division")
+		return str(tenths / 10)
 	return String.num(float(tenths) / 10.0, 1)
 
 

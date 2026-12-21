@@ -104,6 +104,7 @@ func _run() -> void:
 			and table._slots[0].interactive, "next deal is interactive")
 	_check(game.flipped_order.is_empty(), "preview does not reveal the dealt cards")
 	await _test_neighbor_settlement()
+	await create_timer(0.2).timeout # 让最后的入账音完整结束再退出测试。
 	if not _failed:
 		print("ROUND_CHOICE_TEST_OK")
 	quit(1 if _failed else 0)
@@ -140,6 +141,7 @@ func _test_neighbor_settlement() -> void:
 	_check(forbidden.disabled and not target.disabled, "deck picker disables only ineligible neighbor targets")
 	_click(_center(target))
 	_click(_center(picker.find_child("ConfirmDeckCard", true, false)))
+	game.rewards.claim(-1, RoundRewards.Kind.PAIR) # 同一手继续验证整轮倍率拍点。
 	while table._busy:
 		await process_frame
 	var slot: CardSlotView = table._slots[6]
@@ -154,16 +156,34 @@ func _test_neighbor_settlement() -> void:
 	_check(slot._neighbor_enchanted.visible and game.hand_total() == 14, "flipped card shows its seal without changing risk")
 	_click(_center(table._stand))
 	var readout: ScoreReadout = table._score_readout
+	var audio = table._score_sfx
+	var previous_title := readout._title.text
+	while game.phase == FlipMatch.Phase.SETTLING and readout._title.text == previous_title:
+		await process_frame
+	var first_pitch: float = audio.pitch_scale
+	_check(audio.stream == audio._card and is_equal_approx(first_pitch, 1.0), "first card uses the base cue")
 	while game.phase == FlipMatch.Phase.SETTLING and readout._note.text != "邻位附魔 ×1.2：7 + 1.4 = 8.4":
 		await process_frame
 	_check(readout._note.text == "邻位附魔 ×1.2：7 + 1.4 = 8.4", "settlement identifies the triggered card and its increment")
+	var neighbor_pitch: float = audio.pitch_scale
+	_check(audio.stream == audio._card and neighbor_pitch > first_pitch and game.round_scores.size() == 1,
+			"neighbor enchant is part of the second card cue, not a separate multiplier cue or bank")
 	await create_timer(0.25).timeout
 	_check(readout._change.text == "8.4" and readout._result.text == "15.4" and slot._bonus.text == "+8.4",
 			"active card, floating score and running subtotal agree")
+	while game.phase == FlipMatch.Phase.SETTLING and readout._title.text != "翻开 2 张  ·  张数倍率":
+		await process_frame
+	var count_pitch: float = audio.pitch_scale
+	_check(audio.stream == audio._multiplier and count_pitch > neighbor_pitch and readout._result.text == "30.8"
+			and readout._note.text == "邻位附魔  +1.4  ·  已计入牌分", "card-count cue follows the precise neighbor-adjusted subtotal")
+	while game.phase == FlipMatch.Phase.SETTLING and readout._title.text != RoundRewards.title(RoundRewards.Kind.PAIR):
+		await process_frame
+	_check(audio.stream == audio._multiplier and audio.pitch_scale > count_pitch and readout._result.text == "36.96"
+			and game.round_scores.size() == 1, "whole-hand reward plays the next higher cue with no premature credit")
 	while not table._next.visible:
 		await process_frame
-	_check(game.round_scores[-1] == 30 and table._details.text == "小计 30.8，去尾取整"
-			and readout._note.text == "邻位附魔  +1.4  ·  已计入牌分", "receipt shows exact subtotal and the single final truncation")
+	_check(game.round_scores[-1] == 36 and table._details.text == "小计 36.96，去尾取整" and audio.stream == audio._credit,
+			"receipt displays final truncation and plays a distinct closing cue only when credited")
 
 
 func _center(control: Control) -> Vector2:
