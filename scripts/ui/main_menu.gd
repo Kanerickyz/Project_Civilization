@@ -20,14 +20,12 @@ func _ready() -> void:
 	UiTheme.panel(_menu, Rect2(26, 276, 341, 225), Color("#34191a"))
 	UiTheme.panel(_menu, Rect2(35, 285, 323, 78), Color("#bd4018"))
 	UiTheme.caption(_menu, "翻牌闯关", Rect2(35, 285, 323, 78), 43)
-	UiTheme.caption(_menu, "（花色牌分 × 张数 + 通用分）× 整轮倍率", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
-	var rules := "每关三轮，停牌收分并退回押注\n超过 %d 点爆牌，救场退本手押注\n重试退本关损失，不退救场费和换色"
+	UiTheme.caption(_menu, "已翻点数 × 已翻张数 × 奖励倍率", Rect2(26, 372, 341, 32), 16, UiTheme.GOLD)
+	var rules := "每关三轮，停牌后结算并累加得分\n超过 %d 点爆牌，本轮得 0 分\n累计得分达标就过关，失败可重试本关"
 	UiTheme.caption(_menu, rules % BlackjackScore.BUST_LIMIT, Rect2(26, 403, 341, 88), 16)
-	for i in ChipRack.STARTING_CHIPS:
-		var x := 177 + (i - (ChipRack.STARTING_CHIPS - 1) / 2.0) * 32
-		UiTheme.picture(_menu, ChipThrow.COMMON, Rect2(x, 514, 39, 39))
-	var intro := "开局 %d 枚通用筹码，每押 1 枚 +1 分\n留 1 枚可救场重发，整趟最多 %d 次"
-	UiTheme.caption(_menu, intro % [ChipRack.STARTING_CHIPS, ChipRack.RESCUE_LIMIT], Rect2(0, 560, 393, 59), 15)
+	var reward := UiTheme.panel(_menu, Rect2(38, 521, 317, 76), Color("#203040"))
+	UiTheme.caption(reward, "局间奖励 · 随机三选一", Rect2(0, 4, 317, 37), 23, UiTheme.GOLD)
+	UiTheme.caption(reward, "解锁整趟强化，或查看并调整下一手", Rect2(0, 41, 317, 26), 15)
 	var start := UiTheme.button(_menu, "开始闯关", Rect2(43, 627, 307, 62))
 	start.pressed.connect(_start)
 	start.grab_focus()

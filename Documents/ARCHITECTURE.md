@@ -7,10 +7,10 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 ## 当前系统
 
 - **入口**：`scenes/main/main_menu.tscn` → `match.tscn`；通关进下一关
-- **闯关**：`RunSession` autoload（关卡下标、种子、整趟共享的 `ChipRack` 和 `PokerDeck`）
-- **对局**：`FlipMatch`（三轮、九张、桌上押注、爆牌选择/停牌、通关判定）
-- **牌组**：`PokerDeck` 保留 52 个 `PokerCard` 对象，切关时重洗而不重建。`BlackjackScore` 按原始点数判爆，输出逐张牌分、花色叠乘、张数倍率、通用加分和整轮倍率明细。软 A 计点、判爆、`FlipMatch.at_bust_limit()` 与界面文案共用 `BlackjackScore.BUST_LIMIT`。
-- **表现**：`CardSlotView` 起牌、翻面、改色印记与逐张弹分；`ChipThrow` 投掷与奖励入槽；`StakeLine` 依次触发筹码动画并交给 `ScoreReadout` 展示当前算式；`ChipShop` 关间购买与刷新；`DeckView` 只接收公开牌库快照；`MatchScreen` 串联展示与入账
+- **闯关**：`RunSession` autoload 持有一整个 `FlipMatch`，从主菜单重开才创建新牌局。
+- **对局**：`FlipMatch` 处理关卡、翻牌、排序、发牌、计分入账和重试；`RoundRewards` 管理候选、已选强化和已领取节点。
+- **牌组与得分**：`PokerDeck` 保留同一批 `PokerCard` 对象，切关和失败重试时重洗而不重建。`BlackjackScore` 按牌点判爆、按牌面判组合，输出逐张牌分、张数倍率和奖励倍率的精确小计。
+- **表现**：`CardSlotView` 发牌、翻面、标记、改色印章及弹分；`ScoreReadout` 展示算式；`RewardPicker` 展示候选和真实下一手预览；`DeckView` 只接收公开牌库快照；`MatchScreen` 串联动画与交互。
 - **设置**：`GameSettings` autoload 持久化音量/全屏
 
 ## 目录
@@ -23,15 +23,15 @@ Godot 4.6 · GL Compatibility · 竖屏 UI（393×852 逻辑点；expand 下横�
 | `scripts/core/` | 加载烟测 |
 | `scenes/main/` | 主菜单、对局场景 |
 | `assets/fonts/` | 中文 UI 字体 |
-| `assets/poker/` | 原创牌面图集、牌背、桌布、计分窗、筹码、音效 |
+| `assets/poker/` | 原创牌面图集、牌背、桌布、计分窗、音效 |
 | `tools/` | Godot 安装与验收脚本 |
 
 ## 表现与逻辑
 
 - 对局用全屏 `Control`，逻辑牌桌居中，四花色 × 十三点数从图集裁出。
-- 发牌后即为 `PLAYING`，可翻牌或押注。落桌后只允许追加，按本手所有已翻牌重新计算明细；转换只允许选盖牌，选定才消耗筹码。`SETTLING` 锁定停牌时的明细，演示结束才入账并自动退回押注。爆牌先清空桌上押注；`BUST_CHOICE` 等待救场或放弃。放弃和耗尽共用结算路径。
-- `FlipMatch` 分开记录本次爆牌押注和本关未退款损失。救场先扣费再退本手；放弃或无法救场才把本手押注转入本关损失。正常停牌、转换消耗及救场费不计入损失。
-- `RunSession` 持有整趟 `ChipRack`，管理未押余额、每关一次的奖励、救场上限和商店购买。失败点击重试时，校验当前关、筹码盘和牌组后调用 `claim_retry()` 一次性退回损失，再重载场景；通关则清空损失，离开商店再推进 `level_index`。
+- 发牌后即为 `PLAYING`。已解锁的排序按实体重排桌面，同时维护原翻牌顺序及正反面。`SETTLING` 锁定停牌时的明细，演示结束才入账；爆牌则直接记 0。
+- `ROUND_OVER` 根据关卡结果确定有无下一手。有就预先抽取九张并进入 `CHOOSING_REWARD`；需预览时进入 `SELECTING_CARD`，确认后复用九张直接进入 `PLAYING`。无下一手则进入 `LEVEL_OVER`。
+- 已领节点按关卡和轮次编号，同一趟重试不重复领取。预览标记只保留到该手结束；改色保存在实体上，和已解锁强化一样跨关与重试保留。
 
 ## 扩展约定
 

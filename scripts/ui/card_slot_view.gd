@@ -19,6 +19,7 @@ var _paper: TextureRect
 var _motion: Tween
 var _converted: TextureRect
 var _highlight: Panel
+var _marker: Panel
 var _bonus: Label
 
 
@@ -31,12 +32,23 @@ static func face(card: PokerCard) -> AtlasTexture:
 	return texture
 
 
+static func conversion_seal(suit: PokerCard.Suit) -> AtlasTexture:
+	var foil := AtlasTexture.new()
+	foil.atlas = SUIT_OVERLAY
+	var tile := Vector2(SUIT_OVERLAY.get_width() / 4.0, SUIT_OVERLAY.get_height())
+	foil.region = Rect2(Vector2(suit * tile.x, 0), tile)
+	foil.filter_clip = true
+	return foil
+
+
 func _ready() -> void:
 	custom_minimum_size = CARD_SIZE
 	var shadow := UiTheme.panel(self, Rect2(1, 3, 102, 138), Color("#46241b"), UiTheme.INK)
 	shadow.modulate.a = 0.8
 	_paper = UiTheme.picture(self, BACK, Rect2(Vector2.ZERO, CARD_SIZE))
-	_converted = UiTheme.picture(_paper, null, Rect2(28, 46, 48, 48))
+	_converted = UiTheme.picture(_paper, null, Rect2(Vector2.ZERO, CARD_SIZE))
+	_marker = UiTheme.panel(_paper, Rect2(22, 111, 60, 23), Color("#254c70"), UiTheme.GOLD)
+	UiTheme.caption(_marker, "◆ 标记", Rect2(0, 0, 60, 23), 13)
 	_highlight = UiTheme.panel(self, Rect2(-4, -5, 112, 150), Color.TRANSPARENT, UiTheme.GOLD)
 	_bonus = UiTheme.caption(self, "", Rect2(0, 0, 104, 54), 34, UiTheme.GOLD)
 	_bonus.add_theme_constant_override("outline_size", 9)
@@ -72,9 +84,10 @@ func _lift(raised: bool) -> void:
 		tween.parallel().tween_property(_paper, "rotation", -0.035 if raised else 0.0, 0.14)
 
 
-func deal() -> void:
+func deal(marked: bool) -> void:
 	interactive = false
 	_converted.hide()
+	_marker.visible = marked
 	_paper.texture = BACK
 	_paper.scale = Vector2(0.85, 0.85)
 	_paper.rotation = -0.08
@@ -88,28 +101,13 @@ func deal() -> void:
 	tween.parallel().tween_property(_paper, "rotation", 0.0, 0.21)
 
 
-func mark_conversion(icon: Texture2D) -> void:
-	_converted.position = Vector2(28, 46)
-	_converted.size = Vector2(48, 48)
-	_converted.texture = icon
-	_converted.show()
-	pulse()
-
-
 func _reveal(card: PokerCard) -> void:
 	_paper.texture = face(card)
 	_converted.visible = card.converted
 	if not card.converted:
 		return
 	# 覆盖层只保留目标花色牌面的两个角标。复用同一个节点，不叠加旧印记。
-	var foil := AtlasTexture.new()
-	foil.atlas = SUIT_OVERLAY
-	var tile := Vector2(SUIT_OVERLAY.get_width() / 4.0, SUIT_OVERLAY.get_height())
-	foil.region = Rect2(Vector2(card.suit * tile.x, 0), tile)
-	foil.filter_clip = true
-	_converted.position = Vector2.ZERO
-	_converted.size = CARD_SIZE
-	_converted.texture = foil
+	_converted.texture = conversion_seal(card.suit)
 
 
 func play_flip(card: PokerCard) -> void:
