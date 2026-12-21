@@ -73,7 +73,9 @@ static func _test_preview_and_retry() -> bool:
 	ok = _expect(offered_cards.size(), 9, "preview the complete hand") and ok
 	ok = _expect(convert.confirm_preview(9) or convert.flip(4) or convert.advance_after_round(), false, "preview accepts only card selection") and ok
 	ok = _expect(convert.confirm_preview(4) and not convert.confirm_preview(5), true, "confirm exactly once") and ok
-	ok = _expect(convert.slot_cards, offered_cards, "deal is the same nine entities in the same order") and ok
+	ok = _expect(convert.slot_cards.size() == offered_cards.size() and
+			offered_cards.all(func(card: PokerCard) -> bool: return card in convert.slot_cards),
+			true, "deal uses the same nine entities") and ok
 	ok = _expect(convert.deck.remaining(), remaining, "no second draw") and ok
 	ok = _expect(original.converted and original.suit == PokerCard.Suit.HEARTS, true, "target has new suit and seal") and ok
 	ok = _expect(convert.slot_face_up.count(1), 0, "changing a suit never flips a card") and ok
@@ -89,14 +91,14 @@ static func _test_preview_and_retry() -> bool:
 	_settle_one(convert)
 	ok = _expect(convert.has_next_reward(), false, "retry does not re-award a claimed node") and ok
 	convert.advance_after_round()
-	ok = _expect(convert.phase, Phase.PLAYING, "claimed node goes straight to next hand") and ok
+	ok = _expect(convert.phase, Phase.PREVIEWING, "claimed node goes straight to next hand preview") and ok
 
 	var mark := _open_offer(Kind.MARK)
 	if mark == null:
 		return false
 	mark.choose_reward(Kind.MARK)
 	var card := mark.preview_cards()[8]
-	ok = _expect(mark.confirm_preview(8) and mark.marked_card == card and mark.slot_cards[8] == card, true, "mark follows selected entity") and ok
+	ok = _expect(mark.confirm_preview(8) and mark.marked_card == card and card in mark.slot_cards, true, "mark follows selected entity") and ok
 	_settle_one(mark)
 	_take_first(mark, Kind.MARK)
 	ok = _expect(mark.marked_card, null, "mark does not persist to later hands") and ok
@@ -109,6 +111,7 @@ static func _test_sort() -> bool:
 		return false
 	game.choose_reward(Kind.SORT_RANK)
 	game.rewards.claim(999, Kind.SORT_SUIT)
+	game.begin_play()
 	game.flip(7)
 	game.flip(2)
 	var ok := _expect(game.phase, Phase.PLAYING, "fixture can still sort")
@@ -135,6 +138,7 @@ static func _test_sort() -> bool:
 
 static func _test_bust_route() -> bool:
 	var game := FlipMatch.new(12)
+	game.begin_play()
 	for slot in 3:
 		game.slot_cards[slot] = PokerCard.new(slot as PokerCard.Suit, 10)
 		game.flip(slot)
@@ -146,11 +150,12 @@ static func _test_bust_route() -> bool:
 
 static func _test_progression() -> bool:
 	var game := FlipMatch.new(12)
-	var ok := _expect(game.phase == Phase.PLAYING and game.reward_offers().is_empty(), true, "no offer before first deal")
+	var ok := _expect(game.phase == Phase.PREVIEWING and game.reward_offers().is_empty(), true, "no offer before first deal")
 	for level in LevelCatalog.level_count():
 		var target := LevelCatalog.target_for(level)
 		ok = _expect(game.target, target, "unchanged level target") and ok
 		for round_index in LevelCatalog.ROUNDS_PER_LEVEL:
+			ok = _expect(game.begin_play(), true, "each hand opens with a preview") and ok
 			var ranks := [2, 3, 4, 5, 6]
 			for i in ranks.size():
 				game.slot_cards[i] = PokerCard.new((i % 4) as PokerCard.Suit, ranks[i])
@@ -204,6 +209,7 @@ static func _open_offer(kind: RoundRewards.Kind) -> FlipMatch:
 
 
 static func _settle_one(game: FlipMatch) -> void:
+	game.begin_play()
 	game.flip(0)
 	game.lock_stand()
 	game.stand()

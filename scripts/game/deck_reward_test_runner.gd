@@ -2,12 +2,16 @@ extends SceneTree
 
 const Kind := RoundRewards.Kind
 const Phase := FlipMatch.Phase
+const EntryState := FlipMatch.DeckEntry.State
 
 var _failed := false
 
 
 func _initialize() -> void:
 	_test_scoring()
+	_test_hand_snapshot()
+	_test_preview_rewards()
+	_test_layout_rng()
 	_test_enchant()
 	_test_tear()
 	_test_crossing()
@@ -36,6 +40,7 @@ func _test_scoring() -> void:
 	_check(tally.points == 26 and tally.value == 272, "raised limit and exact use the same risk total")
 
 	var game := FlipMatch.new(12)
+	_check(game.begin_play(), "fixture leaves preview before flipping")
 	var cards: Array[PokerCard] = [_card(8, true), _card(10), _card(10), _card(9), _card(2)]
 	for i in cards.size():
 		game.slot_cards[i] = cards[i]
@@ -43,6 +48,146 @@ func _test_scoring() -> void:
 		if i == 3:
 			_check(game.at_bust_limit(), "in-game exact-limit prompt uses risk")
 	_check(game.phase == Phase.ROUND_OVER and game.round_scores == [0] and not game.at_bust_limit(), "subsequent bust banks zero exactly once")
+
+
+func _test_hand_snapshot() -> void:
+	var game := FlipMatch.new(42)
+	game.rewards.claim(99, Kind.SORT_RANK)
+	game.rewards.claim(100, Kind.SORT_SUIT)
+	var first: PokerCard
+	var second: PokerCard
+	for a in game.slot_cards:
+		for b in game.slot_cards:
+			if a.rank == b.rank and a.identity() < b.identity():
+				first = a
+				second = b
+				break
+		if first != null:
+			break
+	_check(first != null, "seed 42 has repeated ranks")
+	if first == null:
+		return
+	first.convert_to(second.suit)
+	first.enchanted = true
+	var initial_layout := game.slot_cards.duplicate()
+	var cards := _snapshot_cards(game.current_hand_snapshot())
+	_check(game.phase == Phase.PREVIEWING and cards.size() == 9 and _ordered_by_face(cards),
+			"opening preview is a canonical nine-card list")
+	_check(not game.can_flip(0) and not game.flip(0) and not game.can_stand()
+			and not game.lock_stand() and not game.stand() and not game.advance_after_round()
+			and not game.sort_hand(Kind.SORT_RANK) and not game.sort_hand(Kind.SORT_SUIT)
+			and game.slot_cards == initial_layout, "preview blocks all play actions, including unlocked sorts")
+	var first_snapshot := _entry_for(game.current_hand_snapshot(), first.identity())
+	var second_snapshot := _entry_for(game.current_hand_snapshot(), second.identity())
+	_check(first_snapshot != null and second_snapshot != null, "snapshot contains both identities")
+	if first_snapshot == null or second_snapshot == null:
+		return
+	_check(first_snapshot.card.face_label() == second_snapshot.card.face_label()
+			and first_snapshot.card != first and second_snapshot.card != second
+			and first_snapshot.card.enchanted and first_snapshot.card.converted, "identical faces retain original identity and independent cards")
+	first_snapshot.card.enchanted = false
+	first_snapshot.card.convert_to(PokerCard.Suit.DIAMONDS)
+	first_snapshot.state = EntryState.DISCARDED
+	var fresh := _entry_for(game.current_hand_snapshot(), first.identity())
+	_check(fresh != null and first.enchanted and first.suit == second.suit and fresh != first_snapshot
+			and fresh.card != first_snapshot.card and fresh.state == EntryState.UNKNOWN, "snapshot entries and cards cannot mutate the hand")
+
+	_check(game.begin_play() and not game.begin_play() and game.slot_cards == initial_layout,
+			"only preview opens play and the hidden layout is preserved")
+	_check(game.flip(game.slot_cards.find(first)) and game.flip(game.slot_cards.find(second)), "reveal both physical lookalikes")
+	var tally := game.tally.value
+	var before := game.current_hand_snapshot()
+	_check(game.sort_hand(Kind.SORT_RANK) and game.slot_cards != initial_layout, "unlocked rank sort arranges the actual board")
+	for i in range(1, game.slot_cards.size()):
+		_check(game.slot_cards[i - 1].rank <= game.slot_cards[i].rank, "rank sort is ascending")
+	_check(game.sort_hand(Kind.SORT_SUIT), "unlocked suit sort arranges the actual board")
+	var suit_order := [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS]
+	for i in range(1, game.slot_cards.size()):
+		_check(suit_order.find(game.slot_cards[i - 1].suit) <= suit_order.find(game.slot_cards[i].suit), "suit sort groups suits")
+	_check(game.slot_cards[game.flipped_order[0]] == first and game.slot_cards[game.flipped_order[1]] == second
+			and game.tally.value == tally and game.slot_face_up.count(1) == 2, "sort preserves reveal history and score")
+	_check(_entry_data(game.current_hand_snapshot()) == _entry_data(before), "both sorts leave the non-positional snapshot unchanged")
+	_check(game.lock_stand() and not game.sort_hand(Kind.SORT_RANK) and not game.begin_play() and game.stand(),
+			"settling and settled hands cannot be opened, sorted or scored again")
+	var after := game.current_hand_snapshot()
+	_check(game.phase == Phase.ROUND_OVER and _entry_data(after) == _entry_data(before)
+			and game.deck.discarded() == 9, "round-over hand preserves seen states even though the roster sees discards")
+	_check(after.filter(func(entry: FlipMatch.DeckEntry) -> bool: return entry.state == EntryState.REVEALED).size() == 2,
+			"only the two flipped lookalikes count as seen")
+
+
+func _test_preview_rewards() -> void:
+	for kind: RoundRewards.Kind in [Kind.MARK, Kind.HEARTS]:
+		var game := _find_offer(kind)
+		if game == null:
+			continue
+		_check(game.preview_cards().is_empty() and not game.begin_play(), "reward pick must precede its next-hand preview")
+		var remaining := game.deck.remaining()
+		var expected := game.deck.draw_pile.slice(remaining - 9)
+		_check(game.choose_reward(kind) and game.phase == Phase.SELECTING_CARD, "choose next-hand reward")
+		var offered := game.preview_cards()
+		_check(offered.size() == 9 and _ordered_by_face(offered)
+				and expected.all(func(card: PokerCard) -> bool: return offered.count(card) == 1)
+				and game.deck.remaining() == remaining - 9, "reward selects the actual next nine in canonical face order")
+		_check(not game.confirm_preview(-1) and not game.confirm_preview(9) and not game.begin_play()
+				and not game.flip(0) and not game.advance_after_round(), "reward preview accepts only valid selection")
+		var index := 0
+		if kind == Kind.HEARTS:
+			while index < offered.size() and offered[index].suit == PokerCard.Suit.HEARTS:
+				index += 1
+		_check(index >= 0 and index < offered.size(), "reward fixture has a valid target")
+		if index < 0 or index >= offered.size():
+			continue
+		var chosen := offered[index]
+		_check(game.confirm_preview(index) and not game.confirm_preview(index) and game.phase == Phase.PREVIEWING,
+				"confirm reward exactly once; normal preview still blocks play")
+		var snapshot := game.current_hand_snapshot()
+		_check(game.slot_cards != offered and game.slot_cards.size() == 9
+				and offered.all(func(card: PokerCard) -> bool: return game.slot_cards.count(card) == 1)
+				and game.deck.remaining() == remaining - 9, "layout shifts the same nine entities without another draw")
+		_check(_ordered_by_face(_snapshot_cards(snapshot)) and game.slot_face_up.count(1) == 0,
+				"normal preview uses current faces without revealing slots")
+		if kind == Kind.MARK:
+			_check(game.marked_card == chosen and _entry_data(snapshot) == _card_data(offered),
+					"mark binds to the chosen entity; both previews list the same unflipped nine")
+			game.rewards.claim(99, Kind.SORT_RANK)
+			_check(game.begin_play() and game.sort_hand(Kind.SORT_RANK) and game.marked_card == chosen and chosen in game.slot_cards,
+					"mark follows the original entity through a player sort")
+			_check(game.flip(0) and game.lock_stand() and game.stand(), "settle the marked hand")
+			_advance_with_first_reward(game, Kind.MARK)
+			_check(game.marked_card == null, "mark clears when the next hand begins")
+		else:
+			var entry := _entry_for(snapshot, chosen.identity())
+			_check(entry != null and chosen.converted and chosen.suit == PokerCard.Suit.HEARTS and entry.card.converted
+					and entry.card.suit == PokerCard.Suit.HEARTS, "conversion immediately appears in the normal preview of the same hand")
+
+
+func _test_layout_rng() -> void:
+	const SEED := 42
+	var game := FlipMatch.new(SEED)
+	var twin := FlipMatch.new(SEED)
+	var reference := PokerDeck.new()
+	reference.setup(SEED)
+	var draw_order := reference.draw_many(9)
+	var first_layout := _card_data(game.slot_cards)
+	_check(_card_data(twin.slot_cards) == first_layout and _card_data(draw_order) != first_layout
+			and _card_data(game.deck.draw_pile) == _card_data(reference.draw_pile), "slot RNG is deterministic without advancing the deck RNG")
+	for i in 3:
+		_check(_card_data(twin.slot_cards) == _card_data(game.slot_cards), "same seed and actions reproduce each layout")
+		_settle_short(game)
+		_settle_short(twin)
+		if i == 0:
+			_check(_card_data(game.deck.discard_pile) == _card_data(draw_order), "layout permutation never affects future deck reshuffles")
+		_check(game.advance_after_round() and twin.advance_after_round() and game.reward_offers() == twin.reward_offers(),
+				"same-seed reward stream stays reproducible while dealing new layouts")
+		_choose_first_reward(game, Kind.TEAR)
+		_choose_first_reward(twin, Kind.TEAR)
+	_check(game.retry_level() and twin.retry_level() and game.phase == Phase.PREVIEWING
+			and not game.flip(0) and not game.sort_hand(Kind.SORT_RANK), "retry issues another locked preview")
+	var retry_layout := _card_data(game.slot_cards)
+	_check(retry_layout == _card_data(twin.slot_cards) and retry_layout != first_layout
+			and draw_order.all(func(card: PokerCard) -> bool: return game.deck.card_by_id(card.identity()) in game.slot_cards),
+			"retry reproduces across runs, drawing the same nine but independently reshuffling slots")
 
 
 func _test_enchant() -> void:
@@ -72,7 +217,7 @@ func _test_enchant() -> void:
 	game.advance_after_round()
 	_check(game.retry_level() and game.deck.card_by_id(id) == card and card.enchanted, "enchant survives level retry")
 	_settle_short(game)
-	_check(not game.has_next_reward() and game.advance_after_round() and game.phase == Phase.PLAYING, "no farming by retry")
+	_check(not game.has_next_reward() and game.advance_after_round() and game.phase == Phase.PREVIEWING, "no farming by retry")
 	_check(not FlipMatch.new(5).deck.card_by_id(id).enchanted, "new run clears enchant")
 
 
@@ -80,14 +225,15 @@ func _test_tear() -> void:
 	var game := _find_offer(Kind.TEAR)
 	if game == null:
 		return
-	# 选原本下一张要发的牌。确认后第一张应成为牌堆中的下一张，而不是留下空槽。
+	# 撕掉原本下一张要抽的牌，补位牌要在同一手中出现，但不固定落在首格。
 	var top := game.deck.draw_pile[-1]
-	var replacement := game.deck.draw_pile[-2]
 	var size_before := game.deck.remaining()
+	var replacement := game.deck.draw_pile[size_before - 10]
 	_check(game.choose_reward(Kind.TEAR) and game.deck.remaining() == size_before,
 			"tear takes place before advance draws")
-	_check(game.confirm_deck_card(top.identity()) and game.slot_cards[0] == replacement
-			and game.slot_cards.size() == 9, "no drawn zombie or missing table slot")
+	_check(game.confirm_deck_card(top.identity()) and game.phase == Phase.PREVIEWING
+			and replacement in game.slot_cards and top not in game.slot_cards
+			and game.slot_cards.size() == 9 and game.deck.remaining() == size_before - 10, "no drawn zombie, extra draw or missing table slot")
 	_check(game.deck.card_by_id(top.identity()) == null and game.deck_snapshot().size() == 51,
 			"tear removes from the roster and its snapshot")
 	_settle_short(game)
@@ -119,7 +265,8 @@ func _test_crossing() -> void:
 		game.choose_reward(Kind.TEAR)
 		_check(game.level_index == 0 and not game.deck.discard_pile.is_empty() and game.preview_cards().is_empty(),
 				"cross-stage deck picker does not pre-shuffle or expose preview")
-		_check(game.confirm_deck_card(torn.identity()) and game.level_index == 1 and game.round_index == 0,
+		_check(game.confirm_deck_card(torn.identity()) and game.phase == Phase.PREVIEWING
+				and game.level_index == 1 and game.round_index == 0,
 				"tear then advance to the next stage")
 		_check(game.deck.remaining() == 42 and game.deck.discarded() == 0 and torn not in game.slot_cards
 				and game.deck.card_by_id(torn.identity()) == null, "cross-stage shuffle uses the 51 remaining entities")
@@ -189,11 +336,15 @@ func _find_offer(kind: RoundRewards.Kind) -> FlipMatch:
 
 
 func _settle_short(game: FlipMatch) -> void:
-	_check(game.flip(0) and game.lock_stand() and game.stand(), "stop after a single flip")
+	_check(game.begin_play() and game.flip(0) and game.lock_stand() and game.stand(), "preview then stop after a single flip")
 
 
 func _advance_with_first_reward(game: FlipMatch, skip: RoundRewards.Kind = Kind.NONE) -> void:
 	game.advance_after_round()
+	_choose_first_reward(game, skip)
+
+
+func _choose_first_reward(game: FlipMatch, skip: RoundRewards.Kind) -> void:
 	for kind in game.reward_offers():
 		if kind != skip:
 			game.choose_reward(kind)
@@ -207,10 +358,49 @@ func _advance_with_first_reward(game: FlipMatch, skip: RoundRewards.Kind = Kind.
 
 
 func _settle_winning_fixture(game: FlipMatch) -> void:
+	_check(game.begin_play(), "fixture leaves preview before flipping")
 	for slot in 5:
 		game.slot_cards[slot] = _card(slot + 2)
 		game.flip(slot)
 	_check(game.lock_stand() and game.stand(), "fixture banks enough to cross the current stage")
+
+
+func _ordered_by_face(cards: Array[PokerCard]) -> bool:
+	var last := -1
+	var suit_order := [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS]
+	for card in cards:
+		var key := card.rank * 1000 + suit_order.find(card.suit) * 100 + card.identity()
+		if key <= last:
+			return false
+		last = key
+	return true
+
+
+func _snapshot_cards(entries: Array[FlipMatch.DeckEntry]) -> Array[PokerCard]:
+	var cards: Array[PokerCard] = []
+	for entry in entries:
+		cards.append(entry.card)
+	return cards
+
+
+func _entry_for(entries: Array[FlipMatch.DeckEntry], id: int) -> FlipMatch.DeckEntry:
+	for entry in entries:
+		if entry.card.identity() == id:
+			return entry
+	return null
+
+
+func _card_data(cards: Array[PokerCard]) -> Array:
+	return cards.map(func(card: PokerCard) -> Array:
+		return [card.identity(), card.suit, card.enchanted, card.converted, EntryState.UNKNOWN]
+	)
+
+
+func _entry_data(entries: Array[FlipMatch.DeckEntry]) -> Array:
+	return entries.map(func(entry: FlipMatch.DeckEntry) -> Array:
+		var card := entry.card
+		return [card.identity(), card.suit, card.enchanted, card.converted, entry.state]
+	)
 
 
 func _card(rank: int, enchanted := false) -> PokerCard:

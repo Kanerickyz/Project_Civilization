@@ -4,6 +4,7 @@ extends Control
 const SCOREBOARD := preload("res://assets/poker/scoreboard.png")
 const FLIP_SOUND := preload("res://assets/poker/flip.wav")
 const NUMBER_FONT := preload("res://assets/fonts/NotoSans-Regular.ttf")
+const HandDealPreview := preload("res://scripts/ui/hand_deal_preview.gd")
 const PERKS_TEXT_WIDTH := 347
 const Kind := RoundRewards.Kind
 const Phase := FlipMatch.Phase
@@ -36,6 +37,7 @@ var _details: Label
 var _next: Button
 var _picker: RewardPicker
 var _deck_selection: DeckView
+var _deck_browser: DeckView
 
 
 func _ready() -> void:
@@ -71,7 +73,7 @@ func _build_table() -> void:
 	_hint.add_theme_color_override("font_outline_color", UiTheme.INK)
 	_perks_panel = UiTheme.panel(_table, Rect2(16, 654, 361, 119), Color("#1b2935f5"), Color("#bc915e"))
 	_perks = UiTheme.caption(_perks_panel, "", Rect2(7, 2, PERKS_TEXT_WIDTH, 61), 13, UiTheme.CREAM)
-	_pile = UiTheme.button(_perks_panel, "查看牌库", Rect2(8, 69, 107, 40), Color("#504030"))
+	_pile = UiTheme.button(_perks_panel, "查看牌", Rect2(8, 69, 107, 40), Color("#504030"))
 	_pile.pressed.connect(_open_deck)
 	_sort_rank = UiTheme.button(_perks_panel, "按大小排序", Rect2(122, 69, 111, 40), Color("#215d67"))
 	_sort_rank.pressed.connect(_sort.bind(Kind.SORT_RANK))
@@ -118,10 +120,20 @@ func _deal() -> void:
 	_hand.add_theme_color_override("font_color", UiTheme.CREAM)
 	_update_perks()
 	_refresh_play()
+	if _match.phase == Phase.PREVIEWING:
+		_grid.hide()
+		var preview := HandDealPreview.new()
+		preview.name = "HandDealPreview"
+		_table.add_child(preview)
+		await preview.play(_match.current_hand_snapshot())
+		preview.queue_free()
+		_hint.text = "正在发牌…"
+		_grid.show()
 	for slot in _slots:
 		var card := _match.slot_cards[slot.slot_index]
 		slot.deal(card == _match.marked_card)
 	await get_tree().create_timer(0.46).timeout
+	_match.begin_play()
 	_busy = false
 	_refresh_play()
 
@@ -151,17 +163,20 @@ func _perks_summary(unlocked: Array[RoundRewards.Kind]) -> String:
 
 
 func _refresh_play() -> void:
-	_stand.disabled = _busy or not _match.can_stand()
-	_pile.disabled = _busy
-	_sort_rank.disabled = _busy
-	_sort_suit.disabled = _busy
+	var locked := _busy or _deck_browser != null
+	_stand.disabled = locked or not _match.can_stand()
+	_pile.disabled = not _can_browse()
+	_sort_rank.disabled = locked
+	_sort_suit.disabled = locked
 	for slot in _slots:
-		slot.interactive = not _busy and _match.can_flip(slot.slot_index)
+		slot.interactive = not locked and _match.can_flip(slot.slot_index)
 	_limit_badge.visible = _match.at_bust_limit()
 	if _match.tally.is_bust():
 		_hint.text = "爆牌！  %d > %d" % [_match.hand_total(), _match.bust_limit()]
 	elif _match.at_bust_limit():
 		_hint.text = "已达 %d 点  ·  可以停牌，也可继续翻" % _match.bust_limit()
+	elif _match.phase == Phase.PREVIEWING:
+		_hint.text = "看完会自动发牌  ·  随时可再查看"
 	elif _match.flipped_order.is_empty():
 		_hint.text = "直接点击盖牌  ·  超过 %d 点爆牌" % _match.bust_limit()
 	elif _match.tally.points != _match.tally.face_points:
@@ -174,25 +189,36 @@ func _refresh_play() -> void:
 		]
 
 
+func _can_browse() -> bool:
+	return _deck_browser == null and _perks_panel.visible and (
+		_match.phase == Phase.PREVIEWING or (_match.phase == Phase.PLAYING and not _busy)
+	)
+
+
 func _open_deck() -> void:
-	if _busy or _match.phase != Phase.PLAYING:
+	if not _can_browse():
 		return
-	_busy = true
+	_deck_browser = DeckView.new()
+	_deck_browser.name = "DeckBrowser"
 	_refresh_play()
 	_result.hide()
 	_overlay.show()
-	var view := DeckView.new()
-	_overlay.add_child(view)
-	view.open(_match.deck_snapshot())
-	await view.closed
-	view.queue_free()
+	_overlay.add_child(_deck_browser)
+	_deck_browser.open_browser(_match.current_hand_snapshot(), _match.deck_snapshot())
+	_deck_browser.closed.connect(_close_deck)
+
+
+func _close_deck() -> void:
+	_overlay.remove_child(_deck_browser)
+	_deck_browser.queue_free()
+	_deck_browser = null
 	_overlay.hide()
-	_busy = false
 	_refresh_play()
+	_pile.grab_focus()
 
 
 func _sort(kind: RoundRewards.Kind) -> void:
-	if _busy:
+	if _busy or _deck_browser != null:
 		return
 	var old_order := _match.slot_cards.duplicate()
 	if not _match.sort_hand(kind):
@@ -212,7 +238,7 @@ func _sort(kind: RoundRewards.Kind) -> void:
 
 
 func _on_slot_pressed(index: int) -> void:
-	if _busy or not _match.flip(index):
+	if _busy or _deck_browser != null or not _match.flip(index):
 		return
 	_busy = true
 	_refresh_play()
@@ -240,7 +266,7 @@ func _on_slot_pressed(index: int) -> void:
 
 
 func _resolve_round() -> void:
-	if _busy or not _match.lock_stand():
+	if _busy or _deck_browser != null or not _match.lock_stand():
 		return
 	_busy = true
 	_refresh_play()
@@ -306,7 +332,7 @@ func _advance() -> void:
 	match _match.phase:
 		Phase.CHOOSING_REWARD:
 			_show_rewards()
-		Phase.PLAYING:
+		Phase.PREVIEWING:
 			_deal_after_collect()
 		Phase.LEVEL_OVER:
 			_show_result()
@@ -336,7 +362,7 @@ func _on_reward_chosen(kind: RoundRewards.Kind) -> void:
 	elif _match.phase == Phase.SELECTING_FROM_DECK:
 		_deck_selection = DeckView.new()
 		_overlay.add_child(_deck_selection)
-		_deck_selection.open(_match.deck_snapshot(), kind)
+		_deck_selection.open_selection(_match.deck_snapshot(), kind)
 		_deck_selection.card_selected.connect(_on_deck_card_chosen)
 	else:
 		_overlay.hide()
