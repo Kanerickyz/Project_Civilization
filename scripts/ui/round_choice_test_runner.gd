@@ -39,9 +39,11 @@ func _run() -> void:
 	var scroll: ScrollContainer = browser.find_child("FullDeckScroll", true, false)
 	_check(browser._deck_page.visible and browser._deck_tab.button_pressed and not browser._hand_page.visible,
 			"full deck is available in the second tab")
+	_check(_has_label(browser, "共 26 张") and _has_label(browser, "黑桃原牌  ·  13 张")
+			and _has_label(browser, "红桃原牌  ·  13 张"), "full deck counts the two original suits accurately")
 	_click(_center(scroll), MOUSE_BUTTON_WHEEL_DOWN)
 	await process_frame
-	_check(scroll.scroll_vertical > 0, "full deck can scroll")
+	_check(scroll.scroll_vertical == 0 and not scroll.get_v_scroll_bar().visible, "all 26 cards fit without phantom scrolling")
 	_click(_center(browser.find_child("CloseDeckBrowser", true, false)))
 	_check(not table._overlay.visible and game.deck.remaining() == remaining, "close cannot draw again")
 	_click(first)
@@ -104,6 +106,7 @@ func _run() -> void:
 			and table._slots[0].interactive, "next deal is interactive")
 	_check(game.flipped_order.is_empty(), "preview does not reveal the dealt cards")
 	await _test_neighbor_settlement()
+	_test_depleted_roster_view()
 	await create_timer(0.2).timeout # 让最后的入账音完整结束再退出测试。
 	if not _failed:
 		print("ROUND_CHOICE_TEST_OK")
@@ -112,8 +115,8 @@ func _run() -> void:
 
 func _test_neighbor_settlement() -> void:
 	const NEIGHBOR := RoundRewards.Kind.NEIGHBOR_ENCHANT
-	const TARGET := 32 # 种子 18 的下一手，7♦ 在格 6，7♠ 在上方格 3。
-	root.get_node("RunSession").begin_run(18)
+	const TARGET := 8 # 种子 98 的下一手，9♠ 在格 5，9♥ 在左侧格 4。
+	root.get_node("RunSession").begin_run(98)
 	change_scene_to_file("res://scenes/main/match.tscn")
 	await scene_changed
 	var table := current_scene
@@ -144,16 +147,16 @@ func _test_neighbor_settlement() -> void:
 	game.rewards.claim(-1, RoundRewards.Kind.PAIR) # 同一手继续验证整轮倍率拍点。
 	while table._busy:
 		await process_frame
-	var slot: CardSlotView = table._slots[6]
-	_check(game.slot_cards[6].identity() == TARGET and not slot._neighbor_enchanted.visible,
+	var slot: CardSlotView = table._slots[5]
+	_check(game.slot_cards[5].identity() == TARGET and not slot._neighbor_enchanted.visible,
 			"neighbor seal cannot expose the location of a face-down card")
-	_click(_center(table._slots[3]))
+	_click(_center(table._slots[4]))
 	while table._busy:
 		await process_frame
 	_click(_center(slot))
 	while table._busy:
 		await process_frame
-	_check(slot._neighbor_enchanted.visible and game.hand_total() == 14, "flipped card shows its seal without changing risk")
+	_check(slot._neighbor_enchanted.visible and game.hand_total() == 18, "flipped card shows its seal without changing risk")
 	_click(_center(table._stand))
 	var readout: ScoreReadout = table._score_readout
 	var audio = table._score_sfx
@@ -162,28 +165,54 @@ func _test_neighbor_settlement() -> void:
 		await process_frame
 	var first_pitch: float = audio.pitch_scale
 	_check(audio.stream == audio._card and is_equal_approx(first_pitch, 1.0), "first card uses the base cue")
-	while game.phase == FlipMatch.Phase.SETTLING and readout._note.text != "邻位附魔 ×1.2：7 + 1.4 = 8.4":
+	while game.phase == FlipMatch.Phase.SETTLING and readout._note.text != "邻位附魔 ×1.2：9 + 1.8 = 10.8":
 		await process_frame
-	_check(readout._note.text == "邻位附魔 ×1.2：7 + 1.4 = 8.4", "settlement identifies the triggered card and its increment")
+	_check(readout._note.text == "邻位附魔 ×1.2：9 + 1.8 = 10.8", "settlement identifies the triggered card and its increment")
 	var neighbor_pitch: float = audio.pitch_scale
 	_check(audio.stream == audio._card and neighbor_pitch > first_pitch and game.round_scores.size() == 1,
 			"neighbor enchant is part of the second card cue, not a separate multiplier cue or bank")
 	await create_timer(0.25).timeout
-	_check(readout._change.text == "8.4" and readout._result.text == "15.4" and slot._bonus.text == "+8.4",
+	_check(readout._change.text == "10.8" and readout._result.text == "19.8" and slot._bonus.text == "+10.8",
 			"active card, floating score and running subtotal agree")
 	while game.phase == FlipMatch.Phase.SETTLING and readout._title.text != "翻开 2 张  ·  张数倍率":
 		await process_frame
 	var count_pitch: float = audio.pitch_scale
-	_check(audio.stream == audio._multiplier and count_pitch > neighbor_pitch and readout._result.text == "30.8"
-			and readout._note.text == "邻位附魔  +1.4  ·  已计入牌分", "card-count cue follows the precise neighbor-adjusted subtotal")
+	_check(audio.stream == audio._multiplier and count_pitch > neighbor_pitch and readout._result.text == "39.6"
+			and readout._note.text == "邻位附魔  +1.8  ·  已计入牌分", "card-count cue follows the precise neighbor-adjusted subtotal")
 	while game.phase == FlipMatch.Phase.SETTLING and readout._title.text != RoundRewards.title(RoundRewards.Kind.PAIR):
 		await process_frame
-	_check(audio.stream == audio._multiplier and audio.pitch_scale > count_pitch and readout._result.text == "36.96"
+	_check(audio.stream == audio._multiplier and audio.pitch_scale > count_pitch and readout._result.text == "47.52"
 			and game.round_scores.size() == 1, "whole-hand reward plays the next higher cue with no premature credit")
 	while not table._next.visible:
 		await process_frame
-	_check(game.round_scores[-1] == 36 and table._details.text == "小计 36.96，去尾取整" and audio.stream == audio._credit,
+	_check(game.round_scores[-1] == 47 and table._details.text == "小计 47.52，去尾取整" and audio.stream == audio._credit,
 			"receipt displays final truncation and plays a distinct closing cue only when credited")
+
+
+func _test_depleted_roster_view() -> void:
+	var game := FlipMatch.new(42)
+	for card in game.deck.cards.duplicate():
+		if card not in game.slot_cards:
+			game.deck.tear(card)
+	var snapshot := game.deck_snapshot()
+	var spades := snapshot.filter(func(entry: FlipMatch.DeckEntry) -> bool: return entry.card.identity() < 13).size()
+	var hearts := snapshot.size() - spades
+	var view := DeckView.new()
+	root.add_child(view)
+	view.open_selection(snapshot, RoundRewards.Kind.NEIGHBOR_ENCHANT)
+	_check(_has_label(view, "邻位附魔  ·  9 张") and _has_label(view, "黑桃原牌  ·  %d 张" % spades)
+			and _has_label(view, "红桃原牌  ·  %d 张" % hearts), "deck selector counts only the surviving original identities")
+	for id in 26:
+		var pick: Button = view.find_child("DeckCard%d" % id, true, false)
+		_check((pick != null) == (game.deck.card_by_id(id) != null), "deck selection renders only surviving cards")
+	view.queue_free()
+
+
+func _has_label(control: Control, text: String) -> bool:
+	for label: Label in control.find_children("*", "Label", true, false):
+		if label.text == text:
+			return true
+	return false
 
 
 func _center(control: Control) -> Vector2:

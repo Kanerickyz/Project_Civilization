@@ -7,6 +7,8 @@ signal card_selected(id: int)
 
 const SUITS := preload("res://assets/poker/deck_suits.png")
 const Kind := RoundRewards.Kind
+const LIBRARY_GROUP_HEIGHT := 195
+const LIBRARY_ROW_HEIGHT := 72
 
 var _selection := Kind.NONE
 var _caption: Label
@@ -53,11 +55,12 @@ func open_browser(hand: Array[FlipMatch.DeckEntry], entries: Array[FlipMatch.Dec
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_deck_page.add_child(scroll)
 	var rows := Control.new()
-	rows.custom_minimum_size = Vector2(330, 480)
+	rows.custom_minimum_size = Vector2(330, LIBRARY_GROUP_HEIGHT * PokerCard.Suit.size())
 	rows.mouse_filter = MOUSE_FILTER_IGNORE
 	scroll.add_child(rows)
+	_add_suit_headers(rows, entries, Vector2.ZERO)
 	for entry in entries:
-		_paint_card(rows, _library_position(entry.card.identity(), 47, 120), Vector2(43, 54),
+		_paint_card(rows, _library_position(entry.card.identity(), 47), Vector2(43, 54),
 				entry, entry.state == FlipMatch.DeckEntry.State.DISCARDED)
 	UiTheme.caption(_deck_page, "未见含盖牌和牌堆；「改」改色 ·「减」减点 ·「邻」邻位", Rect2(0, 616, 367, 30), 13)
 
@@ -71,8 +74,10 @@ func open_browser(hand: Array[FlipMatch.DeckEntry], entries: Array[FlipMatch.Dec
 func open_selection(entries: Array[FlipMatch.DeckEntry], selection: RoundRewards.Kind) -> void:
 	_selection = selection
 	_build_shell("%s  ·  %d 张" % [RoundRewards.title(_selection), entries.size()])
+	var origin := Vector2(11, 124)
+	_add_suit_headers(self, entries, origin)
 	for entry in entries:
-		var pos := _library_position(entry.card.identity(), 49, 129) + Vector2(11, 109)
+		var pos := _library_position(entry.card.identity(), 49) + origin
 		_pickable_card(entry, pos)
 	var rule := UiTheme.caption(self, RoundRewards.description(selection), Rect2(10, 66, 347, 39), 14, UiTheme.GOLD)
 	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -132,10 +137,21 @@ static func _counts(entries: Array[FlipMatch.DeckEntry]) -> Array[int]:
 	return counts
 
 
-static func _library_position(id: int, step: int, group_height: int) -> Vector2:
-	var offset := id % 13
+static func _add_suit_headers(parent: Control, entries: Array[FlipMatch.DeckEntry], origin: Vector2) -> void:
+	var counts := PackedInt32Array([0, 0])
+	for entry in entries:
+		counts[floori(float(entry.card.identity()) / PokerCard.RANKS_PER_SUIT)] += 1
+	for suit: PokerCard.Suit in PokerCard.Suit.values():
+		var label := UiTheme.caption(parent, "%s原牌  ·  %d 张" % [PokerCard.SUIT_NAMES[suit], counts[suit]],
+				Rect2(origin + Vector2(4, suit * LIBRARY_GROUP_HEIGHT), Vector2(328, 27)), 16, UiTheme.GOLD)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+static func _library_position(id: int, step: int) -> Vector2:
+	var offset := id % PokerCard.RANKS_PER_SUIT
 	var x := 4.0 + offset * step if offset < 7 else 4.0 + step * 0.5 + (offset - 7) * step
-	var y := floori(id / 13.0) * group_height + (60 if offset >= 7 else 0)
+	var y := 30 + floori(float(id) / PokerCard.RANKS_PER_SUIT) * LIBRARY_GROUP_HEIGHT
+	y += LIBRARY_ROW_HEIGHT if offset >= 7 else 0
 	return Vector2(x, y)
 
 

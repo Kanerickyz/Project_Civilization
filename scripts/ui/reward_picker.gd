@@ -45,7 +45,7 @@ func show_preview(kind: RoundRewards.Kind, cards: Array[PokerCard], next_hand: S
 	_preview_kind = kind
 	_originals = cards
 	_build_panel(Vector2(351, 462), RoundRewards.title(kind), next_hand)
-	var instruction := "选一张牌标记；发成盖牌后仍可认出" if kind == Kind.MARK else "选一张牌改色；仅花色改变，改色保留至本趟结束"
+	var instruction := "选一张牌标记；发成盖牌后仍可认出" if kind == Kind.MARK else "选一张牌改色；选同色只留改色印记"
 	var guide := UiTheme.caption(_panel, instruction, Rect2(13, 114, 325, 29), 14, UiTheme.CREAM)
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in cards.size():
@@ -104,7 +104,10 @@ func _select(index: int) -> void:
 		_faces[index].texture = CardSlotView.face(changed)
 		_seals[index].texture = CardSlotView.conversion_seal(suit)
 		_seals[index].show()
-		_preview_caption.text = "已选 %s → %s" % [card.face_label(), changed.face_label()]
+		if changed.suit == card.suit:
+			_preview_caption.text = "已选 %s · 花色不变，保留改色印记" % card.face_label()
+		else:
+			_preview_caption.text = "已选 %s → %s" % [card.face_label(), changed.face_label()]
 	_confirm.disabled = false
 
 

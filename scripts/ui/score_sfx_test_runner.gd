@@ -1,7 +1,8 @@
 extends SceneTree
 ## 驱动真实对局与计分动画，验证音序与显示、入账和离场一致。
 
-const SEED := 305
+const SCORE_SEED := 50
+const BUST_SEED := 0
 const Kind := RoundRewards.Kind
 const MATCH := "res://scenes/main/match.tscn"
 const MENU := "res://scenes/main/main_menu.tscn"
@@ -19,7 +20,7 @@ func _run() -> void:
 		quit(1)
 	)
 	var session = root.get_node("RunSession")
-	session.begin_run(SEED)
+	session.begin_run(SCORE_SEED)
 	var game: FlipMatch = session.game
 	game.rewards.claim(-2, Kind.FLUSH)
 	game.rewards.claim(-1, Kind.STRAIGHT)
@@ -31,7 +32,7 @@ func _run() -> void:
 	_check(not audio.playing and audio.bus == &"Master" and audio.max_polyphony == 1,
 			"preview is silent and settlement shares the monophonic master route")
 	await _wait_for_play(table)
-	for slot in [3, 8, 5, 1]: # 2♠、3♠、4♠、5♠ → 同花和顺子。
+	for slot in [8, 0, 6, 7]: # 2♥、3♥、4♥、5♥ → 同花和顺子。
 		table._on_slot_pressed(slot)
 		_check(not audio.playing, "flips do not start a settlement cue")
 		await _wait_for_play(table)
@@ -78,16 +79,16 @@ func _run() -> void:
 	_check(not is_instance_valid(audio) and game.round_scores == [151],
 			"unloading frees the voice and an interrupted settlement cannot bank")
 
-	session.begin_run(SEED)
+	session.begin_run(BUST_SEED)
 	change_scene_to_file(MATCH)
 	await scene_changed
 	table = current_scene
 	audio = table._score_sfx
 	await _wait_for_play(table)
-	for slot in [2, 4]:
+	for slot in [4, 5]:
 		table._on_slot_pressed(slot)
 		await _wait_for_play(table)
-	table._on_slot_pressed(7) # J♠、J♦、K♥ → 爆牌。
+	table._on_slot_pressed(8) # 10♥、J♥、Q♥ → 爆牌。
 	while not table._next.visible:
 		_check(not audio.playing and audio.stream == null, "busting never plays or selects a settlement cue")
 		await process_frame
@@ -98,6 +99,7 @@ func _run() -> void:
 	audio.play_multiplier(LevelCatalog.GRID_SIZE, 5)
 	_check(is_equal_approx(capped, audio.pitch_scale) and capped < 2.6, "late multiplier pitches cap safely")
 	audio.stop()
+	await create_timer(0.20).timeout # 让音频线程处理停止请求后再退出运行器。
 
 	if not _failed:
 		print("SCORE_SFX_TEST_OK: card/multiplier pitch scales ", pitches)

@@ -1,6 +1,6 @@
 class_name PokerDeck
 extends RefCounted
-## 初始 52 张实体牌；不够时将弃牌洗回，撕毁的实体不会返回。
+## 初始黑桃、红桃各 A–K 共 26 张；不够时将弃牌洗回，撕毁的实体不会返回。
 
 
 var cards: Array[PokerCard] = []
@@ -15,9 +15,9 @@ func setup(seed_value: int = -1) -> void:
 	else:
 		_rng.seed = seed_value
 	if cards.is_empty():
-		for suit_i in PokerCard.Suit.size():
-			for rank in range(1, 14):
-				cards.append(PokerCard.new(suit_i as PokerCard.Suit, rank))
+		for suit: PokerCard.Suit in PokerCard.Suit.values():
+			for rank in range(1, PokerCard.RANKS_PER_SUIT + 1):
+				cards.append(PokerCard.new(suit, rank))
 	draw_pile = cards.duplicate()
 	discard_pile.clear()
 	shuffle_draw()

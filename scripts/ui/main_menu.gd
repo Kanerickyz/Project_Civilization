@@ -5,10 +5,10 @@ extends Control
 
 func _ready() -> void:
 	var cards := [
-		PokerCard.new(PokerCard.Suit.CLUBS, 11),
+		PokerCard.new(PokerCard.Suit.SPADES, 11),
 		PokerCard.new(PokerCard.Suit.HEARTS, 12),
 		PokerCard.new(PokerCard.Suit.SPADES, 1),
-		PokerCard.new(PokerCard.Suit.DIAMONDS, 13),
+		PokerCard.new(PokerCard.Suit.HEARTS, 13),
 	]
 	for i in cards.size():
 		var paper := UiTheme.picture(_menu, CardSlotView.face(cards[i]), Rect2(48 + i * 56, 116 + absf(i - 1.5) * 21, 128, 172))

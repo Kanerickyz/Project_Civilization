@@ -1,27 +1,22 @@
 class_name PokerCard
 extends RefCounted
-## 标准扑克牌（无大小王）。A=1，J/Q/K=11/12/13。
+## 黑桃与红桃的扑克牌。A=1，J/Q/K=11/12/13。
 
 
 enum Suit {
 	SPADES,
 	HEARTS,
-	DIAMONDS,
-	CLUBS,
 }
 
+const RANKS_PER_SUIT := 13
 const SUIT_SYMBOLS := {
 	Suit.SPADES: "♠",
 	Suit.HEARTS: "♥",
-	Suit.DIAMONDS: "♦",
-	Suit.CLUBS: "♣",
 }
 
 const SUIT_NAMES := {
 	Suit.SPADES: "黑桃",
-	Suit.HEARTS: "红心",
-	Suit.DIAMONDS: "方块",
-	Suit.CLUBS: "梅花",
+	Suit.HEARTS: "红桃",
 }
 
 var suit: Suit = Suit.SPADES
@@ -35,11 +30,11 @@ var _original_suit: Suit
 func _init(p_suit: Suit = Suit.SPADES, p_rank: int = 1) -> void:
 	suit = p_suit
 	_original_suit = p_suit
-	rank = clampi(p_rank, 1, 13)
+	rank = clampi(p_rank, 1, RANKS_PER_SUIT)
 
 
 func is_red() -> bool:
-	return suit == Suit.HEARTS or suit == Suit.DIAMONDS
+	return suit == Suit.HEARTS
 
 
 func suit_symbol() -> String:
@@ -65,7 +60,7 @@ func face_label() -> String:
 
 
 func identity() -> int:
-	return int(_original_suit) * 13 + rank - 1
+	return int(_original_suit) * RANKS_PER_SUIT + rank - 1
 
 
 func original_face_label() -> String:

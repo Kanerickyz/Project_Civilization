@@ -8,6 +8,7 @@ const CARD_SIZE := Vector2(104, 140)
 const BACK := preload("res://assets/poker/back.png")
 const FACES := preload("res://assets/poker/faces.png")
 const SUIT_OVERLAY := preload("res://assets/poker/suit_overlay.png")
+const ATLAS_SUIT_COUNT := 4 # 原图四组纹理，只取黑桃与红桃的切片。
 
 var slot_index: int
 var interactive := false:
@@ -28,7 +29,7 @@ var _bonus: Label
 static func face(card: PokerCard) -> AtlasTexture:
 	var texture := AtlasTexture.new()
 	texture.atlas = FACES
-	var tile := Vector2(FACES.get_width() / 13.0, FACES.get_height() / 4.0)
+	var tile := Vector2(float(FACES.get_width()) / PokerCard.RANKS_PER_SUIT, float(FACES.get_height()) / ATLAS_SUIT_COUNT)
 	texture.region = Rect2(Vector2(card.rank - 1, card.suit) * tile, tile)
 	texture.filter_clip = true
 	return texture
@@ -37,7 +38,7 @@ static func face(card: PokerCard) -> AtlasTexture:
 static func conversion_seal(suit: PokerCard.Suit) -> AtlasTexture:
 	var foil := AtlasTexture.new()
 	foil.atlas = SUIT_OVERLAY
-	var tile := Vector2(SUIT_OVERLAY.get_width() / 4.0, SUIT_OVERLAY.get_height())
+	var tile := Vector2(float(SUIT_OVERLAY.get_width()) / ATLAS_SUIT_COUNT, SUIT_OVERLAY.get_height())
 	foil.region = Rect2(Vector2(suit * tile.x, 0), tile)
 	foil.filter_clip = true
 	return foil

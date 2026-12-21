@@ -45,7 +45,7 @@ static func _test_scores() -> bool:
 static func _test_pool() -> bool:
 	var rewards := RoundRewards.new(7)
 	var cards_in_pool: Dictionary[RoundRewards.Kind, bool] = {}
-	var ok := _expect(RoundRewards.TITLES.size(), 17, "17 reward definitions")
+	var ok := _expect(RoundRewards.TITLES.size(), 15, "15 reward definitions")
 	for kind: RoundRewards.Kind in RoundRewards.TITLES:
 		rewards.claim(int(kind), kind)
 	ok = _expect(rewards.unlocked().size(), 9, "exactly nine permanent perks") and ok
@@ -58,7 +58,7 @@ static func _test_pool() -> bool:
 			cards_in_pool[kind] = true
 			ok = _expect(RoundRewards.needs_card(kind), true, "unlocked perks excluded") and ok
 		ok = _expect(unique.size(), 3, "each offer has three distinct candidates") and ok
-	return _expect(cards_in_pool.size(), 8, "one-shot choices remain available") and ok
+	return _expect(cards_in_pool.size(), 6, "three preview and three deck rewards remain available") and ok
 
 
 static func _test_preview_and_retry() -> bool:
@@ -122,9 +122,8 @@ static func _test_sort() -> bool:
 	for i in range(1, game.slot_cards.size()):
 		ok = _expect(game.slot_cards[i - 1].rank <= game.slot_cards[i].rank, true, "ascending face rank") and ok
 	game.sort_hand(Kind.SORT_SUIT)
-	var suit_order := [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS]
 	for i in range(1, game.slot_cards.size()):
-		ok = _expect(suit_order.find(game.slot_cards[i - 1].suit) <= suit_order.find(game.slot_cards[i].suit), true, "suit order") and ok
+		ok = _expect(game.slot_cards[i - 1].suit <= game.slot_cards[i].suit, true, "spades then hearts") and ok
 	for card in before:
 		ok = _expect(game.slot_cards.count(card), 1, "keeps each physical card") and ok
 	for i in game.flipped_order.size():
@@ -140,7 +139,7 @@ static func _test_bust_route() -> bool:
 	var game := FlipMatch.new(12)
 	game.begin_play()
 	for slot in 3:
-		game.slot_cards[slot] = PokerCard.new(slot as PokerCard.Suit, 10)
+		game.slot_cards[slot] = PokerCard.new(PokerCard.Suit.SPADES, 10 + slot)
 		game.flip(slot)
 	var ok := _expect(game.phase == Phase.ROUND_OVER and game.round_scores == [0], true, "bust automatically banks zero")
 	ok = _expect(not game.can_flip(3) and not game.stand(), true, "no additional actions or score after bust") and ok
@@ -158,7 +157,7 @@ static func _test_progression() -> bool:
 			ok = _expect(game.begin_play(), true, "each hand opens with a preview") and ok
 			var ranks := [2, 3, 4, 5, 6]
 			for i in ranks.size():
-				game.slot_cards[i] = PokerCard.new((i % 4) as PokerCard.Suit, ranks[i])
+				game.slot_cards[i] = PokerCard.new((i % 2) as PokerCard.Suit, ranks[i])
 				game.flip(i)
 			ok = _expect(game.lock_stand() and game.stand() and not game.stand(), true, "settle once") and ok
 			if round_index == LevelCatalog.ROUNDS_PER_LEVEL - 1 and not LevelCatalog.is_final_level(level):
@@ -193,7 +192,7 @@ static func _test_progression() -> bool:
 static func _evaluate(ranks: Array[int], effects: Array[RoundRewards.Kind] = [], limit: int = 21, same_suit: bool = false) -> BlackjackScore:
 	var cards: Array[PokerCard] = []
 	for i in ranks.size():
-		cards.append(PokerCard.new((0 if same_suit else i % 4) as PokerCard.Suit, ranks[i]))
+		cards.append(PokerCard.new((0 if same_suit else i % 2) as PokerCard.Suit, ranks[i]))
 	return BlackjackScore.evaluate(cards, effects, limit)
 
 

@@ -108,7 +108,7 @@ func sort_hand(kind: RoundRewards.Kind) -> bool:
 	var old_order := slot_cards.duplicate()
 	slot_cards.sort_custom(func(a: PokerCard, b: PokerCard) -> bool:
 		if kind == RoundRewards.Kind.SORT_SUIT and a.suit != b.suit:
-			return _suit_order(a.suit) < _suit_order(b.suit)
+			return a.suit < b.suit
 		if a.rank != b.rank:
 			return a.rank < b.rank
 		return old_order.find(a) < old_order.find(b)
@@ -336,11 +336,7 @@ static func _cards_by_face(cards: Array[PokerCard]) -> Array[PokerCard]:
 		if a.rank != b.rank:
 			return a.rank < b.rank
 		if a.suit != b.suit:
-			return _suit_order(a.suit) < _suit_order(b.suit)
+			return a.suit < b.suit
 		return a.identity() < b.identity()
 	)
 	return ordered
-
-
-static func _suit_order(suit: PokerCard.Suit) -> int:
-	return [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS].find(suit)

@@ -9,9 +9,7 @@ enum Kind {
 	MARK,
 	SPADES,
 	HEARTS,
-	CLUBS,
-	DIAMONDS,
-	RAISE_LIMIT,
+	RAISE_LIMIT = 7, # 保留已存在的强化编号。
 	EXACT,
 	FLUSH,
 	PAIR,
@@ -31,8 +29,6 @@ const TITLES := {
 	Kind.MARK: "预览并标记",
 	Kind.SPADES: "改成黑桃",
 	Kind.HEARTS: "改成红桃",
-	Kind.CLUBS: "改成草花",
-	Kind.DIAMONDS: "改成方片",
 	Kind.RAISE_LIMIT: "爆牌线 +5",
 	Kind.EXACT: "恰好满点",
 	Kind.FLUSH: "同花",
@@ -47,8 +43,6 @@ const TITLES := {
 const CONVERSIONS := {
 	Kind.SPADES: PokerCard.Suit.SPADES,
 	Kind.HEARTS: PokerCard.Suit.HEARTS,
-	Kind.CLUBS: PokerCard.Suit.CLUBS,
-	Kind.DIAMONDS: PokerCard.Suit.DIAMONDS,
 }
 ## 十分位整数，按此顺序演示每个满足的已解锁效果。
 const MULTIPLIERS := {
@@ -146,7 +140,7 @@ static func description(kind: Kind) -> String:
 		Kind.SORT_RANK:
 			return "翻牌时可将桌上九张按 A 到 K 排列"
 		Kind.SORT_SUIT:
-			return "翻牌时可按黑桃、红桃、草花、方片排列"
+			return "翻牌时先排黑桃、再排红桃，同花色内按大小排列"
 		Kind.MARK:
 			return "查看下一手九张，给其中一张牌留下标记"
 		Kind.RAISE_LIMIT:

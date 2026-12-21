@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_crossing(Kind.ENCHANT)
 	_test_crossing(Kind.NEIGHBOR_ENCHANT)
 	_test_floor_and_pool()
+	_test_two_suit_refill()
 	if not _failed:
 		print("DECK_REWARD_TEST_OK")
 	quit(1 if _failed else 0)
@@ -144,7 +145,7 @@ func _test_hand_snapshot() -> void:
 			and first_snapshot.card != first and second_snapshot.card != second
 			and first_snapshot.card.enchanted and first_snapshot.card.converted, "identical faces retain original identity and independent cards")
 	first_snapshot.card.enchanted = false
-	first_snapshot.card.convert_to(PokerCard.Suit.DIAMONDS)
+	first_snapshot.card.convert_to(PokerCard.Suit.SPADES)
 	first_snapshot.state = EntryState.DISCARDED
 	var fresh := _entry_for(game.current_hand_snapshot(), first.identity())
 	_check(fresh != null and first.enchanted and first.suit == second.suit and fresh != first_snapshot
@@ -159,9 +160,8 @@ func _test_hand_snapshot() -> void:
 	for i in range(1, game.slot_cards.size()):
 		_check(game.slot_cards[i - 1].rank <= game.slot_cards[i].rank, "rank sort is ascending")
 	_check(game.sort_hand(Kind.SORT_SUIT), "unlocked suit sort arranges the actual board")
-	var suit_order := [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS]
 	for i in range(1, game.slot_cards.size()):
-		_check(suit_order.find(game.slot_cards[i - 1].suit) <= suit_order.find(game.slot_cards[i].suit), "suit sort groups suits")
+		_check(game.slot_cards[i - 1].suit <= game.slot_cards[i].suit, "suit sort groups spades before hearts")
 	_check(game.slot_cards[game.flipped_order[0]] == first and game.slot_cards[game.flipped_order[1]] == second
 			and game.tally.value == tally and game.slot_face_up.count(1) == 2, "sort preserves reveal history and score")
 	_check(_entry_data(game.current_hand_snapshot()) == _entry_data(before), "both sorts leave the non-positional snapshot unchanged")
@@ -302,7 +302,7 @@ func _test_tear() -> void:
 	_check(game.confirm_deck_card(top.identity()) and game.phase == Phase.PREVIEWING
 			and replacement in game.slot_cards and top not in game.slot_cards
 			and game.slot_cards.size() == 9 and game.deck.remaining() == size_before - 10, "no drawn zombie, extra draw or missing table slot")
-	_check(game.deck.card_by_id(top.identity()) == null and game.deck_snapshot().size() == 51,
+	_check(game.deck.card_by_id(top.identity()) == null and game.deck_snapshot().size() == 25,
 			"tear removes from the roster and its snapshot")
 	_settle_short(game)
 	_advance_with_first_reward(game)
@@ -310,7 +310,7 @@ func _test_tear() -> void:
 	game.advance_after_round()
 	_check(game.retry_level() and game.deck.card_by_id(top.identity()) == null and top not in game.slot_cards,
 			"tear survives retry and re-deal")
-	_check(FlipMatch.new(5).deck.cards.size() == 52, "new run restores the full deck")
+	_check(FlipMatch.new(5).deck.cards.size() == 26, "new run restores the full two-suit deck")
 
 
 func _test_crossing(kind: RoundRewards.Kind) -> void:
@@ -336,8 +336,8 @@ func _test_crossing(kind: RoundRewards.Kind) -> void:
 		_check(game.confirm_deck_card(torn.identity()) and game.phase == Phase.PREVIEWING
 				and game.level_index == 1 and game.round_index == 0,
 				"tear then advance to the next stage")
-		_check(game.deck.remaining() == 42 and game.deck.discarded() == 0 and torn not in game.slot_cards
-				and game.deck.card_by_id(torn.identity()) == null, "cross-stage shuffle uses the 51 remaining entities")
+		_check(game.deck.remaining() == 16 and game.deck.discarded() == 0 and torn not in game.slot_cards
+				and game.deck.card_by_id(torn.identity()) == null, "cross-stage shuffle uses the 25 remaining entities")
 		_check(not RoundRewards.has_deck_target(kind, enchanted) and enchanted in game.deck.cards,
 				"same enchanted entity survives crossing")
 		return
@@ -374,16 +374,15 @@ func _test_floor_and_pool() -> void:
 	_check(Kind.ENCHANT not in game.reward_offers() and Kind.TEAR not in game.reward_offers()
 			and Kind.NEIGHBOR_ENCHANT not in game.reward_offers()
 			and game.reward_offers().size() == 3, "a roster with no legal targets has neither reward")
-	# Exhaust the permanent pool too; the original five next-hand actions guarantee three choices.
+	# 强化全领完、牌库动作都不可用时，三种预览动作都必须留下。
 	var rewards := RoundRewards.new(5)
 	for kind: RoundRewards.Kind in RoundRewards.TITLES:
 		if not RoundRewards.needs_card(kind):
 			rewards.claim(int(kind), kind)
 	for node in range(20, 46):
 		var offers := rewards.offers_for(node, false, false, false)
-		_check(offers.size() == 3 and offers[0] != offers[1] and offers[0] != offers[2] and offers[1] != offers[2]
-				and Kind.ENCHANT not in offers and Kind.TEAR not in offers and Kind.NEIGHBOR_ENCHANT not in offers,
-				"three different candidates at minimum pool")
+		_check(offers.size() == 3 and Kind.MARK in offers and Kind.SPADES in offers and Kind.HEARTS in offers,
+				"exactly the three preview rewards at minimum pool")
 	rewards.claim(46, Kind.ENCHANT)
 	rewards.claim(47, Kind.TEAR)
 	rewards.claim(74, Kind.NEIGHBOR_ENCHANT)
@@ -398,6 +397,81 @@ func _test_floor_and_pool() -> void:
 	_check(rewards.offers_for(46).is_empty() and rewards.offers_for(47).is_empty()
 			and rewards.offers_for(74).is_empty() and enchant_offered_again and tear_offered_again and neighbor_offered_again,
 			"deck rewards return on later nodes but cannot repeat on claimed nodes")
+
+
+func _test_two_suit_refill() -> void:
+	var full := FlipMatch.new(42)
+	_check(full.deck.cards.size() == 26, "new roster has 26 cards")
+	for id in 26:
+		var card := full.deck.card_by_id(id)
+		_check(card != null and card.rank == id % 13 + 1 and int(card.suit) == floori(id / 13.0),
+				"exactly the thirteen ranks of each supported suit")
+	full.rewards.claim(0, Kind.MARK)
+	full.rewards.claim(1, Kind.MARK)
+	for round_index in 3:
+		_check(full.deck.remaining() == [17, 8, 17][round_index]
+				and full.deck.discarded() == [0, 9, 0][round_index], "third hand shuffles the discard into the eight-card remainder")
+		_check_deal_partition(full)
+		_settle_short(full)
+		full.advance_after_round()
+
+	var floor_game := FlipMatch.new(42)
+	var retired: Array[PokerCard] = []
+	for card in floor_game.deck.cards.duplicate():
+		if card not in floor_game.slot_cards and floor_game.deck.tear(card):
+			retired.append(card)
+		else:
+			card.enchanted = true
+			card.neighbor_enchanted = true
+			card.convert_to(PokerCard.Suit.HEARTS)
+	_check(retired.size() == 17 and floor_game.deck.cards.size() == 9, "first hand remains intact at the nine-card floor")
+	for kind: RoundRewards.Kind in RoundRewards.TITLES:
+		if not RoundRewards.needs_card(kind):
+			floor_game.rewards.claim(900 + int(kind), kind)
+	for round_index in 3:
+		_check_deal_partition(floor_game)
+		_check(floor_game.begin_play(), "floor fixture begins a real hand")
+		for slot in LevelCatalog.GRID_SIZE:
+			_check(floor_game.flip(slot), "reveal each of the nine surviving cards")
+		_check(floor_game.lock_stand() and floor_game.stand() and floor_game.advance_after_round(),
+				"floor fixture clears with actual deck cards")
+		var offers := floor_game.reward_offers()
+		_check(offers.size() == 3 and Kind.MARK in offers and Kind.SPADES in offers and Kind.HEARTS in offers,
+				"no eligible deck actions but three distinct preview actions always offered")
+		_check(floor_game.deck.remaining() == 0 and floor_game.deck.discarded() == 9, "all nine eligible cards await redraw")
+		var choice := Kind.HEARTS if round_index == 0 else (Kind.MARK if round_index == 1 else Kind.SPADES)
+		_check(floor_game.choose_reward(choice), "each remaining preview option is selectable")
+		var preview := floor_game.preview_cards()
+		_check(preview.size() == 9 and floor_game.confirm_preview(0)
+				and preview.all(func(card: PokerCard) -> bool: return floor_game.slot_cards.count(card) == 1)
+				and floor_game.deck.remaining() == 0, "redraw exposes and deals exactly the same nine unique cards")
+	_check(floor_game.level_index == 1 and floor_game.round_index == 0
+			and floor_game.deck.cards.all(func(card: PokerCard) -> bool: return card.enchanted and card.neighbor_enchanted and card.converted),
+			"crossing keeps all three effects at the nine-card floor")
+	for round_index in 3:
+		_check_deal_partition(floor_game)
+		_settle_short(floor_game)
+		_advance_with_first_reward(floor_game)
+	_check(floor_game.retry_level(), "next level fails with three single-card scores and can be retried")
+	_check_deal_partition(floor_game)
+	_check(retired.all(func(card: PokerCard) -> bool: return floor_game.deck.card_by_id(card.identity()) == null),
+			"torn identities never return after refills, crossing or retry")
+	_settle_short(floor_game)
+	_check(not floor_game.has_next_reward() and floor_game.advance_after_round() and floor_game.phase == Phase.PREVIEWING,
+			"floor retry preserves claimed reward nodes")
+	_check_deal_partition(floor_game)
+
+
+func _check_deal_partition(game: FlipMatch) -> void:
+	var union := game.slot_cards + game.deck.draw_pile + game.deck.discard_pile
+	var seen := {}
+	var valid_cards := true
+	for card: PokerCard in union:
+		seen[card.identity()] = true
+		valid_cards = valid_cards and card in game.deck.cards and card.suit in PokerCard.Suit.values()
+	_check(game.phase == Phase.PREVIEWING and game.slot_cards.size() == 9 and game.slot_face_up.count(1) == 0
+			and seen.size() == union.size() and union.size() == game.deck.cards.size() and valid_cards,
+			"dealt slots, draw and discard partition the surviving two-suit roster exactly once")
 
 
 func _find_offer(kind: RoundRewards.Kind) -> FlipMatch:
@@ -443,9 +517,8 @@ func _settle_winning_fixture(game: FlipMatch) -> void:
 
 func _ordered_by_face(cards: Array[PokerCard]) -> bool:
 	var last := -1
-	var suit_order := [PokerCard.Suit.SPADES, PokerCard.Suit.HEARTS, PokerCard.Suit.CLUBS, PokerCard.Suit.DIAMONDS]
 	for card in cards:
-		var key := card.rank * 1000 + suit_order.find(card.suit) * 100 + card.identity()
+		var key := card.rank * 1000 + card.suit * 100 + card.identity()
 		if key <= last:
 			return false
 		last = key
